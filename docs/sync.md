@@ -25,7 +25,7 @@ Push body: `{ stream, changes: [{ changeId, entityType, entityId, operation, bas
 
 Pull returns `{ changes, nextCursor, hasMore, serverSeq }`. The server returns only changes whose `origin_device_id` is **not** the requesting device (other POS devices and the per-tenant `cloud-hub` device for admin REST writes). When only this device's changes exist ahead of the cursor, the server skip-aheads `nextCursor` to the stream tail without transferring payloads. The client still defensively skips apply when `originDeviceId` is itself, then advances `pull_cursor` to `nextCursor` in the same SQLite transaction as apply.
 
-Incremental sync on desktop: **`GET /devices/me`** (device status), read **`local_sync_outbox`** via IPC, **`GET /sync/status`**, then **exits immediately** when the outbox is empty, local pull cursors have caught the per-stream change-log head, and there are no pending local activity logs. Otherwise it may **`POST /sync/push`** (outbox rows only), **`GET /sync/pull`** (streams where the local cursor is behind the stream’s head), and flush pending activity logs. When push or pull touches **`sale`**, **`sale_return`**, **`inventory_out`**, or **`inventory_out_return`**, the desktop reconciles **`inventory_out_items`** from all posted documents (`rebuildPosBalanceFromDocuments`) and bumps `dataVersion`. Header **Sync** is incremental only (outbox + change log).
+Incremental sync on desktop: **`GET /devices/me`** (device status), read **`local_sync_outbox`** via IPC, **`GET /sync/status`**, then when the outbox is empty, local pull cursors have caught the per-stream change-log head, and there are no pending local activity logs it **still** runs a lightweight **`GET /activity-logs`** tail (`pullActivityLogsIntoLocal`) so every trusted device’s SQLite picks up logs written on other POS machines. When there is outbox, stream lag, or pending activity logs, it may **`POST /sync/push`** (outbox rows only), **`GET /sync/pull`** (streams where the local cursor is behind the stream’s head), flush pending activity logs (**`POST /activity-logs`**), then the same activity-log pull. Activity logs are not on the change log; push + pull keep cloud and local caches aligned. When push or pull touches **`sale`**, **`sale_return`**, **`inventory_out`**, or **`inventory_out_return`**, the desktop reconciles **`inventory_out_items`** from all posted documents (`rebuildPosBalanceFromDocuments`) and bumps `dataVersion`. Header **Sync** is incremental only (outbox + change log + activity log sidecar).
 
 **Catalog / full pull** (`runFullPull`, forced restore, `needsFullResync`) also downloads operational history through **`GET /sync/catalog`** (`sync.use` only — no separate `sales.read` / `activity.read`):
 
@@ -48,6 +48,8 @@ Cloud `sync_cursors` stores the **committed** cursor the device sent, not the de
 - `auth_snapshot` — reserved (pull-only later)
 
 **POS floor balance (`inventory_out_items`)** is not a sync entity. Cloud and each device derive it from posted **`inventory_out`**, **`inventory_out_return`**, **`sale`**, and open **`sale_return`** lines. After sync push or REST post of any of those documents, the API runs the same document-based reconcile (`rebuildInventoryOutBalanceFromDocuments`) so concurrent offline cashier sales converge on one quantity. Catalog **full pull** imports **sales** via catalog documents, then rebuilds POS balance once at the end.
+
+**Posted sales (idempotent push).** A device may replay the same posted sale UPSERT after cloud already has the bill (retry, duplicate outbox row, catalog hydrate, or **FBR REST** creating/updating the sale first). The API compares payload to cloud: if lines/totals match, it **acks** and bumps `updated_at` only (no line replace, no POS rebuild), and **does not** treat a stale local `baseEntityVersion` as a conflict when the replay is a noop. FBR-only drift merges FBR columns without touching lines when business data matches. A push that changes qty, SKUs, or totals on an existing **POSTED** sale returns **`Posted sale content mismatch`**. **POSTED→VOID** via sync is allowed; **VOID→POSTED** is not. After FBR submit, desktop refreshes the sale’s entity version head so the next push aligns with cloud.
 
 REST writes also append `sync_changes` (origin = JWT device or per-tenant `cloud-hub` device).
 
@@ -75,6 +77,8 @@ After a **forced restore** (wipe + `runFullPull` + cash ledger) or a dashboard *
 The desktop signs in on its own sign-in screen, which binds `{tenantId, deviceId}` locally and to the JWT. An admin must `POST /devices/:id/trust` before `/sync/*` succeeds. Until then the shell shows a full-screen lock (sign out only), local writes via `sync.commit` are rejected, and SQLite is not wiped. Push/pull failures land in the renderer sync store and are shown in the header instead of being swallowed.
 
 Retry of the same `changeId` is a cloud unique `(tenant_id, change_id)` no-op (`duplicate` ack).
+
+**Sign-out:** Desktop sign-out drains `local_sync_outbox` while the session is still authenticated: it waits until no rows remain in `pending` or `pushing` (each row ends `acked` or `rejected`; rejected rows no longer block). Only then it revokes the refresh token. If upload cannot finish, the user stays signed in.
 
 ## Retention / resync
 

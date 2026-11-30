@@ -1,6 +1,7 @@
 import type { SaleDetail } from "@blackbox/shared";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { salesApi } from "@renderer/lib/api/sales";
+import { refreshEntityVersionHeadForEntity } from "@renderer/lib/api/sync";
 
 /** FBR uses HTTP directly; sync push failures must not block invoicing. */
 export function isFbrApiUnreachable(sessionOffline: boolean): boolean {
@@ -52,6 +53,7 @@ export async function submitPostedSaleToFbr(
   try {
     const updated = await salesApi.submitFbr(detail.id, detail);
     await cacheSale(updated);
+    void refreshEntityVersionHeadForEntity("sale", detail.id);
     return updated;
   } catch (error: unknown) {
     const message = getApiErrorMessage(error, "FBR invoice was not issued");

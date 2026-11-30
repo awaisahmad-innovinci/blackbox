@@ -23,6 +23,7 @@ import { SYNC_CATALOG_PAGE_SIZE, SYNC_STREAMS } from "@blackbox/shared";
 import { fetchCurrentDevice } from "./auth";
 import { apiFetch } from "./client";
 import { flushPendingActivityLogs } from "./activity-logs";
+import { pullActivityLogsIntoLocal } from "@renderer/lib/local-db/activity-log-pull";
 import {
   isDeviceRevokedMessage,
   notifyDeviceRevoked,
@@ -162,7 +163,19 @@ export type IncrementalSyncResult = {
   pushed: number;
   /** Change-log rows applied to the local database. */
   pulled: number;
+  /** Tenant activity log rows merged into SQLite from other devices / cloud. */
+  activityLogsPulled: number;
 };
+
+/** Align local entity_version with cloud after REST (e.g. FBR) advanced the head. */
+export async function refreshEntityVersionHeadForEntity(
+  entityType: SyncEntityType,
+  entityId: string,
+): Promise<void> {
+  const bridge = window.blackbox?.sync;
+  if (!bridge) return;
+  await seedEntityVersionHeadForEntity(bridge, entityType, entityId);
+}
 
 type SyncBridge = NonNullable<NonNullable<typeof window.blackbox>["sync"]>;
 
@@ -226,12 +239,12 @@ async function anyStreamNeedsPull(
   return false;
 }
 
-async function refreshEntityVersionHeadAfterReject(
+async function seedEntityVersionHeadForEntity(
   bridge: SyncBridge,
   entityType: SyncEntityType,
   entityId: string,
-): Promise<void> {
-  if (!bridge.seedEntityVersions) return;
+): Promise<boolean> {
+  if (!bridge.seedEntityVersions) return false;
   for (const stream of VERSION_HEAD_STREAMS) {
     const response = await syncApi.entityVersionHeads(stream, 1, {
       entityType,
@@ -240,9 +253,31 @@ async function refreshEntityVersionHeadAfterReject(
     });
     if (response.items.length > 0) {
       await bridge.seedEntityVersions(response.items);
-      return;
+      return true;
     }
   }
+  return false;
+}
+
+const SALE_OUTBOX_RECOVER_CONFLICT =
+  /immutable after post|updated on another device/i;
+
+async function tryRecoverSalePushConflict(
+  bridge: SyncBridge,
+  row: OutboxRow,
+  changeId: string,
+  seq?: string,
+): Promise<boolean> {
+  const cloudHasEntity = await seedEntityVersionHeadForEntity(
+    bridge,
+    row.entityType as SyncEntityType,
+    row.entityId,
+  ).catch(() => false);
+  if (!cloudHasEntity) return false;
+  const local = await window.blackbox?.localDb?.getSale?.(row.entityId);
+  if (local?.status !== "POSTED") return false;
+  await bridge.markAcked(changeId, seq);
+  return true;
 }
 
 async function pushOutboxBatch(
@@ -267,20 +302,44 @@ async function pushOutboxBatch(
     );
     let pushed = 0;
     for (const item of result.results) {
+      const row = batch.find((entry) => entry.changeId === item.changeId);
       if (item.status === "acked" || item.status === "duplicate") {
         await bridge.markAcked(item.changeId, item.seq);
         pushed += 1;
+        if (row?.entityType === "sale") {
+          await seedEntityVersionHeadForEntity(
+            bridge,
+            "sale",
+            row.entityId,
+          ).catch(() => undefined);
+        }
       } else if (item.status === "rejected" && item.retryable) {
         await bridge.markPending(item.changeId, item.message ?? item.status);
       } else if (item.status === "conflict" || item.status === "rejected") {
-        await bridge.markRejected(item.changeId, item.message ?? item.status);
-        const row = batch.find((entry) => entry.changeId === item.changeId);
-        if (row) {
-          await refreshEntityVersionHeadAfterReject(
+        const message = item.message ?? item.status;
+        let recovered = false;
+        if (
+          row?.entityType === "sale" &&
+          item.status === "conflict" &&
+          SALE_OUTBOX_RECOVER_CONFLICT.test(message)
+        ) {
+          recovered = await tryRecoverSalePushConflict(
             bridge,
-            row.entityType as SyncEntityType,
-            row.entityId,
-          ).catch(() => undefined);
+            row,
+            item.changeId,
+            item.seq,
+          ).catch(() => false);
+          if (recovered) pushed += 1;
+        }
+        if (!recovered) {
+          await bridge.markRejected(item.changeId, message);
+          if (row) {
+            await seedEntityVersionHeadForEntity(
+              bridge,
+              row.entityType as SyncEntityType,
+              row.entityId,
+            ).catch(() => undefined);
+          }
         }
       }
     }
@@ -311,7 +370,7 @@ export async function runIncrementalSync(): Promise<IncrementalSyncResult> {
   }
 
   const bridge = window.blackbox?.sync;
-  if (!bridge) return { pushed: 0, pulled: 0 };
+  if (!bridge) return { pushed: 0, pulled: 0, activityLogsPulled: 0 };
 
   let pending: OutboxRow[];
   try {
@@ -329,19 +388,19 @@ export async function runIncrementalSync(): Promise<IncrementalSyncResult> {
   const status = await syncApi.status();
   const needsPull = await anyStreamNeedsPull(bridge, status);
   const pendingActivityLogs = await countPendingLocalActivityLogs();
+  const hasOutboxOrStreamWork =
+    pending.length > 0 || needsPull || pendingActivityLogs > 0;
 
-  if (pending.length === 0 && !needsPull && pendingActivityLogs === 0) {
-    return { pushed: 0, pulled: 0 };
+  if (hasOutboxOrStreamWork) {
+    await flushPendingActivityLogsIfAny();
   }
-
-  await flushPendingActivityLogsIfAny();
 
   let pushed = 0;
   let pulled = 0;
   let needsPosBalanceRebuild =
     pending.some((row) => touchesPosBalanceEntityType(row.entityType));
 
-  if (pending.length > 0) {
+  if (hasOutboxOrStreamWork && pending.length > 0) {
     const byStream = new Map<SyncStream, OutboxRow[]>();
     for (const row of pending) {
       const batch = byStream.get(row.stream) ?? [];
@@ -355,13 +414,13 @@ export async function runIncrementalSync(): Promise<IncrementalSyncResult> {
   }
 
   let pullStatus = status;
-  let shouldPull = needsPull;
-  if (pushed > 0) {
+  let shouldPull = hasOutboxOrStreamWork && needsPull;
+  if (hasOutboxOrStreamWork && pushed > 0) {
     pullStatus = await syncApi.status();
     shouldPull = await anyStreamNeedsPull(bridge, pullStatus);
   }
 
-  if (shouldPull) {
+  if (hasOutboxOrStreamWork && shouldPull) {
     for (const stream of SYNC_STREAMS) {
       if (stream === "auth_snapshot") continue;
       if (!(await streamNeedsPull(bridge, pullStatus, stream))) continue;
@@ -391,5 +450,7 @@ export async function runIncrementalSync(): Promise<IncrementalSyncResult> {
     bumpDataVersion();
   }
 
-  return { pushed, pulled };
+  const activityLogsPulled = await pullActivityLogsIntoLocal().catch(() => 0);
+
+  return { pushed, pulled, activityLogsPulled };
 }

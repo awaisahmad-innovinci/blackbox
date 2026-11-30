@@ -67,6 +67,16 @@ function formatFullSyncAt(iso: string): string {
   }
 }
 
+function signOutButtonLabel(
+  signingOut: boolean,
+  pending: number,
+  syncing: boolean,
+): string {
+  if (!signingOut) return "Sign out";
+  if (pending > 0 || syncing) return "Uploading local changes…";
+  return "Signing out…";
+}
+
 function navItemClass(active: boolean): string {
   return cn(
     "inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -291,7 +301,7 @@ export function AppShell() {
             {signingOut ? (
               <>
                 <Loader2 className="size-4 animate-spin" aria-hidden />
-                Signing out…
+                {signOutButtonLabel(signingOut, sync.pending, sync.syncing)}
               </>
             ) : (
               "Sign out"
