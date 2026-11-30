@@ -31,7 +31,8 @@ export async function pullActivityLogsIntoLocal(
 
   let page = 1;
   let merged = 0;
-  let maxCreatedAt = lastPulled?.trim() ?? "";
+  let maxCreatedAt = trimmed;
+  const useInstantWatermark = trimmed.length > 10;
 
   while (true) {
     const result = await activityLogsApi.list({
@@ -39,16 +40,25 @@ export async function pullActivityLogsIntoLocal(
       pageSize: PAGE_SIZE,
       dateFrom,
     });
-    if (result.items.length > 0) {
-      await upsert(result.items);
-      merged += result.items.length;
-      for (const item of result.items) {
+    const fresh = useInstantWatermark
+      ? result.items.filter((item) => item.createdAt > trimmed)
+      : result.items;
+    if (fresh.length > 0) {
+      await upsert(fresh);
+      merged += fresh.length;
+      for (const item of fresh) {
         if (item.createdAt > maxCreatedAt) {
           maxCreatedAt = item.createdAt;
         }
       }
     }
     if (result.items.length === 0 || page * result.pageSize >= result.total) {
+      break;
+    }
+    if (
+      useInstantWatermark &&
+      result.items.every((item) => item.createdAt <= trimmed)
+    ) {
       break;
     }
     page += 1;
