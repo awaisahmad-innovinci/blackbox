@@ -28,9 +28,31 @@ export function enqueueOutbox(input: {
   if (!identity) {
     throw new Error("Device identity is not bound");
   }
-  const changeId = randomUUID();
   const db = getLocalDb();
   const baseVersion = getLocalEntityVersion(input.entityType, input.entityId);
+
+  if (input.entityType === "sale" && input.operation === "UPSERT") {
+    const pending = listPendingOutboxForEntity("sale", input.entityId);
+    if (pending.length > 0) {
+      const keep = pending[0]!;
+      db.prepare(
+        `update local_sync_outbox
+         set payload = @payload,
+             base_entity_version = @baseVersion,
+             status = 'pending',
+             last_error = null
+         where change_id = @changeId`,
+      ).run({
+        changeId: keep.changeId,
+        payload: JSON.stringify(input.payload),
+        baseVersion,
+      });
+      bumpLocalEntityVersion(input.entityType, input.entityId, baseVersion);
+      return keep.changeId;
+    }
+  }
+
+  const changeId = randomUUID();
   db.prepare(
     `insert into local_sync_outbox (
       change_id, tenant_id, origin_device_id, stream, entity_type, entity_id,

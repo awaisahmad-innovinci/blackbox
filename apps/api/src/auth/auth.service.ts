@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -24,6 +25,7 @@ import {
   type PlatformTenantSummary,
 } from "@blackbox/shared";
 import { DataSource, IsNull, Not, QueryFailedError, Repository } from "typeorm";
+import { EmailVerificationCode } from "../db/entities/email-verification-code.entity";
 import { DeviceUser } from "../db/entities/device-user.entity";
 import { Device } from "../db/entities/device.entity";
 import { Permission as PermissionEntity } from "../db/entities/permission.entity";
@@ -85,7 +87,7 @@ export class AuthService {
     dto: SignupTenantDto,
   ): Promise<PlatformTenantSummary> {
     const email = dto.email.trim().toLowerCase();
-    const username = dto.username.trim();
+    const username = dto.username.trim().toLowerCase();
 
     const activeEmailCount = await this.users.count({
       where: { email, isActive: true },
@@ -97,6 +99,9 @@ export class AuthService {
     }
 
     const passwordHash = await argon2.hash(dto.password);
+    const verificationHash = createHash("sha256")
+      .update(dto.verificationCode.trim())
+      .digest("hex");
 
     // Resolve catalog rows by stable permission key — never hard-coded UUIDs.
     const allPermissions = await this.permissions.find();
@@ -115,6 +120,16 @@ export class AuthService {
     let createdTenant: { tenant: Tenant; user: User };
     try {
       createdTenant = await this.dataSource.transaction(async (manager) => {
+        const verification = await manager.findOne(EmailVerificationCode, {
+          where: { email, codeHash: verificationHash, usedAt: IsNull() },
+          order: { createdAt: "DESC" },
+        });
+        if (!verification || verification.expiresAt.getTime() <= Date.now()) {
+          throw new BadRequestException("Invalid or expired verification code");
+        }
+        verification.usedAt = new Date();
+        await manager.save(verification);
+
         const tenant = manager.create(Tenant, {
           name: dto.businessName.trim(),
         });
@@ -413,14 +428,14 @@ export class AuthService {
   /**
    * Email and username are unique only inside one business. When several
    * active accounts share the typed name, the password picks the account.
-   * Email is case-insensitive. Username must match the stored capitalization.
+   * Email and username are case-insensitive. The password is case-sensitive.
    */
   private async resolveLoginUser(
     identifier: string,
     password: string,
   ): Promise<User> {
     const username = identifier.trim();
-    const email = username.toLowerCase();
+    const identifierLower = username.toLowerCase();
     if (!username) {
       throw new UnauthorizedException("Invalid credentials");
     }
@@ -429,10 +444,13 @@ export class AuthService {
       .createQueryBuilder("u")
       .where("u.is_active = true")
       .andWhere("u.deleted_at IS NULL")
-      .andWhere("(LOWER(u.email) = :email OR u.username = :username)", {
-        email,
-        username,
-      })
+      .andWhere(
+        "(LOWER(u.email) = :email OR LOWER(u.username) = LOWER(:username))",
+        {
+          email: identifierLower,
+          username,
+        },
+      )
       .getMany();
 
     const matched: User[] = [];

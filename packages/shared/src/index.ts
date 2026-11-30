@@ -102,6 +102,7 @@ export type {
 } from "./auth";
 export { SESSION_ALREADY_ACTIVE_ON_OTHER_DEVICE_MESSAGE } from "./auth";
 export type {
+  SupervisorRoleKey,
   TotpEnrollStartResponse,
   TotpStatusResponse,
   TotpSupervisorCacheEntry,
@@ -121,6 +122,7 @@ export {
   SYNC_PULL_BATCH_SIZE,
   SYNC_CATALOG_PAGE_SIZE,
   SYNC_CATALOG_SECTIONS,
+  SYNC_CASH_LEDGER_SECTIONS,
   SYNC_CATALOG_DOCUMENT_KINDS,
   SYNC_MAX_BODY_BYTES,
   SYNC_MAX_PAYLOAD_BYTES,
@@ -150,7 +152,14 @@ export type {
   SyncCatalogPage,
   SyncCatalogReference,
   SyncCatalogProductRow,
+  SyncCatalogSalesPage,
+  SyncCatalogSaleReturnsPage,
+  SyncCatalogActivityLogsPage,
+  SyncCatalogInventoryMovementsPage,
   SyncCatalogVendorRow,
+  SyncCashLedgerSection,
+  SyncCashLedgerBootstrapItem,
+  SyncCashLedgerBootstrapPage,
 } from "./sync";
 export type {
   BusinessType,
@@ -401,6 +410,7 @@ export type {
   CashExpenseCategory,
   CashierCashSaleRow,
   CashCollectionRow,
+  TillCollectionStatus,
   CashExpenseRow,
   ManagerDrawerBalance,
   DrawerPerson,
@@ -414,6 +424,7 @@ export {
   isCashExpenseCategory,
   expenseExceedsDrawer,
   expenseOverDrawerMessage,
+  tillWithdrawalKind,
   managerDrawerBalance,
   tillOpeningExceedsDrawer,
   tillOpeningExceedsDrawerMessage,
@@ -457,6 +468,9 @@ export {
   validateTillOpeningBalanceAmount,
   formatTillName,
   validateTillCanCloseBalance,
+  validateTillCanCloseHeldBills,
+  validateTillCanCloseOpenCart,
+  validateTillCanClose,
   tillSessionBlocksLogout,
   tillLogoutBlockMessage,
 } from "./till";
@@ -509,6 +523,7 @@ export {
   clampDiscountPercent,
   lineTotalAfterDiscount,
   goodsReceiptLineTotal,
+  goodsReceiptLineTotalForDisplay,
   netUnitAfterDiscounts,
   goodsReceiptCostCharges,
   goodsReceiptCostCredits,
@@ -521,6 +536,10 @@ export {
   defaultOrderUnitForScan,
   isBoxUnit,
   purchaseUnitAllowsPackSize,
+  MIN_UNITS_PER_BOX_PURCHASE_UNIT,
+  unitsPerPurchaseUnitMinimum,
+  defaultUnitsPerPurchaseUnit,
+  validateUnitsPerPurchaseUnit,
   poAllowsOrderUnitChoice,
   normalizeUnitsPerPurchaseUnit,
   lineTotalForPurchase,
@@ -571,6 +590,10 @@ export type {
   TaxReportPeriodMode,
 } from "./tax-report";
 export { buildTaxReportCsv, taxReportCsvFilename } from "./tax-report-csv";
+export {
+  applyTaxReportPaidTaxKind,
+  applyTaxReportCollectedTaxKind,
+} from "./tax-report-filter";
 export const VENDOR_CONTACT_TYPES = vendorContactTypesList;
 export const VENDOR_LEDGER_ENTRY_TYPES = vendorLedgerEntryTypesList;
 export const PAYMENT_TERMS = paymentTermsList;
@@ -600,7 +623,12 @@ export const livePasswordError = checkLivePasswordError;
 export const normalizeStoredText = normalizeStoredTextFn;
 export const normalizeOptionalStoredText = normalizeOptionalStoredTextFn;
 
-export { buildReceivedAtIso, formatStoredDateTime } from "./datetime";
+export {
+  buildReceivedAtIso,
+  businessDayEndUtc,
+  businessDayStartUtc,
+  formatStoredDateTime,
+} from "./datetime";
 
 export type {
   PosPrinterSettings,

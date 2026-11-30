@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@blackbox/ui/lib/utils";
 import { handleEnterNavKeyDown } from "@blackbox/ui/lib/form-keyboard";
@@ -15,7 +16,13 @@ import {
   useCatalogSync,
 } from "@renderer/lib/sync/catalog-sync";
 import { LAST_FULL_PULL_AT_KEY } from "@renderer/lib/local-db/pull";
-import { syncNow, useSyncStatus } from "@renderer/lib/sync/sync-status";
+import {
+  getSyncStatus,
+  syncNow,
+  useSyncStatus,
+} from "@renderer/lib/sync/sync-status";
+import { BrandLogo } from "@renderer/components/brand-logo";
+import { useAppVersion } from "@renderer/lib/app-version";
 import { ConfirmDialog } from "@renderer/components/confirm-dialog";
 import { NavDropdownMenuItem } from "@renderer/components/nav-dropdown-menu-item";
 import { ImportMasterDataDialog } from "@renderer/features/dashboard/ImportMasterDataDialog";
@@ -42,6 +49,7 @@ import {
 } from "@renderer/lib/api/totp";
 import { useAppNavKeyboard } from "@renderer/lib/use-app-nav-keyboard";
 import { useTillGuardedLogout } from "@renderer/lib/use-till-guarded-logout";
+// import { Loader2 } from "lucide-react";
 
 const DEVICE_LABEL: Record<string, string> = {
   unknown: "Device status unknown",
@@ -59,6 +67,16 @@ function formatFullSyncAt(iso: string): string {
   }
 }
 
+function signOutButtonLabel(
+  signingOut: boolean,
+  pending: number,
+  syncing: boolean,
+): string {
+  if (!signingOut) return "Sign out";
+  if (pending > 0 || syncing) return "Uploading local changes…";
+  return "Signing out…";
+}
+
 function navItemClass(active: boolean): string {
   return cn(
     "inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -72,15 +90,28 @@ export function AppShell() {
   const navigate = useNavigate();
   const location = useLocation();
   const {
+    status,
     user,
     offline,
     deviceState,
     deviceLocked,
     deviceRestoring,
+    signingOut,
     signOut,
+    retryDeviceRestore,
   } = useSession();
   const sync = useSyncStatus();
+  const appVersion = useAppVersion();
   const catalog = useCatalogSync();
+  const seenDataVersion = useRef(sync.dataVersion);
+  const loginRefresh = useRef<{
+    armed: boolean;
+    sawSyncing: boolean;
+    baseline: string | null;
+  } | null>(null);
+  const [screenKey, setScreenKey] = useState(0);
+  const [loginGate, setLoginGate] = useState(true);
+  const [refreshReady, setRefreshReady] = useState(false);
   const [lastFullSync, setLastFullSync] = useState<string | null>(null);
   const { requestLogout, logoutDialogs } = useTillGuardedLogout();
   const permissions = user?.permissions ?? [];
@@ -110,7 +141,60 @@ export function AppShell() {
 
   useEffect(() => {
     releaseStuckModalState({ retry: true });
+    setRefreshReady(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (sync.dataVersion === seenDataVersion.current) return;
+    seenDataVersion.current = sync.dataVersion;
+    setRefreshReady(true);
+  }, [sync.dataVersion]);
+
+  useEffect(() => {
+    if (status !== "signed-in") {
+      loginRefresh.current = null;
+      return;
+    }
+    if (loginRefresh.current) return;
+    loginRefresh.current = {
+      armed: true,
+      sawSyncing: false,
+      baseline: getSyncStatus().lastSyncedAt,
+    };
+  }, [status]);
+
+  useEffect(() => {
+    const pending = loginRefresh.current;
+    if (!pending?.armed) return;
+    if (sync.syncing) {
+      pending.sawSyncing = true;
+      return;
+    }
+    if (!pending.sawSyncing) return;
+    pending.armed = false;
+    if (sync.lastSyncedAt && sync.lastSyncedAt !== pending.baseline) {
+      seenDataVersion.current = sync.dataVersion;
+      setScreenKey((key) => key + 1);
+      setRefreshReady(false);
+    }
+    setLoginGate(false);
+  }, [sync.syncing, sync.lastSyncedAt, sync.dataVersion]);
+
+  useEffect(() => {
+    if (!loginGate) return;
+    const browserOffline =
+      typeof navigator !== "undefined" && navigator.onLine === false;
+    if (
+      offline ||
+      browserOffline ||
+      deviceLocked ||
+      deviceState === "pending" ||
+      deviceState === "unbound" ||
+      deviceState === "revoked"
+    ) {
+      setLoginGate(false);
+    }
+  }, [loginGate, offline, deviceLocked, deviceState]);
 
   useEffect(() => {
     if (deviceLocked && location.pathname !== "/") {
@@ -119,16 +203,18 @@ export function AppShell() {
   }, [deviceLocked, location.pathname, navigate]);
 
   useEffect(() => {
+    if (deviceLocked) return;
     let cancelled = false;
     void window.blackbox?.localDb
       ?.getSyncMeta?.(LAST_FULL_PULL_AT_KEY)
       .then((value) => {
         if (!cancelled) setLastFullSync(value ?? null);
-      });
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [catalog.finishedAt]);
+  }, [catalog.finishedAt, deviceLocked]);
 
   useEffect(() => {
     if (!user || offline || !supervisorCapable) return;
@@ -189,36 +275,72 @@ export function AppShell() {
     location.pathname.startsWith("/purchasing") ||
     location.pathname.startsWith("/goods-receipts");
   const salesActive = location.pathname.startsWith("/sales");
+  const browserOffline =
+    typeof navigator !== "undefined" && navigator.onLine === false;
+  const showLoginLoader =
+    loginGate &&
+    !offline &&
+    !browserOffline &&
+    !deviceLocked &&
+    deviceState === "trusted";
 
   if (deviceLocked) {
     return (
       <div className="bg-background text-foreground flex min-h-screen flex-col">
         <header className="border-border flex items-center justify-between border-b px-8 py-4">
-          <span className="text-sm font-semibold">Blackbox</span>
+          <span className="flex items-center gap-2 text-sm font-semibold">
+            <BrandLogo />
+            
+          </span>
           <button
             type="button"
-            className="text-muted-foreground hover:bg-muted hover:text-foreground rounded-md px-3 py-1.5 text-sm font-medium"
+            className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium disabled:opacity-60"
+            disabled={signingOut}
             onClick={() => void signOut()}
           >
-            Sign out
+            {signingOut ? (
+              <>
+                <Loader2 className="size-4 animate-spin" aria-hidden />
+                {signOutButtonLabel(signingOut, sync.pending, sync.syncing)}
+              </>
+            ) : (
+              "Sign out"
+            )}
           </button>
         </header>
         <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-6 py-16">
           <h1 className="text-2xl font-semibold tracking-tight">
-            {deviceRestoring ? "Restoring this device" : "Device not trusted"}
+            {deviceRestoring
+              ? "Restoring this device"
+              : deviceState === "pending"
+                ? "Device awaiting approval"
+                : catalog.error
+                  ? "Restore did not finish"
+                  : "Device not trusted"}
           </h1>
           <p className="text-muted-foreground mt-3 text-sm leading-6">
             {deviceRestoring
               ? "This device is trusted again. Its previous local data was erased, and a fresh copy is downloading from the cloud."
-              : deviceState === "trusted"
-                ? "This device is trusted again. The download did not finish, and it will try again shortly."
-                : "This device was marked untrusted. Its local data has been erased, and sales or other work stay unavailable until an owner trusts it again."}
+              : deviceState === "pending"
+                ? "An owner must trust this device in admin before you can work here. This app checks every few seconds and unlocks automatically when the device is trusted."
+                : deviceState === "trusted"
+                  ? "This device is trusted again. The download did not finish, and it will try again shortly."
+                  : "This device was marked untrusted. Its local data has been erased, and sales or other work stay unavailable until an owner trusts it again."}
           </p>
           {deviceRestoring && catalog.message ? (
             <p className="mt-4 text-sm">{catalog.message}</p>
           ) : null}
           {catalog.error ? (
-            <p className="text-destructive mt-4 text-sm">{catalog.error}</p>
+            <div className="mt-4 space-y-3">
+              <p className="text-destructive text-sm">{catalog.error}</p>
+              <button
+                type="button"
+                className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-md px-4 py-2 text-sm font-medium"
+                onClick={() => void retryDeviceRestore()}
+              >
+                Retry restore
+              </button>
+            </div>
           ) : null}
         </main>
       </div>
@@ -229,8 +351,11 @@ export function AppShell() {
     <div className="bg-background text-foreground flex min-h-screen flex-col">
       <header className="border-border/80 bg-card/40 sticky top-0 z-10 border-b backdrop-blur-md">
         <div className="mx-auto flex min-h-14 w-full max-w-none items-center gap-6 px-8 py-2 lg:px-10">
-          <Link to="/" className="text-lg font-semibold tracking-tight">
-            Blackbox
+          <Link
+            to="/"
+            className="flex items-center gap-2 text-lg font-semibold tracking-tight"
+          >
+            <BrandLogo />
           </Link>
           <nav
             role="menubar"
@@ -325,6 +450,32 @@ export function AppShell() {
           </nav>
 
           <div className="ml-auto flex items-center gap-3">
+            {appVersion ? (
+              <span className="text-muted-foreground text-xs tabular-nums">
+                v{appVersion}
+              </span>
+            ) : null}
+            <button
+              type="button"
+              disabled={!refreshReady}
+              onClick={() => {
+                setScreenKey((key) => key + 1);
+                setRefreshReady(false);
+              }}
+              className={cn(
+                "rounded-md px-2 py-1 text-xs font-medium transition-colors",
+                refreshReady
+                  ? "bg-primary text-primary-foreground hover:bg-primary/90"
+                  : "text-muted-foreground cursor-default opacity-40",
+              )}
+              title={
+                refreshReady
+                  ? "Reload this screen with the latest synced data"
+                  : "Refresh becomes available after a sync"
+              }
+            >
+              Refresh
+            </button>
             <button
               type="button"
               onClick={() => void syncNow()}
@@ -395,15 +546,6 @@ export function AppShell() {
           </div>
         </div>
       </header>
-      {deviceState === "pending" ? (
-        <div
-          role="status"
-          className="border-b border-amber-500/40 bg-amber-500/5 px-6 py-2 text-center text-xs text-amber-900 dark:text-amber-200"
-        >
-          This device is awaiting owner approval. Changes are saved locally and
-          sync once it is trusted.
-        </div>
-      ) : null}
       <main
         className="mx-auto w-full max-w-none flex-1 px-8 py-8 lg:px-10"
         data-enter-nav=""
@@ -412,8 +554,21 @@ export function AppShell() {
           if (!hasOpenModal()) afterDialogClosed();
         }}
       >
-        <Outlet />
+        <Outlet key={screenKey} />
       </main>
+
+      {showLoginLoader ? (
+        <div
+          className="bg-background/80 fixed inset-0 z-50 flex items-center justify-center"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="flex items-center gap-3 text-sm">
+            <Loader2 className="size-5 animate-spin" />
+            Syncing your data…
+          </div>
+        </div>
+      ) : null}
 
       {logoutDialogs}
 

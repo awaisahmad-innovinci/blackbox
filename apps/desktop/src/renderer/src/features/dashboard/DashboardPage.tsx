@@ -4,6 +4,7 @@ import type {
   CashierDashboardSummary,
   DashboardSummary,
   ManagerDashboardSummary,
+  OwnerBusinessOverview,
 } from "@blackbox/shared";
 import { formatMoney } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
@@ -152,6 +153,8 @@ export function DashboardPage() {
     useState<CashierDashboardSummary | null>(null);
   const [managerSummary, setManagerSummary] =
     useState<ManagerDashboardSummary | null>(null);
+  const [ownerOverview, setOwnerOverview] =
+    useState<OwnerBusinessOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [dataSource, setDataSource] = useState<DataSourceMode>("api");
@@ -205,36 +208,56 @@ export function DashboardPage() {
         setCashierSummary(null);
 
         if (showManagerDashboard && user?.id) {
-          if (
-            mode === "local" &&
-            window.blackbox?.localDb?.getManagerDashboardSummary
-          ) {
-            setManagerSummary(
-              await window.blackbox.localDb.getManagerDashboardSummary(
-                user.id,
-                user.permissions.includes("web.access"),
-                user.fullName || user.username,
-              ),
-            );
-          } else {
+          const emptyManagerSummary = (): ManagerDashboardSummary => ({
+            date: new Date().toISOString().slice(0, 10),
+            tillCashCollectedAmount: 0,
+            customerReturnCount: 0,
+            drawerBalance: 0,
+            drawers: [],
+            cashierTills: [],
+            cashSubmittedToday: 0,
+            cashSubmissionsToday: [],
+            ownerCashBalance: 0,
+            salesCount: 0,
+            salesTotal: 0,
+            cashPayments: 0,
+            cardPayments: 0,
+            refundCount: 0,
+            refundTotal: 0,
+          });
+
+          let managerLoaded = false;
+          if (localDbConnected && localDb?.getManagerDashboardSummary) {
             try {
-              setManagerSummary(await dashboardApi.getManagerSummary());
+              setManagerSummary(
+                await localDb.getManagerDashboardSummary(
+                  user.id,
+                  user.permissions.includes("web.access"),
+                  user.fullName || user.username,
+                ),
+              );
+              setOwnerOverview(null);
+              managerLoaded = true;
             } catch {
-              setManagerSummary({
-                date: new Date().toISOString().slice(0, 10),
-                tillCashCollectedAmount: 0,
-                customerReturnCount: 0,
-                drawerBalance: 0,
-                drawers: [],
-                cashierTills: [],
-                cashSubmittedToday: 0,
-                cashSubmissionsToday: [],
-                ownerCashBalance: 0,
-              });
+              managerLoaded = false;
+            }
+          }
+          if (!managerLoaded) {
+            try {
+              const [manager, overview] = await Promise.all([
+                dashboardApi.getManagerSummary(),
+                dashboardApi.getOwnerOverview().catch(() => null),
+              ]);
+              setManagerSummary(manager);
+              setOwnerOverview(overview);
+            } catch {
+              setManagerSummary(emptyManagerSummary());
+              setOwnerOverview(null);
             }
           }
         } else {
           setManagerSummary(null);
+          setOwnerOverview(null);
         }
 
         if (showInventoryDashboard) {
@@ -466,6 +489,88 @@ export function DashboardPage() {
         <div className="space-y-8">
           {showManagerDashboard ? (
             <div className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                <Card className="gap-3 py-5">
+                  <CardHeader className="px-5 pb-0">
+                    <CardTitle className="text-muted-foreground text-sm font-medium">
+                      Sales
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="px-5">
+                    {loading ? (
+                      <Skeleton className="h-9 w-24" />
+                    ) : (
+                      <p className="text-3xl font-semibold tracking-tight tabular-nums">
+                        Rs {formatMoney(managerSummary?.salesTotal ?? 0)}
+                      </p>
+                    )}
+                    <p className="text-muted-foreground mt-1 text-xs">
+                      {(managerSummary?.salesCount ?? 0) === 1
+                        ? "1 posted bill today, all cashiers"
+                        : `${managerSummary?.salesCount ?? 0} posted bills today, all cashiers`}
+                    </p>
+                  </CardContent>
+                </Card>
+                <Card className="gap-3 py-5">
+                  <CardHeader className="px-5 pb-0">
+                    <CardTitle className="text-muted-foreground text-sm font-medium">
+                      Cash payments
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="px-5">
+                    {loading ? (
+                      <Skeleton className="h-9 w-24" />
+                    ) : (
+                      <p className="text-3xl font-semibold tracking-tight tabular-nums">
+                        Rs {formatMoney(managerSummary?.cashPayments ?? 0)}
+                      </p>
+                    )}
+                    <p className="text-muted-foreground mt-1 text-xs">
+                      Cash taken on posted sales
+                    </p>
+                  </CardContent>
+                </Card>
+                <Card className="gap-3 py-5">
+                  <CardHeader className="px-5 pb-0">
+                    <CardTitle className="text-muted-foreground text-sm font-medium">
+                      Card payments
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="px-5">
+                    {loading ? (
+                      <Skeleton className="h-9 w-24" />
+                    ) : (
+                      <p className="text-3xl font-semibold tracking-tight tabular-nums">
+                        Rs {formatMoney(managerSummary?.cardPayments ?? 0)}
+                      </p>
+                    )}
+                    <p className="text-muted-foreground mt-1 text-xs">
+                      Card taken on posted sales
+                    </p>
+                  </CardContent>
+                </Card>
+                <Card className="gap-3 py-5">
+                  <CardHeader className="px-5 pb-0">
+                    <CardTitle className="text-muted-foreground text-sm font-medium">
+                      Refunds
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="px-5">
+                    {loading ? (
+                      <Skeleton className="h-9 w-24" />
+                    ) : (
+                      <p className="text-3xl font-semibold tracking-tight tabular-nums">
+                        Rs {formatMoney(managerSummary?.refundTotal ?? 0)}
+                      </p>
+                    )}
+                    <p className="text-muted-foreground mt-1 text-xs">
+                      {(managerSummary?.refundCount ?? 0) === 1
+                        ? "1 completed refund today, all cashiers"
+                        : `${managerSummary?.refundCount ?? 0} completed refunds today, all cashiers`}
+                    </p>
+                  </CardContent>
+                </Card>
+              </div>
               {isOwner ? null : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {MANAGER_CARDS.map((card) => (

@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
 import type { SaleDetail } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
 import { PrintButton } from "@renderer/components/print-button";
 import { PrintDocument } from "@renderer/components/print-document";
 import { useConfirm } from "@renderer/components/confirm-provider";
+import { useSupervisorTotp } from "@renderer/components/supervisor-totp-provider";
+import { discardHeldBillWithApproval } from "@renderer/lib/discard-held-bill";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { submitPostedSaleToFbr } from "@renderer/lib/sales/submit-fbr";
 import { loadSale, loadSaleReturnCreditForSale } from "@renderer/lib/local-db/entity-source";
@@ -16,12 +18,8 @@ import { useSession } from "@renderer/lib/session/context";
 export function SaleDetailPage() {
   const { id = "" } = useParams();
   const navigate = useNavigate();
-  const location = useLocation();
-  const printBill = Boolean(
-    (location.state as { printBill?: boolean } | null)?.printBill,
-  );
-  const printedBillFor = useRef<string | null>(null);
   const confirm = useConfirm();
+  const { promptSupervisorTotp } = useSupervisorTotp();
   const { user } = useSession();
   const permissions = user?.permissions ?? [];
   const { canReadList, canWrite } = useSalesAccess();
@@ -72,29 +70,22 @@ export function SaleDetailPage() {
     };
   }, [id]);
 
-  useEffect(() => {
-    if (loading || !detail || !printBill) return;
-    if (detail.status !== "POSTED") return;
-    if (printedBillFor.current === detail.id) return;
-    printedBillFor.current = detail.id;
-    window.print();
-  }, [loading, detail, printBill]);
-
   async function onDiscardDraft() {
-    if (!detail || detail.status !== "DRAFT") return;
-    const ok = await confirm({
-      title: "Discard held bill?",
-      description: `${detail.saleNumber} will be removed from this device.`,
-      confirmLabel: "Discard",
-    });
-    if (!ok) return;
+    if (!detail || detail.status !== "DRAFT" || !user) return;
 
     setDiscarding(true);
     setError(null);
     try {
-      const result = await window.blackbox?.localDb?.deleteSaleDraft?.(detail.id);
-      if (!result?.ok) {
-        setError("Held bill not found or already removed");
+      const result = await discardHeldBillWithApproval({
+        saleId: detail.id,
+        saleNumber: detail.saleNumber,
+        user,
+        confirm,
+        promptSupervisorTotp,
+      });
+      if (!result.ok) {
+        if (result.reason === "cancelled") return;
+        setError(result.message ?? "Failed to discard held bill");
         return;
       }
       navigate("/sales/held");

@@ -6,8 +6,10 @@ import {
   emptyTillNotes,
   formatMoney,
   isTillNearLimit,
-  TILL_MAX_CASH_BALANCE_TO_CLOSE,
+  validateTillCanClose,
   validateTillCanCloseBalance,
+  validateTillCanCloseHeldBills,
+  validateTillCanCloseOpenCart,
   validateTillOpeningBalance,
   validateTillOpeningBalanceAmount,
 } from "@blackbox/shared";
@@ -33,6 +35,8 @@ import { OpenTillDialog } from "@renderer/features/sales/OpenTillDialog";
 import { PosCardTerminalSettingsDialog } from "@renderer/features/sales/PosCardTerminalSettingsDialog";
 import { PosPrinterSettingsDialog } from "@renderer/features/sales/PosPrinterSettingsDialog";
 import { ReopenTillDialog } from "@renderer/features/sales/ReopenTillDialog";
+import { clearCashierOpenSaleState } from "@renderer/lib/open-sale";
+import { clearStashedNewSale } from "@renderer/lib/open-sale-stash";
 import {
   approveTill,
   closeTill,
@@ -88,8 +92,34 @@ export function TillPage() {
   const [cardTerminalSettingsOpen, setCardTerminalSettingsOpen] = useState(false);
   const [openingDrawer, setOpeningDrawer] = useState(false);
   const [closeDialogOpen, setCloseDialogOpen] = useState(false);
+  const [heldBillsCount, setHeldBillsCount] = useState(0);
+  const [openCartHasProducts, setOpenCartHasProducts] = useState(false);
+  const [heldBillsCountKnown, setHeldBillsCountKnown] = useState(true);
+
+  const HELD_BILLS_COUNT_UNAVAILABLE =
+    "Could not verify held bills on this device. Wait for the app to finish loading, then try again.";
   const [openDialogOpen, setOpenDialogOpen] = useState(false);
   const [reopenDialogOpen, setReopenDialogOpen] = useState(false);
+
+  async function loadHeldBillsCount(): Promise<{
+    heldBillsCount: number;
+    openCartHasProducts: boolean;
+  } | null> {
+    if (!user?.id) return null;
+    const counter = window.blackbox?.localDb?.countHeldBillsForCashier;
+    if (!counter) {
+      setHeldBillsCountKnown(false);
+      return null;
+    }
+    setHeldBillsCountKnown(true);
+    const [count, openCart] = await Promise.all([
+      counter(user.id),
+      window.blackbox?.localDb?.openCartHasProducts?.(user.id) ?? false,
+    ]);
+    setHeldBillsCount(count);
+    setOpenCartHasProducts(openCart);
+    return { heldBillsCount: count, openCartHasProducts: openCart };
+  }
 
   useEffect(() => {
     if (!canReadTill) navigate(defaultRouteForUser(permissions), { replace: true });
@@ -120,6 +150,7 @@ export function TillPage() {
           ),
         );
       }
+      await loadHeldBillsCount();
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to load till"));
     } finally {
@@ -130,6 +161,12 @@ export function TillPage() {
   useEffect(() => {
     void refresh();
   }, [user?.id, canManageTill]);
+
+  useEffect(() => {
+    if (closeDialogOpen) {
+      void loadHeldBillsCount();
+    }
+  }, [closeDialogOpen, user?.id]);
 
   useEffect(() => {
     function onFocus() {
@@ -172,8 +209,11 @@ export function TillPage() {
       setFundError(validationError);
       return;
     }
-    setBusy(true);
     setFundError(null);
+    // Only a Manager authentication code may open a till.
+    const totp = await promptSupervisorTotp({ audience: "manager" });
+    if (!totp.approved) return;
+    setBusy(true);
     try {
       await openTill({
         userId: cashier.id,
@@ -182,10 +222,11 @@ export function TillPage() {
         body: {
           ...emptyTillNotes(),
           openingBalance: balance,
+          supervisorUserId: totp.supervisorUserId,
         },
-        requireApproval: false,
-        funderUserId: user.id,
-        funderName: user.fullName?.trim() || user.username,
+        requireApproval: true,
+        funderUserId: totp.supervisorUserId,
+        funderName: totp.supervisorDisplayName,
       });
       setFundOpen(false);
       setFundAmount("");
@@ -240,7 +281,7 @@ export function TillPage() {
         let supervisorUserId: string | undefined;
         let supervisorDisplayName: string | undefined;
         if (requireTillWithdrawApproval) {
-          const totp = await promptSupervisorTotp();
+          const totp = await promptSupervisorTotp({ audience: "manager" });
           if (!totp.approved) return;
           supervisorUserId = totp.supervisorUserId;
           supervisorDisplayName = totp.supervisorDisplayName;
@@ -257,7 +298,7 @@ export function TillPage() {
         });
       } else if (managerDialog.kind === "withdraw") {
         if (requireTillWithdrawApproval) {
-          const totp = await promptSupervisorTotp();
+          const totp = await promptSupervisorTotp({ audience: "manager" });
           if (!totp.approved) return;
         }
         await withdrawTill({
@@ -289,14 +330,30 @@ export function TillPage() {
   }
 
   async function onCloseTill(): Promise<void> {
-    if (!user) return;
-    setBusy(true);
+    if (!user || !session) return;
+    const heldFacts = await loadHeldBillsCount();
+    if (heldFacts == null) {
+      setError(HELD_BILLS_COUNT_UNAVAILABLE);
+      return;
+    }
+    const closeError = validateTillCanClose({
+      currentCashBalance: session.currentCashBalance,
+      heldBillsCount: heldFacts.heldBillsCount,
+      openCartHasProducts: heldFacts.openCartHasProducts,
+    });
+    if (closeError) {
+      setError(closeError);
+      return;
+    }
     setError(null);
+    setBusy(true);
     try {
       await closeTill({
         userId: user.id,
         userName: user.fullName?.trim() || user.username,
       });
+      await clearCashierOpenSaleState(user.id);
+      clearStashedNewSale();
       setCloseDialogOpen(false);
       await refresh();
     } catch (err: unknown) {
@@ -311,9 +368,60 @@ export function TillPage() {
       ? Math.min(100, (session.currentCashBalance / session.maxCashLimit) * 100)
       : 0;
 
+  const closeTillError = session
+    ? heldBillsCountKnown
+      ? validateTillCanClose({
+          currentCashBalance: session.currentCashBalance,
+          heldBillsCount,
+          openCartHasProducts,
+        })
+      : HELD_BILLS_COUNT_UNAVAILABLE
+    : null;
   const closeBalanceError = session
     ? validateTillCanCloseBalance(session.currentCashBalance)
     : null;
+  const closeHeldBillsError = heldBillsCountKnown
+    ? validateTillCanCloseHeldBills(heldBillsCount)
+    : HELD_BILLS_COUNT_UNAVAILABLE;
+  const closeOpenCartError = heldBillsCountKnown
+    ? validateTillCanCloseOpenCart(openCartHasProducts)
+    : null;
+  const managerCanClearAndClose =
+    heldBillsCountKnown &&
+    !closeBalanceError &&
+    (heldBillsCount > 0 || openCartHasProducts);
+
+  async function onManagerForceClose(): Promise<void> {
+    if (!user || !session) return;
+    if (closeBalanceError) {
+      setError(closeBalanceError);
+      return;
+    }
+    const totp = await promptSupervisorTotp({ audience: "manager" });
+    if (!totp.approved) return;
+    const clearDrafts = window.blackbox?.localDb?.clearCashierDrafts;
+    if (!clearDrafts) {
+      setError("Could not clear open sales on this device.");
+      return;
+    }
+    setError(null);
+    setBusy(true);
+    try {
+      await clearDrafts(user.id);
+      await clearCashierOpenSaleState(user.id);
+      clearStashedNewSale();
+      await closeTill({
+        userId: user.id,
+        userName: user.fullName?.trim() || user.username,
+      });
+      setCloseDialogOpen(false);
+      await refresh();
+    } catch (err: unknown) {
+      setError(getApiErrorMessage(err, "Failed to close till"));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function onOpenDrawer(): Promise<void> {
     setOpeningDrawer(true);
@@ -657,28 +765,79 @@ export function TillPage() {
                 <p className="text-destructive text-sm" role="alert">
                   {closeBalanceError} Use Withdraw cash first, then try again.
                 </p>
-              ) : session.currentCashBalance <= TILL_MAX_CASH_BALANCE_TO_CLOSE ? (
+              ) : (
                 <p className="text-muted-foreground text-sm">
-                  Till balance is Rs {TILL_MAX_CASH_BALANCE_TO_CLOSE} or less. You
-                  can close now.
+                  Till balance is Rs 0.
                 </p>
+              )}
+              {closeOpenCartError ? (
+                <p className="text-destructive text-sm" role="alert">
+                  {closeOpenCartError}
+                </p>
+              ) : null}
+              {closeHeldBillsError ? (
+                <p className="text-destructive text-sm" role="alert">
+                  {closeHeldBillsError}
+                </p>
+              ) : heldBillsCountKnown &&
+                heldBillsCount === 0 &&
+                !openCartHasProducts &&
+                !closeBalanceError ? (
+                <p className="text-muted-foreground text-sm">You can close now.</p>
               ) : null}
             </>
           ) : null}
-          <DialogFooter>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => setCloseDialogOpen(false)}
-            >
-              Cancel
-            </Button>
-            <Button
-              disabled={busy || Boolean(closeBalanceError)}
-              onClick={() => void onCloseTill()}
-            >
-              {busy ? "Closing…" : "Close till"}
-            </Button>
+          <DialogFooter className="gap-2 sm:justify-between">
+            <div className="flex flex-wrap gap-2">
+              {heldBillsCountKnown && heldBillsCount > 0 ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setCloseDialogOpen(false);
+                    navigate("/sales/held");
+                  }}
+                >
+                  Go to held bills
+                </Button>
+              ) : null}
+              {openCartHasProducts ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setCloseDialogOpen(false);
+                    navigate("/sales/new");
+                  }}
+                >
+                  Go to sale
+                </Button>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap gap-2 sm:justify-end">
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => setCloseDialogOpen(false)}
+              >
+                Cancel
+              </Button>
+              {managerCanClearAndClose ? (
+                <Button
+                  variant="outline"
+                  disabled={busy}
+                  onClick={() => void onManagerForceClose()}
+                >
+                  {busy ? "Closing…" : "Close with manager code"}
+                </Button>
+              ) : null}
+              <Button
+                disabled={busy || !!closeTillError}
+                onClick={() => void onCloseTill()}
+              >
+                {busy ? "Closing…" : "Close till"}
+              </Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>

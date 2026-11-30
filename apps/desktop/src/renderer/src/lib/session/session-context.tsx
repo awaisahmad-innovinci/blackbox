@@ -16,6 +16,8 @@ import {
   type CurrentDevice,
 } from "@renderer/lib/api/auth";
 import { startForcedFullSync } from "@renderer/lib/sync/catalog-sync";
+import { runIncrementalSync } from "@renderer/lib/api/sync";
+import { bumpDataVersion } from "@renderer/lib/sync/sync-status";
 import {
   isDeviceRevokedMessage,
   setOnDeviceRevoked,
@@ -23,10 +25,18 @@ import {
 import { writeCachedDeviceCode } from "@renderer/lib/device-code";
 import { getTillLogoutBlockMessage } from "@renderer/lib/local-db/till-source";
 import { setOnSessionCleared } from "@renderer/lib/api/session";
-import { setDeviceRevoked } from "@renderer/lib/local-db/local-write";
+import { setLocalWritesBlocked } from "@renderer/lib/local-db/local-write";
 import { startAutoSync, stopAutoSync } from "@renderer/lib/sync/auto-sync";
-import { refreshPendingCount } from "@renderer/lib/sync/sync-status";
+import {
+  drainOutboxBeforeLogout,
+  refreshPendingCount,
+  syncNow,
+} from "@renderer/lib/sync/sync-status";
 import { refreshSupervisorTotpCache } from "@renderer/lib/api/totp";
+import {
+  clearCashierOpenSaleState,
+} from "@renderer/lib/open-sale";
+import { clearStashedNewSale } from "@renderer/lib/open-sale-stash";
 import {
   registerSessionUserRefresh,
   refreshSessionUserFromApi,
@@ -66,6 +76,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [deviceState, setDeviceState] = useState<DeviceState>("unknown");
   const [deviceLocked, setDeviceLocked] = useState(false);
   const [deviceRestoring, setDeviceRestoring] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const mounted = useRef(true);
   const offlineRef = useRef(false);
   const holdingRef = useRef(false);
@@ -73,10 +84,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const restoreRef = useRef<Promise<void> | null>(null);
   const deviceEpoch = useRef(0);
   const refreshInFlight = useRef(false);
+  const pendingLockRef = useRef(false);
   offlineRef.current = offline;
 
   const applyDeviceState = useCallback((next: DeviceState) => {
-    setDeviceRevoked(next === "revoked" || holdingRef.current);
+    if (holdingRef.current || next === "revoked") {
+      setLocalWritesBlocked("revoked");
+    } else if (next === "pending") {
+      setLocalWritesBlocked("pending");
+    } else {
+      setLocalWritesBlocked("none");
+    }
     if (mounted.current) setDeviceState(next);
   }, []);
 
@@ -85,7 +103,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     wipedRef.current = true;
     holdingRef.current = true;
     setDeviceLocked(true);
-    setDeviceRevoked(true);
+    setLocalWritesBlocked("revoked");
     stopAutoSync();
     await window.blackbox?.localDb?.wipe?.();
   }, []);
@@ -99,15 +117,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         await window.blackbox?.localDb?.reopen?.();
         await startForcedFullSync();
         await acknowledgeLocalWipe();
+        await runIncrementalSync();
+        bumpDataVersion();
         wipedRef.current = false;
         holdingRef.current = false;
-        setDeviceRevoked(false);
+        setLocalWritesBlocked("none");
         setDeviceLocked(false);
         setDeviceRestoring(false);
         if (mounted.current) applyDeviceState("trusted");
       } catch (error: unknown) {
         setDeviceRestoring(false);
-        if (mounted.current) applyDeviceState("trusted");
         throw error;
       }
     })();
@@ -125,17 +144,32 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (!device) {
         holdingRef.current = false;
         wipedRef.current = false;
+        pendingLockRef.current = false;
         setDeviceLocked(false);
         setDeviceRestoring(false);
         applyDeviceState("unbound");
         return;
       }
-      if (!mustWipe) {
+      if (device.status === "pending") {
         holdingRef.current = false;
         wipedRef.current = false;
+        pendingLockRef.current = true;
+        setDeviceLocked(true);
+        setDeviceRestoring(false);
+        applyDeviceState("pending");
+        return;
+      }
+      if (!mustWipe) {
+        const unlockFromPending = pendingLockRef.current;
+        holdingRef.current = false;
+        wipedRef.current = false;
+        pendingLockRef.current = false;
         setDeviceLocked(false);
         setDeviceRestoring(false);
-        applyDeviceState(device.status === "trusted" ? "trusted" : "pending");
+        applyDeviceState("trusted");
+        if (unlockFromPending) {
+          void syncNow().catch(() => undefined);
+        }
         return;
       }
       await wipeLocalData();
@@ -202,6 +236,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       writeCachedUser(null);
       holdingRef.current = false;
       wipedRef.current = false;
+      pendingLockRef.current = false;
+      setLocalWritesBlocked("none");
       setDeviceLocked(false);
       setDeviceRestoring(false);
       setUser(null);
@@ -291,26 +327,80 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await refreshSessionUserFromApi();
   }, []);
 
+  const retryDeviceRestore = useCallback(async () => {
+    await restoreAfterTrust();
+  }, [restoreAfterTrust]);
+
   const signOut = useCallback(async () => {
-    if (user && !holdingRef.current) {
-      const block = await getTillLogoutBlockMessage({
-        userId: user.id,
-        permissions: user.permissions ?? [],
-      }).catch(() => null);
-      if (block) throw new Error(block);
+    setSigningOut(true);
+    const skipLocalDb =
+      holdingRef.current ||
+      deviceState === "revoked" ||
+      deviceLocked;
+    const skipUpload = deviceLocked || deviceState === "revoked";
+    try {
+      if (user && !skipLocalDb) {
+        const block = await getTillLogoutBlockMessage({
+          userId: user.id,
+          permissions: user.permissions ?? [],
+        }).catch(() => null);
+        if (block) throw new Error(block);
+      }
+      if (user?.id && !skipLocalDb) {
+        await clearCashierOpenSaleState(user.id).catch(() => undefined);
+      }
+      clearStashedNewSale();
+
+      if (!skipUpload) {
+        const pending = (await window.blackbox?.sync?.pendingCount()) ?? 0;
+        const browserOffline =
+          typeof navigator !== "undefined" && navigator.onLine === false;
+        if (pending > 0 && browserOffline) {
+          throw new Error(
+            "You're offline. Connect to the internet so this device can upload its changes, then sign out.",
+          );
+        }
+        if (
+          pending > 0 &&
+          (deviceState === "pending" || deviceState === "unbound")
+        ) {
+          throw new Error(
+            "This device is not approved yet, so changes cannot upload. Stay signed in until an admin trusts it.",
+          );
+        }
+        if (pending > 0) {
+          const resumeAutoSync = deviceState === "trusted" && !deviceLocked;
+          if (resumeAutoSync) stopAutoSync();
+          try {
+            await drainOutboxBeforeLogout();
+          } catch (error: unknown) {
+            if (resumeAutoSync) startAutoSync();
+            throw error instanceof Error
+              ? error
+              : new Error(
+                  "Some changes could not be uploaded. Stay signed in and try again.",
+                );
+          }
+        }
+      }
+
+      await desktopLogout();
+      writeCachedDeviceCode(null);
+      writeCachedUser(null);
+      holdingRef.current = false;
+      wipedRef.current = false;
+      pendingLockRef.current = false;
+      setLocalWritesBlocked("none");
+      setDeviceLocked(false);
+      setDeviceRestoring(false);
+      setUser(null);
+      setOffline(false);
+      setDeviceState("unknown");
+      setStatus("signed-out");
+    } finally {
+      setSigningOut(false);
     }
-    await desktopLogout();
-    writeCachedDeviceCode(null);
-    writeCachedUser(null);
-    holdingRef.current = false;
-    wipedRef.current = false;
-    setDeviceLocked(false);
-    setDeviceRestoring(false);
-    setUser(null);
-    setOffline(false);
-    setDeviceState("unknown");
-    setStatus("signed-out");
-  }, [user]);
+  }, [user, deviceLocked, deviceState]);
 
   const value = useMemo<SessionValue>(
     () => ({
@@ -320,10 +410,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       deviceState,
       deviceLocked,
       deviceRestoring,
+      signingOut,
       signIn,
       signOut,
       refreshDeviceState,
       refreshSessionUser,
+      retryDeviceRestore,
     }),
     [
       status,
@@ -332,10 +424,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       deviceState,
       deviceLocked,
       deviceRestoring,
+      signingOut,
       signIn,
       signOut,
       refreshDeviceState,
       refreshSessionUser,
+      retryDeviceRestore,
     ],
   );
 

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   UnauthorizedException,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
@@ -79,7 +80,12 @@ import {
   Warehouse,
 } from "../db/entities";
 import { applyInventoryOutBalanceDelta } from "../inventory/inventory-out/inventory-out-balance";
+import { rebuildInventoryOutBalanceFromDocuments } from "../inventory/inventory-out/inventory-out-balance-rebuild";
 import type { SyncChangeInputDto, SyncPushDto } from "./dto/sync.dto";
+import {
+  classifySalePush,
+  type SalePushReplayMode,
+} from "./sale-sync-equivalence";
 
 const RETENTION_DAYS = 90;
 const STALE_DEVICE_DAYS = 30;
@@ -93,6 +99,7 @@ function toDeletedAtDate(value: unknown): Date | null {
 
 @Injectable()
 export class SyncService {
+  private readonly logger = new Logger(SyncService.name);
   constructor(
     private readonly dataSource: DataSource,
     @InjectRepository(Device) private readonly devices: Repository<Device>,
@@ -257,9 +264,9 @@ export class SyncService {
 
   async status(user: TenantContext): Promise<SyncStatusResponse> {
     const device = await this.requireDevice(user);
-    const serverHead = await this.serverSeq(user.tenantId);
     const streams = await Promise.all(
       SYNC_STREAMS.map(async (stream) => {
+        const streamHead = await this.streamSeq(user.tenantId, stream);
         const cursor = await this.cursors.findOne({
           where: { tenantId: user.tenantId, deviceId: device.id, stream },
         });
@@ -274,9 +281,9 @@ export class SyncService {
         });
         return {
           stream,
-          serverSeq: String(serverHead),
+          serverSeq: String(streamHead),
           deviceCursor: String(deviceCursor),
-          lag: Math.max(serverHead - deviceCursor, 0),
+          lag: Math.max(streamHead - deviceCursor, 0),
           pendingConflicts,
         };
       }),
@@ -505,12 +512,16 @@ export class SyncService {
           };
         }
 
+        let saleReplayMode: SalePushReplayMode | undefined;
+        let cloudEntityVersion = 0;
+
         if (item.operation !== "EVENT") {
           const postedConflict = await this.postedDocumentConflict(
             manager,
             user.tenantId,
             item.entityType as SyncEntityType,
             item.entityId,
+            item.payload,
           );
           if (postedConflict) {
             await manager.save(
@@ -534,6 +545,39 @@ export class SyncService {
               message: "Document is immutable after post",
             };
           }
+
+          if (item.entityType === "sale") {
+            const classified = await classifySalePush(
+              manager,
+              user.tenantId,
+              item.entityId,
+              item.payload,
+            );
+            if (classified.mode === "conflict") {
+              await manager.save(
+                manager.create(SyncConflict, {
+                  tenantId: user.tenantId,
+                  deviceId: device.id,
+                  stream,
+                  entityType: item.entityType,
+                  entityId: item.entityId,
+                  localChangeId: item.changeId,
+                  cloudChangeId: null,
+                  reason: classified.reason,
+                  localPayload: item.payload,
+                  cloudPayload: null,
+                  resolution: "pending",
+                }),
+              );
+              return {
+                changeId: item.changeId,
+                status: "conflict",
+                message: "Posted sale content mismatch",
+              };
+            }
+            saleReplayMode = classified.mode;
+          }
+
           const headRow = await manager
             .createQueryBuilder(SyncChange, "c")
             .where("c.tenant_id = :tenantId", { tenantId: user.tenantId })
@@ -543,10 +587,14 @@ export class SyncService {
             .andWhere("c.entity_id = :entityId", { entityId: item.entityId })
             .orderBy("c.entity_version", "DESC")
             .getOne();
-          const currentVersion = headRow?.entityVersion ?? 0;
+          cloudEntityVersion = headRow?.entityVersion ?? 0;
+          const skipVersionForSaleReplay =
+            item.entityType === "sale" &&
+            (saleReplayMode === "noop" || saleReplayMode === "fbr_only");
           if (
-            item.baseEntityVersion < currentVersion &&
-            stream !== "inventory"
+            item.baseEntityVersion < cloudEntityVersion &&
+            stream !== "inventory" &&
+            !skipVersionForSaleReplay
           ) {
             await manager.save(
               manager.create(SyncConflict, {
@@ -573,6 +621,15 @@ export class SyncService {
 
         this.assertOpeningBalanceAllowed(user, item);
 
+        let effectiveBase = item.baseEntityVersion;
+        if (
+          item.entityType === "sale" &&
+          (saleReplayMode === "noop" || saleReplayMode === "fbr_only") &&
+          cloudEntityVersion > item.baseEntityVersion
+        ) {
+          effectiveBase = cloudEntityVersion;
+        }
+
         const saved = await this.insertChange(manager, {
           tenantId: user.tenantId,
           originDeviceId: device.id,
@@ -582,7 +639,7 @@ export class SyncService {
           entityId: item.entityId,
           operation: item.operation,
           payload: item.payload,
-          baseEntityVersion: item.baseEntityVersion,
+          baseEntityVersion: effectiveBase,
         });
         await this.withSkipPublish(user, () =>
           this.applyToBusiness(manager, user.tenantId, {
@@ -590,6 +647,7 @@ export class SyncService {
             entityId: item.entityId,
             operation: item.operation,
             payload: item.payload,
+            saleReplayMode,
           }),
         );
         return {
@@ -673,6 +731,7 @@ export class SyncService {
       entityId: string;
       operation: string;
       payload: Record<string, unknown>;
+      saleReplayMode?: SalePushReplayMode;
     },
   ): Promise<void> {
     if (change.operation === "EVENT" && change.entityType === "inventory_movement") {
@@ -1006,18 +1065,40 @@ export class SyncService {
       }
       case "inventory_out": {
         await this.upsertInventoryOut(manager, tenantId, change.entityId, p);
+        await rebuildInventoryOutBalanceFromDocuments(manager, tenantId);
         break;
       }
       case "inventory_out_return": {
         await this.upsertInventoryOutReturn(manager, tenantId, change.entityId, p);
+        await rebuildInventoryOutBalanceFromDocuments(manager, tenantId);
         break;
       }
       case "sale": {
+        const replay = change.saleReplayMode ?? "full";
+        if (replay === "noop") {
+          await manager.update(
+            Sale,
+            { id: change.entityId, tenantId },
+            { updatedAt: new Date() },
+          );
+          break;
+        }
+        if (replay === "fbr_only") {
+          await this.mergeSaleFbrFromPush(
+            manager,
+            tenantId,
+            change.entityId,
+            p,
+          );
+          break;
+        }
         await this.upsertSale(manager, tenantId, change.entityId, p);
+        await rebuildInventoryOutBalanceFromDocuments(manager, tenantId);
         break;
       }
       case "sale_return": {
         await this.upsertSaleReturn(manager, tenantId, change.entityId, p);
+        await rebuildInventoryOutBalanceFromDocuments(manager, tenantId);
         break;
       }
       case "vendor_return": {
@@ -1139,6 +1220,7 @@ export class SyncService {
     tenantId: string,
     entityType: SyncEntityType,
     entityId: string,
+    payload: Record<string, unknown> = {},
   ): Promise<Record<string, unknown> | null> {
     if (entityType === "purchase_order") {
       const row = await manager.findOne(PurchaseOrder, {
@@ -1176,15 +1258,18 @@ export class SyncService {
       const row = await manager.findOne(Sale, {
         where: { id: entityId, tenantId },
       });
-      if (row && (row.status === "POSTED" || row.status === "VOID")) {
+      if (!row) return null;
+      const incoming = String(payload.status ?? "POSTED");
+      if (row.status === "VOID" && incoming === "POSTED") {
         return { status: row.status };
       }
+      return null;
     }
     if (entityType === "sale_return") {
       const row = await manager.findOne(SaleReturn, {
         where: { id: entityId, tenantId },
       });
-      if (row && row.status === "POSTED") {
+      if (row && row.status === "COMPLETED") {
         return { status: row.status };
       }
     }
@@ -1976,6 +2061,61 @@ export class SyncService {
     }
   }
 
+  private async mergeSaleFbrFromPush(
+    manager: EntityManager,
+    tenantId: string,
+    entityId: string,
+    p: Record<string, unknown>,
+  ): Promise<void> {
+    const row = await manager.findOne(Sale, {
+      where: { id: entityId, tenantId },
+    });
+    if (!row || row.status !== "POSTED") return;
+
+    const incomingFbrInvoice =
+      p.fbrInvoiceNumber != null && String(p.fbrInvoiceNumber).trim() !== ""
+        ? String(p.fbrInvoiceNumber).trim()
+        : null;
+    const incomingFbrStatus = String(p.fbrStatus ?? "");
+    const serverTerminal =
+      row.fbrStatus === "submitted" ||
+      row.fbrStatus === "failed" ||
+      row.fbrStatus === "excluded";
+    const incomingDowngradesServer =
+      !incomingFbrInvoice &&
+      serverTerminal &&
+      (incomingFbrStatus === "" ||
+        incomingFbrStatus === "pending" ||
+        (incomingFbrStatus === "excluded" &&
+          (row.fbrStatus === "submitted" || row.fbrStatus === "failed")));
+    const keepServerFbr =
+      (Boolean(row.fbrInvoiceNumber) && !incomingFbrInvoice) ||
+      incomingDowngradesServer;
+    if (!keepServerFbr) {
+      row.fbrInvoiceNumber = incomingFbrInvoice ?? row.fbrInvoiceNumber ?? null;
+      const incomingStatus = asFbrInvoiceStatus(p.fbrStatus);
+      if (incomingStatus) {
+        row.fbrStatus = incomingStatus;
+      } else if (!row.fbrStatus) {
+        row.fbrStatus = "pending";
+      }
+      if (p.fbrError !== undefined) {
+        const errorText = p.fbrError == null ? "" : String(p.fbrError).trim();
+        row.fbrError = errorText || null;
+      }
+      if (p.fbrSubmittedAt) {
+        row.fbrSubmittedAt = new Date(String(p.fbrSubmittedAt));
+      }
+      const incomingNtn =
+        p.fbrSellerNtn != null && String(p.fbrSellerNtn).trim() !== ""
+          ? String(p.fbrSellerNtn).trim()
+          : null;
+      if (incomingNtn) row.fbrSellerNtn = incomingNtn;
+    }
+    row.updatedAt = new Date();
+    await manager.save(row);
+  }
+
   async upsertPostedSale(
     tenantId: string,
     entityId: string,
@@ -1983,6 +2123,7 @@ export class SyncService {
   ): Promise<void> {
     await this.dataSource.transaction(async (manager) => {
       await this.upsertSale(manager, tenantId, entityId, payload);
+      await rebuildInventoryOutBalanceFromDocuments(manager, tenantId);
     });
   }
 
@@ -2023,6 +2164,9 @@ export class SyncService {
         message.includes("No inventory out balance") ||
         detail.includes("No inventory out balance")
       ) {
+        this.logger.warn(
+          `Sale balance deduct skipped (missing out row); reconcile will correct: wh=${warehouseId} sku=${productSkuId} qty=${inventoryQty}`,
+        );
         return;
       }
       throw error;
@@ -2333,6 +2477,16 @@ export class SyncService {
       .createQueryBuilder("c")
       .select("MAX(c.seq)", "max")
       .where("c.tenant_id = :tenantId", { tenantId })
+      .getRawOne<{ max: string | null }>();
+    return Number(head?.max ?? "0");
+  }
+
+  private async streamSeq(tenantId: string, stream: string): Promise<number> {
+    const head = await this.changes
+      .createQueryBuilder("c")
+      .select("MAX(c.seq)", "max")
+      .where("c.tenant_id = :tenantId", { tenantId })
+      .andWhere("c.stream = :stream", { stream })
       .getRawOne<{ max: string | null }>();
     return Number(head?.max ?? "0");
   }

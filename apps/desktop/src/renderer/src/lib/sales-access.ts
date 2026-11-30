@@ -75,6 +75,18 @@ export function canManageTill(permissions: string[]): boolean {
   return permissions.includes("till.manage");
 }
 
+/** Owner web admin or store manager — may pay vendors from vendor ledger. */
+export function canRecordVendorPayment(permissions: string[]): boolean {
+  return (
+    permissions.includes("web.access") || permissions.includes("till.manage")
+  );
+}
+
+/** Owner only — may enter paid amount when posting a goods receipt. */
+export function canPayVendorOnGoodsReceipt(permissions: string[]): boolean {
+  return permissions.includes("web.access");
+}
+
 export function canAccessActivity(permissions: string[]): boolean {
   return permissions.includes("activity.read");
 }

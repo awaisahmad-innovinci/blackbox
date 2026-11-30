@@ -12,6 +12,7 @@ import { Input } from "@blackbox/ui/input";
 import { Label } from "@blackbox/ui/label";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { loadActivityLogs } from "@renderer/lib/local-db/activity-log-source";
+import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
 import { useNavigate } from "react-router-dom";
 
@@ -22,6 +23,7 @@ function formatWhen(iso: string): string {
 export function ActivityLogPage() {
   const navigate = useNavigate();
   const { canReadActivity } = useSalesAccess();
+  const dataVersion = useSyncDataVersion();
   const [items, setItems] = useState<ActivityLogItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -32,8 +34,8 @@ export function ActivityLogPage() {
   const [eventType, setEventType] = useState<ActivityLogEventType | "">("");
 
   const load = useCallback(async () => {
-    setLoading(true);
     setError(null);
+    setLoading(true);
     try {
       const result = await loadActivityLogs({
         page,
@@ -57,7 +59,7 @@ export function ActivityLogPage() {
       return;
     }
     void load();
-  }, [canReadActivity, load, navigate]);
+  }, [canReadActivity, dataVersion, load, navigate]);
 
   const pageCount = Math.max(1, Math.ceil(total / 25));
 
@@ -122,7 +124,7 @@ export function ActivityLogPage() {
         </p>
       ) : null}
 
-      {loading ? (
+      {loading && items.length === 0 ? (
         <p className="text-muted-foreground text-sm">Loading…</p>
       ) : items.length === 0 ? (
         <p className="text-muted-foreground text-sm">No activity recorded.</p>

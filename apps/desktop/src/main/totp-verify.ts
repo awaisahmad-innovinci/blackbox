@@ -19,6 +19,7 @@ function recordFailure(): void {
 
 export function verifySupervisorTotpCode(
   code: string,
+  options?: { managerOnly?: boolean },
 ): { ok: true; userId: string; displayName: string } | { ok: false; error: string } {
   const trimmed = code.trim();
   if (!/^\d{6}$/.test(trimmed)) {
@@ -32,14 +33,23 @@ export function verifySupervisorTotpCode(
     };
   }
 
-  const secrets = getSupervisorTotpSecretsLocal();
+  const allSecrets = getSupervisorTotpSecretsLocal();
+  // Till open/close may only be authorised by a Manager — never an Owner.
+  const secrets = options?.managerOnly
+    ? allSecrets.filter((row) => row.roleKey === "MANAGER")
+    : allSecrets;
   if (secrets.length === 0) {
     return {
       ok: false,
-      error:
-        "No supervisor authentication codes on this device. Go online and complete authentication code setup for a Manager or Owner.",
+      error: options?.managerOnly
+        ? "No Manager authentication codes on this device. Only a Manager's code can open or close a till — ask a Manager to set up their authenticator while online."
+        : "No supervisor authentication codes on this device. Go online and complete authentication code setup for a Manager or Owner.",
     };
   }
+
+  const managerOnly = options?.managerOnly === true;
+  let matchedOwner = false;
+  let matchedUnknownRole = false;
 
   for (const row of secrets) {
     const totp = new TOTP({
@@ -49,14 +59,34 @@ export function verifySupervisorTotpCode(
       period: 30,
     });
     const delta = totp.validate({ token: trimmed, window: 1 });
-    if (delta !== null) {
-      recentFailures.length = 0;
-      return {
-        ok: true,
-        userId: row.userId,
-        displayName: row.displayName.trim() || "Manager",
-      };
+    if (delta === null) continue;
+
+    if (managerOnly && row.roleKey !== "MANAGER") {
+      if (row.roleKey === "OWNER") matchedOwner = true;
+      else matchedUnknownRole = true;
+      continue;
     }
+
+    recentFailures.length = 0;
+    return {
+      ok: true,
+      userId: row.userId,
+      displayName: row.displayName.trim() || "Manager",
+    };
+  }
+
+  if (managerOnly && matchedOwner) {
+    recordFailure();
+    return { ok: false, error: "A manager authentication code is required." };
+  }
+
+  if (managerOnly && matchedUnknownRole) {
+    recordFailure();
+    return {
+      ok: false,
+      error:
+        "Connect so manager authentication codes can refresh, then try again.",
+    };
   }
 
   recordFailure();

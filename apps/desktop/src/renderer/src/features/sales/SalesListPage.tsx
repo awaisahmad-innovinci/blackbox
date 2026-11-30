@@ -214,6 +214,7 @@ export function SalesListPage() {
     hasFoc,
     page,
     pageSize,
+    canReadList,
   ]);
 
   return (

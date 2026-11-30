@@ -17,12 +17,14 @@ import {
   goodsReceiptCostCharges,
   goodsReceiptCostCredits,
   goodsReceiptGrandTotal,
-  goodsReceiptLineTotal,
+  goodsReceiptLineTotalForDisplay,
   landedUnitByQuantity,
   poOrderUnitLabel,
   roundMoney4,
   toPurchaseQuantity,
   VENDOR_RETURN_REASON_LABELS,
+  expenseExceedsDrawer,
+  expenseOverDrawerMessage,
 } from "@blackbox/shared";
 import { FORM_GRID } from "@renderer/lib/form-layout";
 import { Button } from "@blackbox/ui/button";
@@ -50,6 +52,7 @@ import { commitLocalChange, isDeviceBound } from "@renderer/lib/local-db/local-w
 import { loadPendingVendorReturns, loadPurchaseOrder, loadReceivingDraft, loadVendorReturn } from "@renderer/lib/local-db/entity-source";
 import { allocateReceiptNumber } from "@renderer/lib/document-numbers";
 import { useSession } from "@renderer/lib/session/context";
+import { canPayVendorOnGoodsReceipt } from "@renderer/lib/sales-access";
 import { UpdateVendorSkuPriceDialog } from "./UpdateVendorSkuPriceDialog";
 
 type DraftLine = ReceivingLineDraft & {
@@ -65,14 +68,16 @@ type DraftLine = ReceivingLineDraft & {
 };
 
 function lineTaxTotal(line: DraftLine): number {
-  return goodsReceiptLineTotal(
-    receivePurchaseQty(line),
-    line.receivingUnitCost,
-    line.discountPercent,
-    line.saleTax,
-    line.advTax,
-    line.gst,
-  );
+  return goodsReceiptLineTotalForDisplay({
+    displayQuantity: line.receiveQuantity,
+    receivingUnitCost: line.receivingUnitCost,
+    unitsPerPurchaseUnit: line.unitsPerPurchaseUnit,
+    orderUnit: line.orderUnit,
+    discountPercent: line.discountPercent,
+    saleTax: line.saleTax,
+    advTax: line.advTax,
+    gst: line.gst,
+  });
 }
 
 function costChanged(line: DraftLine): boolean {
@@ -305,6 +310,8 @@ export function ReceivePurchaseOrderPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useSession();
+  const canPayOnReceive = canPayVendorOnGoodsReceipt(user?.permissions ?? []);
+  const [ownerCashBalance, setOwnerCashBalance] = useState(0);
 
   const [header, setHeader] = useState<Omit<ReceivingDraft, "items"> | null>(
     null,
@@ -318,7 +325,6 @@ export function ReceivePurchaseOrderPage() {
   const [shelfRent, setShelfRent] = useState("0");
   const [discount, setDiscount] = useState("0");
   const [paidInput, setPaidInput] = useState("");
-  const [paidTouched, setPaidTouched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -496,19 +502,32 @@ export function ReceivePurchaseOrderPage() {
       returnCredit,
     ],
   );
-  const paidDisplay = paidTouched ? paidInput : String(grandTotal);
+  const paidDisplay = canPayOnReceive ? paidInput : "0";
   const amountPaid = useMemo(() => {
+    if (!canPayOnReceive) return 0;
+    if (!paidDisplay.trim()) return 0;
     const n = Number(paidDisplay);
     return Number.isFinite(n) ? roundMoney4(n) : Number.NaN;
-  }, [paidDisplay]);
+  }, [canPayOnReceive, paidDisplay]);
   const receiptCredit = useMemo(() => {
+    if (!canPayOnReceive) return roundMoney4(grandTotal);
     if (!Number.isFinite(amountPaid)) return 0;
     return roundMoney4(Math.max(0, grandTotal - amountPaid));
-  }, [amountPaid, grandTotal]);
+  }, [amountPaid, canPayOnReceive, grandTotal]);
   const returnAdjustments = useMemo(
     () => buildReturnAdjustments(pendingReturns, returnSettlements),
     [pendingReturns, returnSettlements],
   );
+
+  useEffect(() => {
+    if (!canPayOnReceive || !user?.id) {
+      setOwnerCashBalance(0);
+      return;
+    }
+    void window.blackbox?.localDb?.getOwnerCashBalance?.(user.id).then((value) => {
+      setOwnerCashBalance(Number.isFinite(value) ? value : 0);
+    });
+  }, [canPayOnReceive, user?.id, confirmOpen, grandTotal]);
 
   function updateLine(
     purchaseOrderItemId: string,
@@ -577,9 +596,19 @@ export function ReceivePurchaseOrderPage() {
       setError("You cannot receive with 0 quantity.");
       return false;
     }
-    if (!Number.isFinite(amountPaid) || amountPaid < 0 || amountPaid > grandTotal) {
-      setError("Paid amount must be between 0 and the grand total");
-      return false;
+    if (canPayOnReceive) {
+      if (
+        !Number.isFinite(amountPaid) ||
+        amountPaid < 0 ||
+        amountPaid > grandTotal
+      ) {
+        setError("Paid amount must be between 0 and the grand total");
+        return false;
+      }
+      if (amountPaid > 0 && expenseExceedsDrawer(amountPaid, ownerCashBalance)) {
+        setError(expenseOverDrawerMessage(ownerCashBalance));
+        return false;
+      }
     }
     return true;
   }
@@ -590,6 +619,15 @@ export function ReceivePurchaseOrderPage() {
     setSaving(true);
     setError(null);
     try {
+      if (canPayOnReceive && amountPaid > 0 && user?.id) {
+        const available =
+          (await window.blackbox?.localDb?.getOwnerCashBalance?.(user.id)) ?? 0;
+        if (expenseExceedsDrawer(amountPaid, available)) {
+          setError(expenseOverDrawerMessage(available));
+          setSaving(false);
+          return;
+        }
+      }
       if (await isDeviceBound()) {
         const localId = crypto.randomUUID();
         const now = new Date().toISOString();
@@ -693,6 +731,28 @@ export function ReceivePurchaseOrderPage() {
               updatedAt: now,
             },
           });
+          if (canPayOnReceive && user) {
+            const expenseId = crypto.randomUUID();
+            const payerName = user.fullName?.trim() || user.username;
+            await commitLocalChange({
+              entityType: "cash_expense",
+              entityId: expenseId,
+              operation: "UPSERT",
+              payload: {
+                recordedByUserId: user.id,
+                recordedByName: payerName,
+                category: "Vendor payment",
+                amount: amountPaid,
+                note:
+                  `Payment on receipt ${receiptNumber}` +
+                  (header.vendorName ? ` — ${header.vendorName}` : ""),
+                occurredAt: now,
+                ownerCash: true,
+                createdAt: now,
+                updatedAt: now,
+              },
+            });
+          }
         }
         const poPayload = await buildReceivedPurchaseOrderPayload(
           id,
@@ -823,6 +883,7 @@ export function ReceivePurchaseOrderPage() {
         items: lines.map((l) => ({
           purchaseOrderItemId: l.purchaseOrderItemId,
           receivedQuantity: receivePurchaseQty(l),
+          displayReceiveQuantity: l.receiveQuantity,
           bonusQuantity: l.bonusQuantity,
           receivingUnitCost: l.receivingUnitCost,
           discountPercent: l.discountPercent,
@@ -863,7 +924,7 @@ export function ReceivePurchaseOrderPage() {
 
   if (success) {
     return (
-      <PrintDocument>
+      <PrintDocument title="Purchase voucher">
         <div className="space-y-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -1309,20 +1370,32 @@ export function ReceivePurchaseOrderPage() {
           <span>Grand total</span>
           <span className="tabular-nums">{formatMoney(grandTotal)}</span>
         </div>
-        <div className="flex items-center justify-between gap-6">
-          <Label htmlFor="amount-paid">Paid</Label>
-          <Input
-            id="amount-paid"
-            className="h-8 w-28"
-            inputMode="decimal"
-            value={paidDisplay}
-            onFocus={(e) => e.currentTarget.select()}
-            onChange={(e) => {
-              setPaidTouched(true);
-              setPaidInput(e.target.value);
-            }}
-          />
-        </div>
+        {canPayOnReceive ? (
+          <div className="flex items-center justify-between gap-6">
+            <Label htmlFor="amount-paid">Paid</Label>
+            <Input
+              id="amount-paid"
+              className="h-8 w-28"
+              inputMode="decimal"
+              value={paidDisplay}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => {
+                setPaidInput(e.target.value);
+              }}
+            />
+          </div>
+        ) : null}
+        {canPayOnReceive ? (
+          <p className="text-muted-foreground text-sm">
+            Cash on hand: Rs {formatMoney(ownerCashBalance)}. Paid cannot exceed
+            your cash on hand or the grand total.
+          </p>
+        ) : (
+          <p className="text-muted-foreground text-sm">
+            No payment on receive — the full amount is added to vendor credit. An
+            owner can record payment on receive or later from Vendor payments.
+          </p>
+        )}
         {header?.vendorId ? (
           <div className="flex justify-between gap-6">
             <span className="text-muted-foreground">Credit for this vendor</span>
@@ -1397,8 +1470,19 @@ export function ReceivePurchaseOrderPage() {
               </p>
               <p>Return credit: {formatMoney(returnCredit)}</p>
               <p>Total: {formatMoney(grandTotal)}</p>
-              <p>Paid: {Number.isFinite(amountPaid) ? formatMoney(amountPaid) : "—"}</p>
-              <p>Vendor credit: {formatMoney(receiptCredit)}</p>
+              {canPayOnReceive ? (
+                <p>
+                  Paid:{" "}
+                  {Number.isFinite(amountPaid) ? formatMoney(amountPaid) : "—"}
+                </p>
+              ) : (
+                <p>
+                  Vendor credit (full amount): {formatMoney(receiptCredit)}
+                </p>
+              )}
+              {canPayOnReceive ? (
+                <p>Vendor credit: {formatMoney(receiptCredit)}</p>
+              ) : null}
             </>
           ) : null
         }

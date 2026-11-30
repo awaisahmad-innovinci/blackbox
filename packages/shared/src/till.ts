@@ -6,8 +6,8 @@ export const TILL_MAX_EXTRA_CASH = 100_000;
 
 export const TILL_WARNING_EXTRA_CASH = 90_000;
 
-/** Max cash left in till when cashier closes voluntarily (must withdraw above this). */
-export const TILL_MAX_CASH_BALANCE_TO_CLOSE = 1;
+/** Max cash left in till when cashier closes voluntarily. */
+export const TILL_MAX_CASH_BALANCE_TO_CLOSE = 0;
 
 export const TILL_STATUSES = [
   "PENDING_APPROVAL",
@@ -179,11 +179,40 @@ export function validateTillCanCloseBalance(
 ): string | null {
   if (
     Number.isFinite(currentCashBalance) &&
-    currentCashBalance > TILL_MAX_CASH_BALANCE_TO_CLOSE
+    currentCashBalance > TILL_MAX_CASH_BALANCE_TO_CLOSE + 0.0001
   ) {
-    return "Withdraw your cash first. Till balance must be Rs 1 or less before closing.";
+    return "Withdraw your cash first. Till balance must be Rs 0 before closing.";
   }
   return null;
+}
+
+export function validateTillCanCloseHeldBills(
+  heldBillsCount: number,
+): string | null {
+  if (heldBillsCount > 0) {
+    const noun = heldBillsCount === 1 ? "held bill" : "held bills";
+    return `You have ${heldBillsCount} ${noun}. Finish them before closing, or ask a manager to close the till and clear them.`;
+  }
+  return null;
+}
+
+export function validateTillCanCloseOpenCart(
+  openCartHasProducts: boolean,
+): string | null {
+  if (!openCartHasProducts) return null;
+  return "This sale still has products that are not billed. Finish or hold the bill, or ask a manager to close the till and clear it.";
+}
+
+export function validateTillCanClose(input: {
+  currentCashBalance: number;
+  heldBillsCount: number;
+  openCartHasProducts?: boolean;
+}): string | null {
+  return (
+    validateTillCanCloseBalance(input.currentCashBalance) ??
+    validateTillCanCloseOpenCart(input.openCartHasProducts ?? false) ??
+    validateTillCanCloseHeldBills(input.heldBillsCount)
+  );
 }
 
 export function tillSessionBlocksLogout(

@@ -71,6 +71,8 @@ import type {
   VendorSku,
   WarehouseListItem,
   WarehouseStockRow,
+  TaxReportKind,
+  TaxReportSummary,
 } from "@blackbox/shared";
 
 type LocalDbStatus =
@@ -90,6 +92,14 @@ type Ok = { ok: true };
 
 contextBridge.exposeInMainWorld("blackbox", {
   platform: process.platform,
+  getAppVersion: () =>
+    ipcRenderer.invoke("app:getVersion") as Promise<string>,
+  printPage: (options: {
+    widthMicrons: number;
+    heightMicrons: number;
+    silent?: boolean;
+  }) =>
+    ipcRenderer.invoke("print:page", options) as Promise<boolean>,
   localDb: {
     getStatus: () =>
       ipcRenderer.invoke("localDb:getStatus") as Promise<LocalDbStatus>,
@@ -107,6 +117,10 @@ contextBridge.exposeInMainWorld("blackbox", {
       ipcRenderer.invoke("localDb:getSyncMeta", key) as Promise<string | null>,
     setSyncMeta: (key: string, value: string) =>
       ipcRenderer.invoke("localDb:setSyncMeta", key, value) as Promise<Ok>,
+    markTillSyncBackfillComplete: () =>
+      ipcRenderer.invoke(
+        "localDb:markTillSyncBackfillComplete",
+      ) as Promise<{ ok: true }>,
     resolveCanonicalEntityId: (input: unknown) =>
       ipcRenderer.invoke(
         "localDb:resolveCanonicalEntityId",
@@ -172,6 +186,22 @@ contextBridge.exposeInMainWorld("blackbox", {
       ipcRenderer.invoke("localDb:deleteSaleDraft", id) as Promise<{ ok: boolean }>,
     countDraftSales: () =>
       ipcRenderer.invoke("localDb:countDraftSales") as Promise<number>,
+    countHeldBillsForCashier: (
+      userId: string,
+      excludeSaleId?: string | null,
+    ) =>
+      ipcRenderer.invoke(
+        "localDb:countHeldBillsForCashier",
+        userId,
+        excludeSaleId,
+      ) as Promise<number>,
+    openCartHasProducts: (userId: string) =>
+      ipcRenderer.invoke("localDb:openCartHasProducts", userId) as Promise<boolean>,
+    clearCashierDrafts: (userId: string) =>
+      ipcRenderer.invoke("localDb:clearCashierDrafts", userId) as Promise<{
+        ok: true;
+        cleared: number;
+      }>,
     getDraftSaleReservedQty: (
       warehouseId: string,
       productSkuId: string,
@@ -219,6 +249,13 @@ contextBridge.exposeInMainWorld("blackbox", {
         "localDb:listGoodsReceipts",
         query,
       ) as Promise<PaginatedGoodsReceipts>,
+    upsertVendorLedgerEntriesFromPull: (
+      entries: import("@blackbox/shared").VendorLedgerEntry[],
+    ) =>
+      ipcRenderer.invoke(
+        "localDb:upsertVendorLedgerEntriesFromPull",
+        entries,
+      ) as Promise<{ ok: true }>,
     getVendorLedger: (vendorId: string) =>
       ipcRenderer.invoke(
         "localDb:getVendorLedger",
@@ -254,6 +291,12 @@ contextBridge.exposeInMainWorld("blackbox", {
       deviceCode: string;
     }) =>
       ipcRenderer.invoke("localDb:allocateDocumentNumber", input) as Promise<string>,
+    peekDocumentNumber: (input: {
+      documentType: import("@blackbox/shared").DocumentCounterType;
+      tenantName: string;
+      deviceCode: string;
+    }) =>
+      ipcRenderer.invoke("localDb:peekDocumentNumber", input) as Promise<string>,
     listInventoryOuts: (query?: InventoryOutListQuery) =>
       ipcRenderer.invoke(
         "localDb:listInventoryOuts",
@@ -314,7 +357,10 @@ contextBridge.exposeInMainWorld("blackbox", {
       collectedByName?: string;
     }) =>
       ipcRenderer.invoke("localDb:collectCashByAmount", input) as Promise<TillSessionDetail>,
-    closeTill: (input: { userId: string; userName: string }) =>
+    closeTill: (input: {
+      userId: string;
+      userName: string;
+    }) =>
       ipcRenderer.invoke("localDb:closeTill", input) as Promise<TillSessionDetail>,
     reopenTill: (input: {
       id: string;
@@ -367,6 +413,12 @@ contextBridge.exposeInMainWorld("blackbox", {
       }>,
     appendLocalActivityLog: (item: import("@blackbox/shared").ActivityLogItem) =>
       ipcRenderer.invoke("localDb:appendLocalActivityLog", item) as Promise<{
+        ok: true;
+      }>,
+    upsertActivityLogsFromPull: (
+      items: import("@blackbox/shared").ActivityLogItem[],
+    ) =>
+      ipcRenderer.invoke("localDb:upsertActivityLogsFromPull", items) as Promise<{
         ok: true;
       }>,
     listLocalActivityLogs: (
@@ -693,6 +745,19 @@ contextBridge.exposeInMainWorld("blackbox", {
         dateFrom,
         dateTo,
       ) as Promise<InventoryInOutReport>,
+    taxReportSummary: (
+      dateFrom: string,
+      dateTo: string,
+      vendorId?: string | null,
+      taxKind?: TaxReportKind,
+    ) =>
+      ipcRenderer.invoke(
+        "localDb:taxReportSummary",
+        dateFrom,
+        dateTo,
+        vendorId,
+        taxKind,
+      ) as Promise<TaxReportSummary>,
   },
   identity: {
     getComputerName: () =>
@@ -777,7 +842,14 @@ contextBridge.exposeInMainWorld("blackbox", {
       changes: import("@blackbox/shared").SyncChangeDto[];
       nextCursor: string;
       stream: string;
+      bootstrapOnly?: boolean;
     }) => ipcRenderer.invoke("sync:applyPull", payload) as Promise<{ ok: true }>,
+    applyCashLedgerBootstrap: (
+      items: import("@blackbox/shared").SyncCashLedgerBootstrapItem[],
+    ) =>
+      ipcRenderer.invoke("sync:applyCashLedgerBootstrap", items) as Promise<{
+        ok: true;
+      }>,
     pendingCount: () =>
       ipcRenderer.invoke("sync:pendingCount") as Promise<number>,
     enqueue: (input: unknown) =>
@@ -796,8 +868,11 @@ contextBridge.exposeInMainWorld("blackbox", {
       }>,
   },
   totp: {
-    verifySupervisorCode: (code: string) =>
-      ipcRenderer.invoke("totp:verifySupervisorCode", code) as Promise<
+    verifySupervisorCode: (
+      code: string,
+      options?: { managerOnly?: boolean },
+    ) =>
+      ipcRenderer.invoke("totp:verifySupervisorCode", code, options) as Promise<
         import("@blackbox/shared").TotpVerifySupervisorCodeResult
       >,
     replaceSupervisorCache: (
@@ -805,6 +880,7 @@ contextBridge.exposeInMainWorld("blackbox", {
         userId: string;
         secretBase32: string;
         displayName: string;
+        roleKey: string;
       }>,
     ) =>
       ipcRenderer.invoke("localDb:replaceSupervisorTotp", entries) as Promise<{

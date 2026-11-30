@@ -21,6 +21,7 @@ import {
   tillMaxLimit,
   tillOpeningExceedsDrawer,
   tillOpeningExceedsDrawerMessage,
+  tillWithdrawalKind,
   validateTillCanCloseBalance,
   validateTillOpeningBalance,
   validateTillOpeningBalanceAmount,
@@ -31,7 +32,14 @@ import { getRequestTenant } from "../common/request-tenant";
 import { ActivityLogService } from "../activity-log/activity-log.service";
 import { CashFlowService } from "../cash-flow/cash-flow.service";
 import { TillSession, TillWithdrawal, User } from "../db/entities";
-import type { ListTillsQueryDto, CollectTillCashByAmountDto, OpenTillDto, ReopenTillDto, WithdrawTillDto } from "./dto/till.dto";
+import type {
+  CloseTillDto,
+  ListTillsQueryDto,
+  CollectTillCashByAmountDto,
+  OpenTillDto,
+  ReopenTillDto,
+  WithdrawTillDto,
+} from "./dto/till.dto";
 
 const ACTIVE_STATUSES = ["PENDING_APPROVAL", "OPEN", "CLOSED_LIMIT"] as const;
 
@@ -314,11 +322,12 @@ export class TillsService {
     }
 
     const detail = await this.loadSession(id, ctx.tenantId);
+    const withdrawnByUserId = dto.supervisorUserId ?? ctx.userId;
     return this.applyPartialCashCollection({
       tenantId: ctx.tenantId,
       row,
       withdrawalTotal: round4(withdrawalTotal),
-      withdrawnByUserId: ctx.userId,
+      withdrawnByUserId,
       notes: notesFromDto(dto),
       actorUserId: ctx.userId,
       supervisorUserId: dto.supervisorUserId ?? ctx.userId,
@@ -390,7 +399,7 @@ export class TillsService {
     });
   }
 
-  async closeCurrent(): Promise<TillSessionDetail> {
+  async closeCurrent(dto: CloseTillDto = {}): Promise<TillSessionDetail> {
     const ctx = getRequestTenant();
     if (!ctx?.userId) {
       throw new ForbiddenException("Authentication required");
@@ -407,12 +416,14 @@ export class TillsService {
       throw new ForbiddenException("You can only close your own till");
     }
 
-    const now = new Date();
     const currentBalance = round4(toNum(row.currentCashBalance));
-    const closeBalanceError = validateTillCanCloseBalance(currentBalance);
-    if (closeBalanceError) {
-      throw new BadRequestException(closeBalanceError);
+    const balanceError = validateTillCanCloseBalance(currentBalance);
+    if (balanceError) {
+      throw new BadRequestException(balanceError);
     }
+
+    const now = new Date();
+    row.currentCashBalance = "0";
     row.status = "CLOSED";
     row.closedAt = now;
     row.closeReason = TILL_CLOSE_REASON_CASHIER_CLOSED;
@@ -426,11 +437,12 @@ export class TillsService {
       tenantId: ctx.tenantId,
       eventType: "till.closed",
       actorUserId: ctx.userId,
+      supervisorUserId: null,
       subjectUserId: ctx.userId,
-      summary: `${userName} closed till on ${closedAtLabel} — current cash Rs ${currentBalance.toLocaleString()}`,
+      summary: `${userName} closed till on ${closedAtLabel} — till Rs 0`,
       metadata: {
         tillSessionId: row.id,
-        currentCashBalance: currentBalance,
+        currentCashBalance: 0,
         closeReason: TILL_CLOSE_REASON_CASHIER_CLOSED,
       },
     });
@@ -730,6 +742,8 @@ export class TillsService {
       );
     }
 
+    const kind = tillWithdrawalKind(input.withdrawalTotal, currentBalance);
+
     await this.withdrawals.save(
       this.withdrawals.create({
         id: randomUUID(),
@@ -738,7 +752,7 @@ export class TillsService {
         withdrawnByUserId: input.withdrawnByUserId,
         ...input.notes,
         withdrawalTotal: String(input.withdrawalTotal),
-        kind: "partial",
+        kind,
       }),
     );
 

@@ -45,8 +45,13 @@ import type {
   WarehouseListItem,
 } from "@blackbox/shared";
 import type { EntityStatusFilter } from "@blackbox/shared";
-import { asFbrInvoiceStatus, DEMO_STORE_TENANT_ID } from "@blackbox/shared";
+import {
+  asFbrInvoiceStatus,
+  businessPeriodBounds,
+  DEMO_STORE_TENANT_ID,
+} from "@blackbox/shared";
 import { getLocalDb } from "./index";
+import { countHeldBillsForCashierLocal } from "./sales-local";
 import {
   getOwnerCashBalanceLocal,
   listDrawerBalancesLocal,
@@ -594,6 +599,50 @@ function roundMoney(value: number): number {
   return Math.round(value * 10000) / 10000;
 }
 
+/** Store calendar day in +05:00, matching the web owner overview. */
+function businessToday(): string {
+  const shifted = new Date(Date.now() + 5 * 60 * 60 * 1000);
+  return shifted.toISOString().slice(0, 10);
+}
+
+function todaySalesTotalsLocal(db: ReturnType<typeof getLocalDb>, tenantId: string) {
+  const today = businessToday();
+  const bounds = businessPeriodBounds(today, today);
+  const params = { tenantId, start: bounds.startIso, end: bounds.endIso };
+  const salesRow = db
+    .prepare(
+      `select count(*) as cnt, coalesce(sum(total), 0) as amount
+       from sales
+       where tenant_id = @tenantId
+         and status = 'POSTED'
+         and posted_at >= @start
+         and posted_at < @end`,
+    )
+    .get(params) as { cnt: number; amount: number };
+  const paymentRow = (
+    method: "CASH" | "CARD",
+  ) =>
+    db
+      .prepare(
+        `select coalesce(sum(sp.amount), 0) as amount
+         from sale_payments sp
+         inner join sales s on s.id = sp.sale_id and s.tenant_id = sp.tenant_id
+         where s.tenant_id = @tenantId
+           and s.status = 'POSTED'
+           and s.posted_at >= @start
+           and s.posted_at < @end
+           and sp.method = @method`,
+      )
+      .get({ ...params, method }) as { amount: number };
+
+  return {
+    salesCount: Number(salesRow.cnt),
+    salesTotal: roundMoney(Number(salesRow.amount)),
+    cashPayments: roundMoney(Number(paymentRow("CASH").amount)),
+    cardPayments: roundMoney(Number(paymentRow("CARD").amount)),
+  };
+}
+
 export function getCashierDashboardSummaryLocal(
   userId: string,
 ): CashierDashboardSummary {
@@ -603,16 +652,7 @@ export function getCashierDashboardSummaryLocal(
     .prepare(`select date('now', 'localtime') as d`)
     .get() as { d: string };
 
-  const heldRow = db
-    .prepare(
-      `select count(*) as cnt
-       from sales
-       where tenant_id = @tenantId
-         and status = 'DRAFT'
-         and sync_status = 'local'
-         and posted_by = @userId`,
-    )
-    .get({ tenantId, userId }) as { cnt: number };
+  const heldBillsCount = countHeldBillsForCashierLocal(userId);
 
   const withdrawnRow = db
     .prepare(
@@ -645,7 +685,6 @@ export function getCashierDashboardSummaryLocal(
       }
     | undefined;
 
-  const heldBillsCount = Number(heldRow.cnt);
   const cashWithdrawnAmount = roundMoney(Number(withdrawnRow.amount));
   if (!session) {
     return {
@@ -741,10 +780,7 @@ export function getManagerDashboardSummaryLocal(
 ): ManagerDashboardSummary {
   const db = getLocalDb();
   const tenantId = DEMO_STORE_TENANT_ID;
-  const todayRow = db
-    .prepare(`select date('now', 'localtime') as d`)
-    .get() as { d: string };
-  const today = todayRow.d;
+  const today = businessToday();
 
   const tillRow = db
     .prepare(
@@ -804,10 +840,25 @@ export function getManagerDashboardSummaryLocal(
     currentCashBalance: number;
   }[];
 
+  const salesTotals = todaySalesTotalsLocal(db, tenantId);
+
+  const refundRow = db
+    .prepare(
+      `select count(*) as cnt, coalesce(sum(refund_total), 0) as amount
+       from sale_returns
+       where tenant_id = @tenantId
+         and status = 'COMPLETED'
+         and return_date = @today`,
+    )
+    .get({ tenantId, today }) as { cnt: number; amount: number };
+
   return {
     date: today,
+    ...salesTotals,
     tillCashCollectedAmount,
     customerReturnCount: Number(returnCountRow.cnt),
+    refundCount: Number(refundRow.cnt),
+    refundTotal: roundMoney(Number(refundRow.amount)),
     drawerBalance: own?.balance ?? 0,
     drawers,
     cashSubmittedToday,
@@ -1612,6 +1663,7 @@ export function listSalesLocal(query: SaleListQuery = {}): PaginatedSales {
     s.tenant_id = @tenantId
     and (@warehouseId = '' or s.warehouse_id = @warehouseId)
     and (@status = '' or s.status = @status)
+    and (s.status <> 'DRAFT' or s.sync_status = 'local')
     and (@dateFrom = '' or s.posted_at >= @dateFrom)
     and (@dateTo = '' or s.posted_at <= @dateTo || 'T23:59:59.999Z')
     and (@search = '' or lower(s.sale_number) like '%' || @search || '%')

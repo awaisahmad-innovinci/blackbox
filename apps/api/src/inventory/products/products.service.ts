@@ -22,6 +22,7 @@ import {
   normalizeHsCode,
   nextSkuCodeForProduct,
   normalizeUnitsPerPurchaseUnit,
+  validateUnitsPerPurchaseUnit,
 } from "@blackbox/shared";
 import {
   normalizeOptionalStoredText,
@@ -432,7 +433,7 @@ export class ProductsService {
             dto.maximumStockLevel == null
               ? null
               : String(dto.maximumStockLevel),
-          trackInventory: dto.trackInventory ?? true,
+          trackInventory: true,
           status: dto.status ?? "active",
         }),
       );
@@ -674,11 +675,13 @@ export class ProductsService {
     const unit = await this.units.findOne({
       where: { id: purchaseUnitId, tenantId },
     });
-    if (!unit) return normalizeUnitsPerPurchaseUnit(raw, {});
-    return normalizeUnitsPerPurchaseUnit(raw, {
-      name: unit.name,
-      abbreviation: unit.abbreviation,
-    });
+    const purchaseUnit = unit
+      ? { name: unit.name, abbreviation: unit.abbreviation }
+      : {};
+    const resolved = normalizeUnitsPerPurchaseUnit(raw, purchaseUnit);
+    const message = validateUnitsPerPurchaseUnit(resolved, purchaseUnit);
+    if (message) throw new BadRequestException(message);
+    return resolved;
   }
 
   private async nameMap(

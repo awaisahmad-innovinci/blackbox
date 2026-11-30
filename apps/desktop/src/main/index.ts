@@ -45,6 +45,7 @@ import type {
 import {
   closeLocalDb,
   getLocalDbStatus,
+  isLocalDbUnavailable,
   initLocalDb,
   recordLocalDbInitError,
   reopenLocalDb,
@@ -68,6 +69,7 @@ import {
   getVendorLedgerLocal,
   listVendorCreditsLocal,
   listVendorPaymentsLocal,
+  upsertVendorLedgerEntriesFromPull,
 } from "./db/vendor-ledger-local";
 import {
   upsertInventoryOutLocal,
@@ -82,8 +84,11 @@ import {
   upsertInventoryOutReturnsLocal,
 } from "./db/inventory-out-returns-local";
 import {
+  clearCashierDraftsLocal,
   countDraftSalesLocal,
+  countHeldBillsForCashierLocal,
   deleteSaleDraftLocal,
+  openCartHasProductsLocal,
   getDraftSaleReservedQtyLocal,
   getPosAvailableForSaleLocal,
   upsertSaleDraftLocal,
@@ -97,6 +102,7 @@ import {
   listLocalActivityLogs,
   listPendingActivityLogs,
   markActivityLogSynced,
+  upsertActivityLogsFromPull,
 } from "./db/activity-log-local";
 import {
   applyTillCashFromSaleLocal,
@@ -112,6 +118,7 @@ import {
   getLatestTillSessionLocal,
   listTillsLocal,
   enqueueExistingTillsOnce,
+  markTillSyncBackfillComplete,
   openTillLocal,
   reopenTillLocal,
   upsertTillSessionLocal,
@@ -190,6 +197,7 @@ import {
   upsertSkuBarcodeLocal,
 } from "./db/sku-barcodes-local";
 import { getCashFlowLocal, getOwnerCashBalanceLocal } from "./db/cash-flow-local";
+import { getTaxReportSummaryLocal } from "./db/tax-report-local";
 import {
   getCashierDashboardSummaryLocal,
   getDashboardSummaryLocal,
@@ -225,7 +233,10 @@ import {
   vendorReturnableQuantityLocal,
   inventoryOutReturnableQuantityLocal,
 } from "./db/queries-local";
-import { allocateDocumentNumberLocal } from "./db/document-counters-local";
+import {
+  allocateDocumentNumberLocal,
+  peekDocumentNumberLocal,
+} from "./db/document-counters-local";
 import {
   getComputerName,
   getOrCreateFingerprint,
@@ -251,13 +262,18 @@ import {
   getPullCursor,
   resetStalePushing,
 } from "./db/outbox-local";
-import { applyPullBatch, commitLocalMutation } from "./db/sync-apply";
+import {
+  applyBootstrapBatch,
+  applyPullBatch,
+  commitLocalMutation,
+} from "./db/sync-apply";
 import {
   resolveCanonicalEntityId,
   type CanonicalEntityLookup,
 } from "./db/canonical-id-local";
 import { seedLocalEntityVersions } from "./db/entity-versions-local";
 import { registerPosHandlers } from "./pos/register-pos-handlers";
+import { loadPosPrinterSettings } from "./pos/pos-service";
 
 let appMainWindow: BrowserWindow | null = null;
 
@@ -308,6 +324,10 @@ function registerIpc(): void {
     wipeLocalDb();
     return { ok: true as const };
   });
+  ipcMain.handle("localDb:markTillSyncBackfillComplete", () => {
+    markTillSyncBackfillComplete();
+    return { ok: true as const };
+  });
   ipcMain.handle("localDb:reopen", () => {
     reopenLocalDb();
     return { ok: true as const };
@@ -324,9 +344,14 @@ function registerIpc(): void {
     shell.showItemInFolder(status.path);
     return { ok: true as const };
   });
-  ipcMain.handle("localDb:getSyncMeta", (_event, key: string) =>
-    getSyncMeta(key),
-  );
+  ipcMain.handle("localDb:getSyncMeta", (_event, key: string) => {
+    try {
+      return getSyncMeta(key);
+    } catch (err: unknown) {
+      if (isLocalDbUnavailable(err)) return null;
+      throw err;
+    }
+  });
   ipcMain.handle(
     "localDb:setSyncMeta",
     (_event, key: string, value: string) => {
@@ -487,6 +512,18 @@ function registerIpc(): void {
   }));
   ipcMain.handle("localDb:countDraftSales", () => countDraftSalesLocal());
   ipcMain.handle(
+    "localDb:countHeldBillsForCashier",
+    (_event, userId: string, excludeSaleId?: string | null) =>
+      countHeldBillsForCashierLocal(userId, excludeSaleId),
+  );
+  ipcMain.handle("localDb:openCartHasProducts", (_event, userId: string) =>
+    openCartHasProductsLocal(userId),
+  );
+  ipcMain.handle("localDb:clearCashierDrafts", (_event, userId: string) => ({
+    ok: true as const,
+    cleared: clearCashierDraftsLocal(userId),
+  }));
+  ipcMain.handle(
     "localDb:getDraftSaleReservedQty",
     (
       _event,
@@ -545,6 +582,16 @@ function registerIpc(): void {
     (_event, query: GoodsReceiptListQuery = {}) =>
       listGoodsReceiptsLocal(query),
   );
+  ipcMain.handle(
+    "localDb:upsertVendorLedgerEntriesFromPull",
+    (
+      _event,
+      entries: import("@blackbox/shared").VendorLedgerEntry[],
+    ) => {
+      upsertVendorLedgerEntriesFromPull(entries);
+      return { ok: true as const };
+    },
+  );
   ipcMain.handle("localDb:getVendorLedger", (_event, vendorId: string) =>
     getVendorLedgerLocal(vendorId),
   );
@@ -578,6 +625,17 @@ function registerIpc(): void {
         deviceCode: string;
       },
     ) => allocateDocumentNumberLocal(input),
+  );
+  ipcMain.handle(
+    "localDb:peekDocumentNumber",
+    (
+      _event,
+      input: {
+        documentType: DocumentCounterType;
+        tenantName: string;
+        deviceCode: string;
+      },
+    ) => peekDocumentNumberLocal(input),
   );
   ipcMain.handle(
     "localDb:listInventoryOuts",
@@ -712,6 +770,13 @@ function registerIpc(): void {
     "localDb:appendLocalActivityLog",
     (_event, item: import("@blackbox/shared").ActivityLogItem) => {
       appendLocalActivityLog(item);
+      return { ok: true as const };
+    },
+  );
+  ipcMain.handle(
+    "localDb:upsertActivityLogsFromPull",
+    (_event, items: import("@blackbox/shared").ActivityLogItem[]) => {
+      upsertActivityLogsFromPull(items);
       return { ok: true as const };
     },
   );
@@ -1090,7 +1155,48 @@ function registerIpc(): void {
     (_event, dateFrom: string, dateTo: string) =>
       listInventoryInOutReportLocal(dateFrom, dateTo),
   );
+  ipcMain.handle(
+    "localDb:taxReportSummary",
+    (
+      _event,
+      dateFrom: string,
+      dateTo: string,
+      vendorId?: string | null,
+      taxKind?: import("@blackbox/shared").TaxReportKind,
+    ) => getTaxReportSummaryLocal(dateFrom, dateTo, vendorId, taxKind),
+  );
 
+  ipcMain.handle("app:getVersion", () => app.getVersion());
+  ipcMain.handle(
+    "print:page",
+    (
+      event,
+      options: { widthMicrons: number; heightMicrons: number; silent?: boolean },
+    ) => {
+      const win = BrowserWindow.fromWebContents(event.sender);
+      if (!win) return false;
+      const width = Math.round(options.widthMicrons);
+      const height = Math.round(options.heightMicrons);
+      // Silent only when a receipt printer is configured (Till → Printer settings); else show the dialog.
+      const receiptPrinter = options.silent
+        ? loadPosPrinterSettings().printerName.trim()
+        : "";
+      const printOptions = {
+        silent: Boolean(receiptPrinter),
+        ...(receiptPrinter ? { deviceName: receiptPrinter } : {}),
+        printBackground: true,
+        preferCSSPageSize: false,
+        scaleFactor: 100,
+        margins: { marginType: "none" as const },
+        pageSize: { width, height },
+      };
+      return new Promise<boolean>((resolve) => {
+        win.webContents.print(printOptions, (success) => {
+          resolve(success);
+        });
+      });
+    },
+  );
   ipcMain.handle("identity:getComputerName", () => getComputerName());
   ipcMain.handle("identity:getFingerprint", () => getOrCreateFingerprint());
   ipcMain.handle("identity:getStableFingerprint", () =>
@@ -1123,7 +1229,12 @@ function registerIpc(): void {
     } catch {
       // The next sync retries until the local database is open.
     }
-    return listPendingOutbox(limit ?? 100);
+    try {
+      return listPendingOutbox(limit ?? 100);
+    } catch (err: unknown) {
+      if (isLocalDbUnavailable(err)) return [];
+      throw err;
+    }
   });
   ipcMain.handle(
     "sync:listOutboxForEntity",
@@ -1155,9 +1266,14 @@ function registerIpc(): void {
       return { ok: true as const };
     },
   );
-  ipcMain.handle("sync:pullCursor", (_event, stream: string) =>
-    getPullCursor(stream),
-  );
+  ipcMain.handle("sync:pullCursor", (_event, stream: string) => {
+    try {
+      return getPullCursor(stream);
+    } catch (err: unknown) {
+      if (isLocalDbUnavailable(err)) return "0";
+      throw err;
+    }
+  });
   ipcMain.handle(
     "sync:applyPull",
     (
@@ -1166,13 +1282,45 @@ function registerIpc(): void {
         changes: import("@blackbox/shared").SyncChangeDto[];
         nextCursor: string;
         stream: string;
+        bootstrapOnly?: boolean;
       },
     ) => {
+      if (payload.bootstrapOnly) {
+        applyBootstrapBatch(
+          payload.changes.map((change) => ({
+            entityType: change.entityType,
+            entityId: change.entityId,
+            payload: change.payload,
+          })),
+        );
+        return { ok: true as const };
+      }
       applyPullBatch(payload.changes, payload.nextCursor, payload.stream);
       return { ok: true as const };
     },
   );
-  ipcMain.handle("sync:pendingCount", () => pendingOutboxCount());
+  ipcMain.handle(
+    "sync:applyCashLedgerBootstrap",
+    (
+      _event,
+      items: Array<{
+        entityType: import("@blackbox/shared").SyncEntityType;
+        entityId: string;
+        payload: Record<string, unknown>;
+      }>,
+    ) => {
+      applyBootstrapBatch(items);
+      return { ok: true as const };
+    },
+  );
+  ipcMain.handle("sync:pendingCount", () => {
+    try {
+      return pendingOutboxCount();
+    } catch (err: unknown) {
+      if (isLocalDbUnavailable(err)) return 0;
+      throw err;
+    }
+  });
   ipcMain.handle(
     "sync:enqueue",
     (
@@ -1207,14 +1355,21 @@ function registerIpc(): void {
       resolveCanonicalEntityId(input),
   );
 
-  ipcMain.handle("totp:verifySupervisorCode", (_event, code: string) =>
-    verifySupervisorTotpCode(code),
+  ipcMain.handle(
+    "totp:verifySupervisorCode",
+    (_event, code: string, options?: { managerOnly?: boolean }) =>
+      verifySupervisorTotpCode(code, options),
   );
   ipcMain.handle(
     "localDb:replaceSupervisorTotp",
     (
       _event,
-      entries: Array<{ userId: string; secretBase32: string; displayName: string }>,
+      entries: Array<{
+        userId: string;
+        secretBase32: string;
+        displayName: string;
+        roleKey: string;
+      }>,
     ) => {
       replaceSupervisorTotpLocal(entries);
       return { ok: true as const };
@@ -1237,7 +1392,20 @@ function shutdownLocalDbOnSignal(): void {
 process.once("SIGTERM", shutdownLocalDbOnSignal);
 process.once("SIGINT", shutdownLocalDbOnSignal);
 
-app.whenReady().then(() => {
+const gotSingleInstanceLock = app.requestSingleInstanceLock();
+if (!gotSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    const win = appMainWindow;
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    if (!win.isVisible()) win.show();
+    win.focus();
+  });
+}
+
+if (gotSingleInstanceLock) app.whenReady().then(() => {
   try {
     initLocalDb();
   } catch (err: unknown) {

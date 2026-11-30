@@ -26,7 +26,7 @@ import {
   saleBillTotals,
 } from "@blackbox/shared";
 import { randomUUID } from "node:crypto";
-import { DataSource, EntityManager, Repository } from "typeorm";
+import { DataSource, EntityManager, Raw, Repository } from "typeorm";
 import type { TenantContext } from "../../common/tenant-context";
 import {
   InventoryMovement,
@@ -43,6 +43,7 @@ import {
 } from "../../db/entities";
 import { FixedTenantContext } from "../../inventory/common/fixed-tenant.context";
 import { applyInventoryOutBalanceDelta } from "../../inventory/inventory-out/inventory-out-balance";
+import { rebuildInventoryOutBalanceFromDocuments } from "../../inventory/inventory-out/inventory-out-balance-rebuild";
 import { ActivityLogService } from "../../activity-log/activity-log.service";
 import { TillsService } from "../../tills/tills.service";
 import { SalesService } from "../sales.service";
@@ -488,6 +489,7 @@ export class SaleReturnsService {
         },
       });
 
+      await rebuildInventoryOutBalanceFromDocuments(manager, tenantId);
       return detail;
     });
   }
@@ -497,10 +499,16 @@ export class SaleReturnsService {
     const trimmed = returnNumber.trim();
     if (!trimmed) throw new BadRequestException("Return number is required");
 
-    const header = await this.saleReturns.findOne({
-      where: { tenantId, returnNumber: trimmed },
-      relations: { sale: true, issuedByUser: true, refundedByUser: true },
-    });
+    const header = await this.saleReturns
+      .createQueryBuilder("r")
+      .leftJoinAndSelect("r.sale", "sale")
+      .leftJoinAndSelect("r.issuedByUser", "issuedByUser")
+      .leftJoinAndSelect("r.refundedByUser", "refundedByUser")
+      .where("r.tenantId = :tenantId", { tenantId })
+      .andWhere("LOWER(r.returnNumber) = LOWER(:returnNumber)", {
+        returnNumber: trimmed,
+      })
+      .getOne();
     if (!header) throw new NotFoundException("Return voucher not found");
 
     if (header.status === "COMPLETED") {
@@ -685,6 +693,10 @@ export class SaleReturnsService {
   ): Promise<SaleReturnDetail> {
     await this.dataSource.transaction(async (manager) => {
       await this.completeWithSale(manager, id, saleId, user);
+      await rebuildInventoryOutBalanceFromDocuments(
+        manager,
+        this.fixedTenant.tenantId,
+      );
     });
     return this.getById(id);
   }

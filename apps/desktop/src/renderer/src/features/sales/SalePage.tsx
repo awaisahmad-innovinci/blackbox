@@ -50,7 +50,10 @@ import {
 import { logActivityEvent } from "@renderer/lib/api/activity-logs";
 import { salesApi } from "@renderer/lib/api/sales";
 import { bumpDataVersion, syncNow, useSyncStatus } from "@renderer/lib/sync/sync-status";
-import { submitPostedSaleToFbr } from "@renderer/lib/sales/submit-fbr";
+import {
+  isFbrApiUnreachable,
+  submitPostedSaleToFbr,
+} from "@renderer/lib/sales/submit-fbr";
 import { resolveCardTerminalAmount } from "@renderer/features/sales/resolve-card-terminal-amount";
 import { useCardTerminalAmountSync } from "@renderer/features/sales/use-card-terminal-amount-sync";
 import { commitLocalChange, isDeviceBound } from "@renderer/lib/local-db/local-write";
@@ -63,9 +66,20 @@ import {
   loadCurrentTill,
 } from "@renderer/lib/local-db/till-source";
 import { AddSaleItemDialog } from "./AddSaleItemDialog";
+import { PostedSaleAutoPrint } from "./posted-sale-print";
 import { AdjustSaleQtyDialog } from "./AdjustSaleQtyDialog";
 import { CollectCashDialog } from "./CollectCashDialog";
 import { allocateHoldNumber, allocateSaleNumber } from "@renderer/lib/document-numbers";
+import {
+  clearCashierOpenSaleState,
+  readOpenSaleId,
+  writeOpenSaleId,
+} from "@renderer/lib/open-sale";
+import {
+  clearStashedNewSale,
+  stashOpenSale,
+  takeOpenSaleStash,
+} from "@renderer/lib/open-sale-stash";
 import { useSession } from "@renderer/lib/session/context";
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
 import {
@@ -104,6 +118,12 @@ type DraftPayment = {
 
 type PaymentMode = "cash" | "card" | "split";
 
+/**
+ * In-progress new sale, stashed when the cashier navigates to another module
+ * mid-bill so their items are not lost. Held in module scope (survives the
+ * SalePage unmount within a session) because the app uses a non-data HashRouter
+ * where `useBlocker` is unavailable. Restored when returning to a fresh sale.
+ */
 const NO_WAREHOUSE_ERROR = "No active warehouse configured";
 const NOT_ON_BILL_ERROR = "This item is not on the current bill.";
 
@@ -194,9 +214,27 @@ function buildSplitPayments(
   ];
 }
 
+/**
+ * Route element for /sales/new. A just-posted sale (state.printSaleId) gets a fresh SalePage, as
+ * navigating away after posting used to; clearing that state afterwards does not remount.
+ */
+export function NewSaleRoute() {
+  const printSaleId = (useLocation().state as { printSaleId?: string } | null)
+    ?.printSaleId;
+  const key = useRef("new");
+  if (printSaleId) key.current = printSaleId;
+  return <SalePage key={key.current} />;
+}
+
 export function SalePage() {
   const navigate = useNavigate();
   const location = useLocation();
+  const printSaleId = (location.state as { printSaleId?: string } | null)
+    ?.printSaleId;
+  const onPostedSalePrinted = useCallback(
+    () => navigate("/sales/new", { replace: true, state: null }),
+    [navigate],
+  );
   const { draftId: routeDraftId } = useParams();
   const { user, offline } = useSession();
   const sync = useSyncStatus();
@@ -226,7 +264,8 @@ export function SalePage() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [holding, setHolding] = useState(false);
-  const [loadingDraft, setLoadingDraft] = useState(Boolean(routeDraftId));
+  const [loadingDraft, setLoadingDraft] = useState(true);
+  const [openSaleId, setOpenSaleId] = useState<string | null>(null);
   const [tillSession, setTillSession] = useState<TillSessionDetail | null>(null);
   const [collectDialogOpen, setCollectDialogOpen] = useState(false);
   const [appliedReturn, setAppliedReturn] =
@@ -236,12 +275,46 @@ export function SalePage() {
   const editingDraftId = routeDraftId ?? null;
   const holdNumberRef = useRef<string | null>(null);
   const holdInFlightRef = useRef(false);
+  const openSaleIdRef = useRef<string | null>(null);
+  const routeDraftIdRef = useRef<string | undefined>(routeDraftId);
+  const openSaleReadyRef = useRef(false);
+  const skipOpenSalePersistRef = useRef(false);
+  const salePostCompletedRef = useRef(false);
+  const prevTillStatusRef = useRef<string | "loading">("loading");
+  const openSaleEpochRef = useRef(0);
+  const persistOpenSaleRef = useRef<
+    (force?: boolean, target?: "auto" | "open") => Promise<void>
+  >(async () => undefined);
+  const activeDraftId = editingDraftId ?? openSaleId;
   const scanQueueRef = useRef<string[]>([]);
   const scanProcessingRef = useRef(false);
   const paymentsTouchedRef = useRef(false);
   const scanInputRef = useRef<HTMLInputElement>(null);
   const paymentAmountRef = useRef<HTMLInputElement>(null);
   const splitCashAmountRef = useRef<HTMLInputElement>(null);
+  // Snapshot of the current bill so it can be stashed on unmount (issue: items
+  // lost when switching module mid-sale). Kept current on every render.
+  const saleStashRef = useRef<{
+    userId: string | null;
+    customerName: string;
+    warehouseId: string;
+    lines: DraftSaleLine[];
+    payments: DraftPayment[];
+    paymentMode: PaymentMode;
+    editingDraftId: string | null;
+    saving: boolean;
+    holding: boolean;
+  }>({
+    userId: null,
+    customerName,
+    warehouseId,
+    lines,
+    payments,
+    paymentMode,
+    editingDraftId: null,
+    saving: false,
+    holding: false,
+  });
 
   const nonFbrSale =
     user?.fbrEnabled === true &&
@@ -264,6 +337,63 @@ export function SalePage() {
     setError(null);
   }
 
+  saleStashRef.current = {
+    userId: user?.id ?? null,
+    customerName,
+    warehouseId,
+    lines,
+    payments,
+    paymentMode,
+    editingDraftId,
+    saving,
+    holding,
+  };
+
+  useEffect(() => {
+    salePostCompletedRef.current = false;
+  }, []);
+
+  // Stash an in-progress fresh sale when leaving the page (switching module),
+  // then restore it when a new sale is opened again, so items are not lost.
+  useEffect(() => {
+    return () => {
+      if (skipOpenSalePersistRef.current || salePostCompletedRef.current) {
+        return;
+      }
+      const snapshot = saleStashRef.current;
+      if (
+        snapshot.userId &&
+        !snapshot.editingDraftId &&
+        !snapshot.saving &&
+        !snapshot.holding &&
+        snapshot.lines.length > 0
+      ) {
+        stashOpenSale({
+          userId: snapshot.userId,
+          customerName: snapshot.customerName,
+          warehouseId: snapshot.warehouseId,
+          lines: snapshot.lines,
+          payments: snapshot.payments,
+          paymentMode: snapshot.paymentMode,
+        });
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (routeDraftId) return;
+    const stashed = takeOpenSaleStash(user?.id);
+    if (!stashed || (stashed.lines as DraftSaleLine[]).length === 0) {
+      return;
+    }
+    setLines(stashed.lines as DraftSaleLine[]);
+    setPayments(stashed.payments as DraftPayment[]);
+    setPaymentMode(stashed.paymentMode as PaymentMode);
+    setCustomerName(stashed.customerName);
+    if (stashed.customerName.trim()) setShowCustomerField(true);
+    if (stashed.warehouseId) setWarehouseId(stashed.warehouseId);
+  }, [routeDraftId, user?.id]);
+
   useEffect(() => {
     if (!canWrite) navigate("/", { replace: true });
   }, [canWrite, navigate]);
@@ -271,12 +401,71 @@ export function SalePage() {
   useEffect(() => {
     if (!user?.id || canManageTill) {
       setTillSession(null);
+      prevTillStatusRef.current = "loading";
       return;
     }
     void loadCurrentTill(user.id)
       .then(setTillSession)
       .catch(() => undefined);
   }, [user?.id, canManageTill, location.pathname]);
+
+  function clearOpenBillBecauseTillClosed(): void {
+    if (!user?.id) return;
+    openSaleEpochRef.current += 1;
+    skipOpenSalePersistRef.current = true;
+    resetForNewSale();
+    clearStashedNewSale();
+    openSaleIdRef.current = null;
+    setOpenSaleId(null);
+    holdNumberRef.current = null;
+    void clearCashierOpenSaleState(user.id)
+      .catch(() => undefined)
+      .finally(() => {
+        skipOpenSalePersistRef.current = false;
+      });
+  }
+
+  useEffect(() => {
+    if (canManageTill || !user?.id || saving || holding || loadingDraft) {
+      return;
+    }
+
+    const status = tillSession?.status ?? null;
+    const prev = prevTillStatusRef.current;
+    const hasOpenBill = lines.length > 0 || openSaleIdRef.current !== null;
+
+    if (prev === "loading") {
+      prevTillStatusRef.current = status === "OPEN" ? "OPEN" : (status ?? "none");
+      if (status !== "OPEN" && hasOpenBill) {
+        clearOpenBillBecauseTillClosed();
+      }
+      return;
+    }
+
+    if (status === "OPEN") {
+      prevTillStatusRef.current = "OPEN";
+      return;
+    }
+
+    if (prev === "OPEN") {
+      prevTillStatusRef.current = status ?? "none";
+      clearOpenBillBecauseTillClosed();
+      return;
+    }
+
+    if (status !== null) {
+      prevTillStatusRef.current = status;
+    }
+  }, [
+    tillSession,
+    tillSession?.status,
+    canManageTill,
+    user?.id,
+    saving,
+    holding,
+    loadingDraft,
+    lines.length,
+  ]);
 
   const tillBlocked =
     !canManageTill && !loadingDraft && tillSession?.status !== "OPEN";
@@ -287,9 +476,6 @@ export function SalePage() {
         setWarehouses(rows);
         if (rows.length > 0) {
           setWarehouseId((current) => current || rows[0]!.id);
-          // #region agent log
-          fetch("http://127.0.0.1:7686/ingest/ab68d8f7-59f7-4472-9baa-3354161bb732",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"abae79"},body:JSON.stringify({sessionId:"abae79",runId:"post-fix",hypothesisId:"E",location:"SalePage.tsx:warehouses",message:"default warehouse",data:{firstId:rows[0]!.id,firstName:rows[0]!.name,count:rows.length},timestamp:Date.now()})}).catch(()=>{});
-          // #endregion
         }
       })
       .catch(() => undefined);
@@ -301,95 +487,133 @@ export function SalePage() {
   }, [loadingDraft, warehouseId, itemOpen, focItemOpen, removeScanOpen, adjustScanOpen, adjustQtyOpen, focusScanInput]);
 
   useEffect(() => {
-    if (!routeDraftId) {
-      holdNumberRef.current = null;
-      setLoadingDraft(false);
-      return;
-    }
-
     let cancelled = false;
+    const previousRoute = routeDraftIdRef.current;
+    const leavingOpenSale =
+      previousRoute !== routeDraftId &&
+      (!previousRoute || previousRoute === openSaleIdRef.current);
+    routeDraftIdRef.current = routeDraftId;
+    const shouldFlush =
+      leavingOpenSale &&
+      openSaleReadyRef.current &&
+      openSaleIdRef.current != null;
+    openSaleReadyRef.current = false;
     setLoadingDraft(true);
     setError(null);
 
-    void loadSale(routeDraftId)
-      .then(async (detail) => {
+    async function hydrateDraft(detail: SaleDetail) {
+      holdNumberRef.current = detail.saleNumber;
+      setCustomerName(
+        detail.customerName === DEFAULT_SALE_CUSTOMER_NAME
+          ? ""
+          : detail.customerName,
+      );
+      setWarehouseId(detail.warehouseId);
+
+      const draftLines: DraftSaleLine[] = await Promise.all(
+        detail.items.map(async (item) => {
+          let quantityAvailable = item.quantity + (item.focQuantity ?? 0);
+          try {
+            quantityAvailable = await loadPosAvailableForSale(
+              detail.warehouseId,
+              item.productSkuId,
+              detail.id,
+            );
+          } catch {
+            /* keep line qty as fallback */
+          }
+          return {
+            productSkuId: item.productSkuId,
+            productName: item.productName,
+            variantName: item.variantName,
+            sku: item.sku,
+            barcode: item.barcode,
+            quantity: item.quantity,
+            quantityAvailable,
+            sellUnit: item.sellUnit,
+            unitsPerPurchaseUnit: 1,
+            sellingPrice: item.unitPrice,
+            sellingPricePerPurchaseUnit: null,
+            gstPercent: item.gstPercent ?? 0,
+            hsCode: item.hsCode ?? null,
+            discountPercent: item.discountPercent ?? 0,
+            focQuantity: item.focQuantity ?? 0,
+            quantityCorrected: item.quantityCorrected ?? false,
+          };
+        }),
+      );
+      if (cancelled) return;
+      setLines(draftLines);
+
+      if (detail.payments.length > 0) {
+        const draftPayments = detail.payments.map((row) => ({
+          id: row.id,
+          method: row.method,
+          amount: row.amount,
+          reference: row.reference,
+        }));
+        paymentsTouchedRef.current = true;
+        setPaymentMode(inferPaymentMode(draftPayments));
+        setPayments(draftPayments);
+      } else {
+        setPayments([]);
+        setPaymentMode("cash");
+        paymentsTouchedRef.current = false;
+      }
+    }
+
+    void (async () => {
+      try {
+        if (shouldFlush) await persistOpenSaleRef.current(true, "open");
+        if (cancelled) return;
+
+        const draftId = routeDraftId ?? (await readOpenSaleId(user?.id));
+        if (cancelled) return;
+        if (!draftId) return;
+
+        const detail = await loadSale(draftId);
         if (cancelled) return;
         if (detail.status !== "DRAFT") {
-          navigate(`/sales/${detail.id}`, { replace: true });
+          if (!routeDraftId) await writeOpenSaleId(user?.id, null);
+          if (routeDraftId) navigate(`/sales/${detail.id}`, { replace: true });
+          return;
+        }
+        if (
+          user?.id &&
+          detail.postedBy &&
+          detail.postedBy !== user.id
+        ) {
+          if (!routeDraftId) await writeOpenSaleId(user.id, null);
           return;
         }
 
-        holdNumberRef.current = detail.saleNumber;
-        setCustomerName(
-          detail.customerName === DEFAULT_SALE_CUSTOMER_NAME
-            ? ""
-            : detail.customerName,
-        );
-        setWarehouseId(detail.warehouseId);
-
-        const draftLines: DraftSaleLine[] = await Promise.all(
-          detail.items.map(async (item) => {
-            let quantityAvailable = item.quantity + (item.focQuantity ?? 0);
-            try {
-              quantityAvailable = await loadPosAvailableForSale(
-                detail.warehouseId,
-                item.productSkuId,
-                detail.id,
-              );
-            } catch {
-              /* keep line qty as fallback */
-            }
-            return {
-              productSkuId: item.productSkuId,
-              productName: item.productName,
-              variantName: item.variantName,
-              sku: item.sku,
-              barcode: item.barcode,
-              quantity: item.quantity,
-              quantityAvailable,
-              sellUnit: item.sellUnit,
-              unitsPerPurchaseUnit: 1,
-              sellingPrice: item.unitPrice,
-              sellingPricePerPurchaseUnit: null,
-              gstPercent: item.gstPercent ?? 0,
-              hsCode: item.hsCode ?? null,
-              discountPercent: item.discountPercent ?? 0,
-              focQuantity: item.focQuantity ?? 0,
-              quantityCorrected: item.quantityCorrected ?? false,
-            };
-          }),
-        );
-        setLines(draftLines);
-
-        if (detail.payments.length > 0) {
-          const draftPayments = detail.payments.map((row) => ({
-            id: row.id,
-            method: row.method,
-            amount: row.amount,
-            reference: row.reference,
-          }));
-          paymentsTouchedRef.current = true;
-          setPaymentMode(inferPaymentMode(draftPayments));
-          setPayments(draftPayments);
-        } else {
-          setPayments([]);
-          setPaymentMode("cash");
-          paymentsTouchedRef.current = false;
+        const editingHeldBill =
+          Boolean(routeDraftId) && routeDraftId !== openSaleIdRef.current;
+        if (!editingHeldBill) {
+          openSaleIdRef.current = detail.id;
+          setOpenSaleId(detail.id);
+          await writeOpenSaleId(user?.id, detail.id);
         }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
+        await hydrateDraft(detail);
+      } catch (err: unknown) {
+        if (cancelled) return;
+        if (routeDraftId) {
           setError(getApiErrorMessage(err, "Held bill not found"));
+        } else {
+          await writeOpenSaleId(user?.id, null);
         }
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingDraft(false);
-      });
+      } finally {
+        if (!cancelled) {
+          openSaleReadyRef.current = true;
+          setLoadingDraft(false);
+        }
+      }
+    })();
 
     return () => {
       cancelled = true;
     };
-  }, [routeDraftId, navigate]);
+  }, [routeDraftId, navigate, user?.id]);
 
   const billTotals = useMemo(
     () =>
@@ -651,6 +875,110 @@ export function SalePage() {
     };
   }
 
+  persistOpenSaleRef.current = async (
+    force = false,
+    target: "auto" | "open" = "auto",
+  ) => {
+    const epoch = openSaleEpochRef.current;
+    const saveOpenCart =
+      target === "open" ||
+      !routeDraftId ||
+      routeDraftId === openSaleIdRef.current;
+    const stillCurrent = () =>
+      force ||
+      (epoch === openSaleEpochRef.current &&
+        !skipOpenSalePersistRef.current &&
+        !holdInFlightRef.current &&
+        openSaleReadyRef.current);
+    if (!stillCurrent() || !warehouseId) return;
+
+    if (!saveOpenCart && routeDraftId) {
+      if (lines.length === 0) {
+        try {
+          await window.blackbox?.localDb?.deleteSaleDraft?.(routeDraftId);
+        } catch {
+          /* draft cleanup is best-effort */
+        }
+        return;
+      }
+      const holdNumber =
+        holdNumberRef.current ??
+        (await allocateHoldNumber(user?.tenantName ?? ""));
+      holdNumberRef.current = holdNumber;
+      if (!stillCurrent()) return;
+      const heldDetail = buildDetailFromForm({
+        id: routeDraftId,
+        saleNumber: holdNumber,
+        status: "DRAFT",
+      });
+      await window.blackbox?.localDb?.upsertSaleDraft?.(heldDetail);
+      return;
+    }
+
+    if (lines.length === 0) {
+      const id = openSaleIdRef.current;
+      if (!id) return;
+      openSaleEpochRef.current += 1;
+      const clearEpoch = openSaleEpochRef.current;
+      openSaleIdRef.current = null;
+      setOpenSaleId(null);
+      holdNumberRef.current = null;
+      await writeOpenSaleId(user?.id, null);
+      if (openSaleEpochRef.current !== clearEpoch) return;
+      try {
+        await window.blackbox?.localDb?.deleteSaleDraft?.(id);
+      } catch {
+        /* draft cleanup is best-effort */
+      }
+      return;
+    }
+
+    const id = openSaleIdRef.current ?? crypto.randomUUID();
+    openSaleIdRef.current = id;
+    if (openSaleId !== id) setOpenSaleId(id);
+    if (!holdNumberRef.current) {
+      holdNumberRef.current = await allocateHoldNumber(user?.tenantName ?? "");
+    }
+    if (!stillCurrent()) return;
+    const detail = buildDetailFromForm({
+      id,
+      saleNumber: holdNumberRef.current,
+      status: "DRAFT",
+    });
+    await window.blackbox?.localDb?.upsertSaleDraft?.(detail);
+    if (!stillCurrent() || openSaleIdRef.current !== id) return;
+    await writeOpenSaleId(user?.id, id);
+  };
+
+  useEffect(() => {
+    if (lines.length === 0 && !holdInFlightRef.current) {
+      skipOpenSalePersistRef.current = false;
+    }
+  }, [lines]);
+
+  useEffect(() => {
+    if (loadingDraft || !openSaleReadyRef.current) return;
+    const timer = window.setTimeout(() => {
+      void persistOpenSaleRef.current();
+    }, 400);
+    return () => window.clearTimeout(timer);
+  }, [
+    lines,
+    payments,
+    customerName,
+    warehouseId,
+    loadingDraft,
+    routeDraftId,
+    billTotal,
+    paymentMode,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      void persistOpenSaleRef.current();
+    };
+  }, []);
+
   function postedPaymentRows(): SaleDetail["payments"] {
     if (amountDue <= 0) return [];
     if (isSplitPayment && splitAmounts) {
@@ -687,6 +1015,10 @@ export function SalePage() {
   async function lookupReturnVoucher(code: string) {
     const trimmed = code.trim();
     if (!trimmed) return;
+    if (lines.length === 0) {
+      setError("Add items before applying a return voucher.");
+      return;
+    }
     setReturnLookupBusy(true);
     setError(null);
     try {
@@ -873,7 +1205,7 @@ export function SalePage() {
         try {
           const row = await loadSkuByBarcode(code, warehouseId, {
             balance: "pos",
-            excludeDraftSaleId: editingDraftId,
+            excludeDraftSaleId: activeDraftId,
           });
           const err = upsertScannedLine(row);
           if (err) setError(err);
@@ -1028,9 +1360,12 @@ export function SalePage() {
   }
 
   function findLineByBarcodeOnBill(code: string): DraftSaleLine | null {
-    const trimmed = code.trim();
+    const trimmed = code.trim().toLowerCase();
     if (!trimmed) return null;
-    return lines.find((line) => line.barcode === trimmed) ?? null;
+    return (
+      lines.find((line) => line.barcode?.trim().toLowerCase() === trimmed) ??
+      null
+    );
   }
 
   async function resolveLineForRemoveScan(
@@ -1054,7 +1389,7 @@ export function SalePage() {
       setError(NOT_ON_BILL_ERROR);
       return;
     }
-    const removed = await removeBillLine(line, { confirm: false });
+    const removed = await removeBillLine(line, { confirm: true });
     if (removed) {
       setRemoveScanOpen(false);
       focusScanInput();
@@ -1118,6 +1453,10 @@ export function SalePage() {
     setError(null);
     const code = scannedCode.trim();
     if (!code) return;
+    if (lines.length === 0) {
+      setError("Add items before adjusting quantities.");
+      return;
+    }
 
     const line = await resolveLineForRemoveScan(code);
     if (!line) {
@@ -1196,10 +1535,16 @@ export function SalePage() {
     if (!warehouseId || lines.length === 0) return;
     if (holdInFlightRef.current) return;
     holdInFlightRef.current = true;
+    const parkingOpenSale =
+      !editingDraftId || editingDraftId === openSaleIdRef.current;
+    if (parkingOpenSale) {
+      openSaleEpochRef.current += 1;
+      skipOpenSalePersistRef.current = true;
+    }
     setError(null);
     setHolding(true);
     try {
-      const draftId = editingDraftId ?? crypto.randomUUID();
+      const draftId = editingDraftId ?? openSaleIdRef.current ?? crypto.randomUUID();
       const holdNumber =
         holdNumberRef.current ??
         (await allocateHoldNumber(user?.tenantName ?? ""));
@@ -1209,6 +1554,12 @@ export function SalePage() {
         status: "DRAFT",
       });
       await window.blackbox?.localDb?.upsertSaleDraft?.(detail);
+      if (parkingOpenSale) {
+        openSaleIdRef.current = null;
+        setOpenSaleId(null);
+        holdNumberRef.current = null;
+        await writeOpenSaleId(user?.id, null);
+      }
       bumpDataVersion();
       resetForNewSale();
       navigate("/sales/new", { replace: true });
@@ -1216,6 +1567,7 @@ export function SalePage() {
       holdInFlightRef.current = false;
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to hold bill"));
+      if (parkingOpenSale) skipOpenSalePersistRef.current = false;
       setHolding(false);
       holdInFlightRef.current = false;
     }
@@ -1301,13 +1653,16 @@ export function SalePage() {
     }
 
     setSaving(true);
+    openSaleEpochRef.current += 1;
+    skipOpenSalePersistRef.current = true;
+    const openIdAtPost = openSaleIdRef.current;
     try {
       const resolvedCustomerName =
         customerName.trim() || DEFAULT_SALE_CUSTOMER_NAME;
       const resolvedCashierName = user?.fullName?.trim() || "—";
 
       if (await isDeviceBound()) {
-        const localId = editingDraftId ?? crypto.randomUUID();
+        const localId = editingDraftId ?? openSaleIdRef.current ?? crypto.randomUUID();
         const now = new Date().toISOString();
         const saleNumber = await allocateSaleNumber(user?.tenantName ?? "");
         const items = lines.map((line) => {
@@ -1482,19 +1837,31 @@ export function SalePage() {
             );
           }
         }
-        if (editingDraftId) {
+        if (editingDraftId && editingDraftId !== localId) {
           try {
             await window.blackbox?.localDb?.deleteSaleDraft?.(editingDraftId);
           } catch {
             /* draft cleanup is best-effort */
           }
         }
-        const registerOffline =
-          offline ||
-          sync.offline ||
-          (typeof navigator !== "undefined" && navigator.onLine === false);
+        const keepOtherCart =
+          Boolean(editingDraftId) && editingDraftId !== openIdAtPost;
+        if (!keepOtherCart) {
+          openSaleIdRef.current = null;
+          setOpenSaleId(null);
+          await writeOpenSaleId(user?.id, null);
+          if (openIdAtPost && openIdAtPost !== localId) {
+            try {
+              await window.blackbox?.localDb?.deleteSaleDraft?.(openIdAtPost);
+            } catch {
+              /* draft cleanup is best-effort */
+            }
+          }
+        }
         const withFbr =
-          user?.fbrEnabled && !nonFbrSale && !registerOffline
+          user?.fbrEnabled &&
+          !nonFbrSale &&
+          !isFbrApiUnreachable(offline)
             ? await submitPostedSaleToFbr(detail)
             : detail;
         if (user?.id) {
@@ -1512,7 +1879,10 @@ export function SalePage() {
             { actorName: user.fullName?.trim() || user.username },
           );
         }
-        navigate(`/sales/${withFbr.id}`, { state: { printBill: true } });
+        clearStashedNewSale();
+        salePostCompletedRef.current = true;
+        resetForNewSale();
+        navigate("/sales/new", { replace: true, state: { printSaleId: withFbr.id } });
         void syncNow();
         return;
       }
@@ -1569,15 +1939,34 @@ export function SalePage() {
           /* draft cleanup is best-effort */
         }
       }
+      const keepOtherCart =
+        Boolean(editingDraftId) && editingDraftId !== openIdAtPost;
+      if (!keepOtherCart) {
+        openSaleIdRef.current = null;
+        setOpenSaleId(null);
+        await writeOpenSaleId(user?.id, null);
+        if (openIdAtPost && openIdAtPost !== editingDraftId) {
+          try {
+            await window.blackbox?.localDb?.deleteSaleDraft?.(openIdAtPost);
+          } catch {
+            /* draft cleanup is best-effort */
+          }
+        }
+      }
 
       const withFbr =
         user?.fbrEnabled && !nonFbrSale
           ? await submitPostedSaleToFbr(detail)
           : detail;
       bumpDataVersion();
-      navigate(`/sales/${withFbr.id}`, { state: { printBill: true } });
+      clearStashedNewSale();
+      salePostCompletedRef.current = true;
+      resetForNewSale();
+      navigate("/sales/new", { replace: true, state: { printSaleId: withFbr.id } });
       void syncNow();
     } catch (err: unknown) {
+      skipOpenSalePersistRef.current = false;
+      salePostCompletedRef.current = false;
       setError(getApiErrorMessage(err, "Failed to post sale"));
     } finally {
       setSaving(false);
@@ -1692,6 +2081,9 @@ export function SalePage() {
 
   return (
     <div className="flex min-h-[calc(100vh-8rem)] flex-col gap-4">
+      {printSaleId ? (
+        <PostedSaleAutoPrint saleId={printSaleId} onDone={onPostedSalePrinted} />
+      ) : null}
       <div className="border-border bg-muted/30 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-2 text-sm">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="font-semibold">
@@ -1883,6 +2275,14 @@ export function SalePage() {
               onClick={() => void onHoldBill()}
             >
               {holding ? "Holding…" : "Hold (F6)"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => navigate("/sales/held")}
+            >
+              Held bills (F7)
             </Button>
             <Button
               type="button"
@@ -2092,7 +2492,7 @@ export function SalePage() {
                 id="returnVoucherEntry"
                 placeholder="Scan or enter return #"
                 value={returnEntry}
-                disabled={returnLookupBusy}
+                disabled={returnLookupBusy || lines.length === 0}
                 onChange={(event) => setReturnEntry(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
@@ -2104,7 +2504,11 @@ export function SalePage() {
               <Button
                 type="button"
                 variant="outline"
-                disabled={returnLookupBusy || !returnEntry.trim()}
+                disabled={
+                  returnLookupBusy ||
+                  lines.length === 0 ||
+                  !returnEntry.trim()
+                }
                 onClick={() => void lookupReturnVoucher(returnEntry)}
               >
                 Apply
@@ -2394,7 +2798,7 @@ export function SalePage() {
       <AddSaleItemDialog
         open={itemOpen}
         warehouseId={warehouseId}
-        excludeDraftSaleId={editingDraftId}
+        excludeDraftSaleId={activeDraftId}
         onClose={() => {
           setItemOpen(false);
           focusScanInput();
@@ -2406,7 +2810,7 @@ export function SalePage() {
         mode="foc"
         open={focItemOpen}
         warehouseId={warehouseId}
-        excludeDraftSaleId={editingDraftId}
+        excludeDraftSaleId={activeDraftId}
         onClose={() => {
           setFocItemOpen(false);
           focusScanInput();

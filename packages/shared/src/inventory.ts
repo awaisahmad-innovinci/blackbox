@@ -522,6 +522,48 @@ export function purchaseUnitAllowsPackSize(input: {
   return isBoxUnit(input);
 }
 
+/** Minimum pieces per box when purchase unit is Box. */
+export const MIN_UNITS_PER_BOX_PURCHASE_UNIT = 2;
+
+export function unitsPerPurchaseUnitMinimum(purchaseUnit: {
+  name?: string | null;
+  abbreviation?: string | null;
+}): number {
+  return purchaseUnitAllowsPackSize(purchaseUnit)
+    ? MIN_UNITS_PER_BOX_PURCHASE_UNIT
+    : 1;
+}
+
+export function defaultUnitsPerPurchaseUnit(purchaseUnit: {
+  name?: string | null;
+  abbreviation?: string | null;
+}): number {
+  return unitsPerPurchaseUnitMinimum(purchaseUnit);
+}
+
+export function validateUnitsPerPurchaseUnit(
+  raw: number,
+  purchaseUnit: { name?: string | null; abbreviation?: string | null },
+  options?: { valueLabel?: string },
+): string | null {
+  const label = options?.valueLabel ?? "Units / purchase unit";
+  const min = unitsPerPurchaseUnitMinimum(purchaseUnit);
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n <= 0) {
+    if (min > 1) {
+      return `${label} must be at least ${min} when purchase unit is Box`;
+    }
+    return `${label} must be greater than zero`;
+  }
+  if (n < min) {
+    if (min > 1) {
+      return `${label} must be at least ${min} when purchase unit is Box`;
+    }
+    return `${label} must be at least ${min}`;
+  }
+  return null;
+}
+
 export function poAllowsOrderUnitChoice(input: {
   purchaseUnitName?: string | null;
   purchaseUnitAbbreviation?: string | null;
@@ -538,7 +580,7 @@ export function normalizeUnitsPerPurchaseUnit(
 ): number {
   if (!purchaseUnitAllowsPackSize(purchaseUnit)) return 1;
   const n = Number(unitsPer);
-  if (!Number.isFinite(n) || n <= 0) return 1;
+  if (!Number.isFinite(n) || n <= 0) return MIN_UNITS_PER_BOX_PURCHASE_UNIT;
   return n;
 }
 
@@ -601,11 +643,12 @@ export function lineTotalForPurchase(input: {
     orderUnit,
     input.unitsPerPurchaseUnit,
   );
+  const displayQuantity = round4(input.displayQuantity);
   return {
     purchaseQuantity,
-    displayQuantity: round4(input.displayQuantity),
+    displayQuantity,
     displayUnitCost,
-    lineTotal: round4(purchaseQuantity * input.purchasePrice),
+    lineTotal: roundMoney4(displayQuantity * displayUnitCost),
   };
 }
 
@@ -1052,6 +1095,36 @@ export function goodsReceiptLineTotal(
   );
 }
 
+/** GR line total from receive qty in the PO line order unit (pc or box). */
+export function goodsReceiptLineTotalForDisplay(input: {
+  displayQuantity: number;
+  receivingUnitCost: number;
+  unitsPerPurchaseUnit: number;
+  orderUnit?: OrderUnit;
+  discountPercent: number;
+  saleTax?: number;
+  advTax?: number;
+  gst?: number;
+}): number {
+  const orderUnit = input.orderUnit ?? "box";
+  const displayUnitCost = displayPurchaseUnitCost(
+    input.receivingUnitCost,
+    orderUnit,
+    input.unitsPerPurchaseUnit,
+  );
+  const base = lineTotalAfterDiscount(
+    round4(input.displayQuantity),
+    displayUnitCost,
+    input.discountPercent,
+  );
+  return roundMoney4(
+    base +
+      Number(input.saleTax ?? 0) +
+      Number(input.advTax ?? 0) +
+      Number(input.gst ?? 0),
+  );
+}
+
 /** Net purchase-unit cost after line % and a header discount rate (0–1). */
 export function netUnitAfterDiscounts(
   qty: number,
@@ -1360,6 +1433,8 @@ export interface ReceivingDraft {
 export interface CreateGoodsReceiptItemRequest {
   purchaseOrderItemId: string;
   receivedQuantity: number;
+  /** Qty in PO line order unit; used for money when present. */
+  displayReceiveQuantity?: number;
   bonusQuantity?: number;
   receivingUnitCost: number;
   discountPercent?: number;

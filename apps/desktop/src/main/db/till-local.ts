@@ -17,10 +17,15 @@ import {
   tillMaxLimit,
   tillOpeningExceedsDrawer,
   tillOpeningExceedsDrawerMessage,
-  validateTillCanCloseBalance,
+  tillWithdrawalKind,
+  validateTillCanClose,
   validateTillOpeningBalance,
   validateTillOpeningBalanceAmount,
 } from "@blackbox/shared";
+import {
+  countHeldBillsForCashierLocal,
+  openCartHasProductsLocal,
+} from "./sales-local";
 import { randomUUID } from "node:crypto";
 import { getLocalDb } from "./index";
 import { getManagerDrawerBalanceLocal } from "./cash-flow-local";
@@ -151,6 +156,12 @@ function getSession(id: string): TillRow | undefined {
 }
 
 const TILL_BACKFILL_KEY = "till_sync_backfill_v1";
+
+/** Skip legacy till outbox backfill after tills were loaded from the cloud (full / forced pull). */
+export function markTillSyncBackfillComplete(): void {
+  if (!readIdentity()) return;
+  setSyncMeta(TILL_BACKFILL_KEY, new Date().toISOString());
+}
 
 type WithdrawalSyncRow = {
   id: string;
@@ -560,9 +571,14 @@ export function collectCashLocal(input: {
     throw new Error("Collection total exceeds current till cash balance");
   }
 
+  // Credit the approving supervisor when present, else the logged-in manager.
+  const withdrawnByUserId = input.body.supervisorUserId ?? input.managerId;
+  const withdrawnByName = input.managerName;
+
   const db = getLocalDb();
   const now = new Date().toISOString();
   const withdrawalId = randomUUID();
+  const kind = tillWithdrawalKind(withdrawalTotal, row.current_cash_balance);
   db.prepare(
     `
     insert into till_withdrawals (
@@ -579,8 +595,8 @@ export function collectCashLocal(input: {
     id: withdrawalId,
     tenantId: DEMO_STORE_TENANT_ID,
     tillSessionId: input.id,
-    withdrawnByUserId: input.managerId,
-    withdrawnByName: input.managerName,
+    withdrawnByUserId,
+    withdrawnByName,
     note_10: input.body.note10,
     note_20: input.body.note20,
     note_50: input.body.note50,
@@ -589,7 +605,7 @@ export function collectCashLocal(input: {
     note_1000: input.body.note1000,
     note_5000: input.body.note5000,
     withdrawalTotal,
-    kind: "partial",
+    kind,
     createdAt: now,
   });
 
@@ -622,8 +638,8 @@ export function collectCashLocal(input: {
   publishWithdrawal({
     id: withdrawalId,
     tillSessionId: input.id,
-    withdrawnByUserId: input.managerId,
-    withdrawnByName: input.managerName,
+    withdrawnByUserId,
+    withdrawnByName,
     note10: input.body.note10,
     note20: input.body.note20,
     note50: input.body.note50,
@@ -632,7 +648,7 @@ export function collectCashLocal(input: {
     note1000: input.body.note1000,
     note5000: input.body.note5000,
     withdrawalTotal,
-    kind: "partial",
+    kind,
     createdAt: now,
   });
   return detail;
@@ -665,6 +681,7 @@ export function collectCashByAmountLocal(input: {
   const withdrawnByUserId = input.supervisorUserId ?? input.userId;
   const withdrawnByName = input.collectedByName?.trim() || "Manager";
   const withdrawalId = randomUUID();
+  const kind = tillWithdrawalKind(withdrawalTotal, row.current_cash_balance);
   db.prepare(
     `
     insert into till_withdrawals (
@@ -684,7 +701,7 @@ export function collectCashByAmountLocal(input: {
     withdrawnByUserId,
     withdrawnByName,
     withdrawalTotal,
-    kind: "partial",
+    kind,
     createdAt: now,
   });
 
@@ -727,7 +744,7 @@ export function collectCashByAmountLocal(input: {
     note1000: 0,
     note5000: 0,
     withdrawalTotal,
-    kind: "partial",
+    kind,
     createdAt: now,
   });
   return detail;
@@ -743,20 +760,29 @@ export function closeTillLocal(input: {
     throw new Error("Till must be open to close");
   }
 
-  const closeBalanceError = validateTillCanCloseBalance(row.current_cash_balance);
-  if (closeBalanceError) throw new Error(closeBalanceError);
+  const heldBillsCount = countHeldBillsForCashierLocal(input.userId);
+  const openCartHasProducts = openCartHasProductsLocal(input.userId);
+  const closeError = validateTillCanClose({
+    currentCashBalance: row.current_cash_balance,
+    heldBillsCount,
+    openCartHasProducts,
+  });
+  if (closeError) {
+    throw new Error(closeError);
+  }
 
   const db = getLocalDb();
   const now = new Date().toISOString();
+
   db.prepare(
     `
-    update till_sessions
-    set status = 'CLOSED',
-        closed_at = @closedAt,
-        close_reason = @closeReason,
-        updated_at = @now
-    where id = @id and tenant_id = @tenantId
-  `,
+      update till_sessions
+      set status = 'CLOSED',
+          closed_at = @closedAt,
+          close_reason = @closeReason,
+          updated_at = @now
+      where id = @id and tenant_id = @tenantId
+    `,
   ).run({
     id: row.id,
     tenantId: DEMO_STORE_TENANT_ID,

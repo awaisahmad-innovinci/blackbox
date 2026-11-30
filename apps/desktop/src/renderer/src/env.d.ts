@@ -73,6 +73,8 @@ import type {
   VendorSku,
   WarehouseListItem,
   WarehouseStockRow,
+  TaxReportKind,
+  TaxReportSummary,
 } from "@blackbox/shared";
 
 export type LocalDbStatus =
@@ -98,6 +100,12 @@ declare global {
   interface Window {
     blackbox?: {
       platform: NodeJS.Platform;
+      getAppVersion?: () => Promise<string>;
+      printPage?: (options: {
+        widthMicrons: number;
+        heightMicrons: number;
+        silent?: boolean;
+      }) => Promise<boolean>;
       localDb?: {
         getStatus: () => Promise<LocalDbStatus>;
         wipe: () => Promise<{ ok: true }>;
@@ -108,6 +116,7 @@ declare global {
         >;
         getSyncMeta: (key: string) => Promise<string | null>;
         setSyncMeta: (key: string, value: string) => Promise<{ ok: true }>;
+        markTillSyncBackfillComplete: () => Promise<{ ok: true }>;
         resolveCanonicalEntityId: (input: {
           entityType: import("@blackbox/shared").SyncEntityType;
           vendorCode?: string;
@@ -161,6 +170,14 @@ declare global {
         upsertSaleDraft: (detail: SaleDetail) => Promise<{ ok: true }>;
         deleteSaleDraft: (id: string) => Promise<{ ok: boolean }>;
         countDraftSales: () => Promise<number>;
+        countHeldBillsForCashier: (
+          userId: string,
+          excludeSaleId?: string | null,
+        ) => Promise<number>;
+        openCartHasProducts: (userId: string) => Promise<boolean>;
+        clearCashierDrafts: (
+          userId: string,
+        ) => Promise<{ ok: true; cleared: number }>;
         getDraftSaleReservedQty: (
           warehouseId: string,
           productSkuId: string,
@@ -191,6 +208,9 @@ declare global {
         listGoodsReceipts: (
           query?: GoodsReceiptListQuery,
         ) => Promise<PaginatedGoodsReceipts>;
+        upsertVendorLedgerEntriesFromPull: (
+          entries: import("@blackbox/shared").VendorLedgerEntry[],
+        ) => Promise<{ ok: true }>;
         getVendorLedger: (vendorId: string) => Promise<VendorLedger>;
         listVendorPayments: (
           query?: VendorPaymentListQuery,
@@ -207,6 +227,11 @@ declare global {
         listSaleReturnNumbers: () => Promise<string[]>;
         listHoldNumbers: () => Promise<string[]>;
         allocateDocumentNumber: (input: {
+          documentType: import("@blackbox/shared").DocumentCounterType;
+          tenantName: string;
+          deviceCode: string;
+        }) => Promise<string>;
+        peekDocumentNumber: (input: {
           documentType: import("@blackbox/shared").DocumentCounterType;
           tenantName: string;
           deviceCode: string;
@@ -332,6 +357,9 @@ declare global {
         }) => Promise<{ ok: true }>;
         appendLocalActivityLog: (
           item: import("@blackbox/shared").ActivityLogItem,
+        ) => Promise<{ ok: true }>;
+        upsertActivityLogsFromPull: (
+          items: import("@blackbox/shared").ActivityLogItem[],
         ) => Promise<{ ok: true }>;
         listLocalActivityLogs: (
           query?: import("@blackbox/shared").ActivityLogListQuery,
@@ -467,6 +495,12 @@ declare global {
           dateFrom: string,
           dateTo: string,
         ) => Promise<InventoryInOutReport>;
+        taxReportSummary: (
+          dateFrom: string,
+          dateTo: string,
+          vendorId?: string | null,
+          taxKind?: TaxReportKind,
+        ) => Promise<TaxReportSummary>;
       };
       identity?: {
         getComputerName: () => Promise<string>;
@@ -526,7 +560,11 @@ declare global {
           changes: import("@blackbox/shared").SyncChangeDto[];
           nextCursor: string;
           stream: string;
+          bootstrapOnly?: boolean;
         }) => Promise<{ ok: true }>;
+        applyCashLedgerBootstrap: (
+          items: import("@blackbox/shared").SyncCashLedgerBootstrapItem[],
+        ) => Promise<{ ok: true }>;
         pendingCount: () => Promise<number>;
         enqueue: (input: unknown) => Promise<{ changeId: string }>;
         commit: (input: unknown) => Promise<{ changeId: string }>;
@@ -541,12 +579,14 @@ declare global {
       totp?: {
         verifySupervisorCode: (
           code: string,
+          options?: { managerOnly?: boolean },
         ) => Promise<import("@blackbox/shared").TotpVerifySupervisorCodeResult>;
         replaceSupervisorCache: (
           entries: Array<{
             userId: string;
             secretBase32: string;
             displayName: string;
+            roleKey: string;
           }>,
         ) => Promise<{ ok: true }>;
         listSupervisorUsers: () => Promise<string[]>;
