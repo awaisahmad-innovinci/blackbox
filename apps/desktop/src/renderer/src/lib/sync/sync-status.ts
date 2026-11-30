@@ -72,7 +72,7 @@ export async function syncNow(): Promise<boolean> {
   if (state.syncing) return false;
   setState({ syncing: true });
   try {
-    const { pushed, pulled } = await runIncrementalSync();
+    const { pushed, pulled, activityLogsPulled } = await runIncrementalSync();
     void refreshSupervisorTotpCache();
     await refreshSessionUserFromApi();
     setState({
@@ -80,7 +80,9 @@ export async function syncNow(): Promise<boolean> {
       offline: false,
       lastSyncedAt: new Date().toISOString(),
       dataVersion:
-        pushed + pulled > 0 ? state.dataVersion + 1 : state.dataVersion,
+        pushed + pulled + activityLogsPulled > 0
+          ? state.dataVersion + 1
+          : state.dataVersion,
     });
     // #region agent log
     fetch("http://127.0.0.1:7686/ingest/ab68d8f7-59f7-4472-9baa-3354161bb732",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"abae79"},body:JSON.stringify({sessionId:"abae79",runId:"run1",hypothesisId:"A-D",location:"sync-status.ts:syncNow",message:"incremental sync ok",data:{pushed,pulled},timestamp:Date.now()})}).catch(()=>{});
@@ -124,15 +126,26 @@ async function readPendingCount(): Promise<number> {
   return count ?? 0;
 }
 
+/** Resets stale `pushing` rows via main-process outbox read (see sync:listOutbox). */
+async function wakeOutboxQueue(): Promise<void> {
+  await window.blackbox?.sync?.listOutbox?.(1);
+}
+
 /**
- * Uploads the local outbox before sign-out. Each sync sends at most 100 rows,
- * so this repeats until nothing is left queued.
+ * Waits until no `local_sync_outbox` rows remain in `pending` or `pushing`
+ * (rows marked `acked` or `rejected` are fine). Call while the session is
+ * still authenticated so push can succeed.
  */
-export async function uploadPendingChanges(): Promise<void> {
+export async function drainOutboxBeforeLogout(): Promise<void> {
   await waitUntilSyncIdle();
+  await wakeOutboxQueue();
+  await refreshPendingCount().catch(() => undefined);
+
   for (let round = 0; round < MAX_UPLOAD_ROUNDS; round += 1) {
+    await waitUntilSyncIdle();
     const before = await readPendingCount();
     if (before === 0) return;
+
     const ok = await syncNow();
     if (!ok) {
       if (state.syncing) {
@@ -156,4 +169,9 @@ export async function uploadPendingChanges(): Promise<void> {
   throw new Error(
     "Some changes could not be uploaded. Stay signed in and try again.",
   );
+}
+
+/** @deprecated Use `drainOutboxBeforeLogout` — same behavior. */
+export async function uploadPendingChanges(): Promise<void> {
+  await drainOutboxBeforeLogout();
 }
