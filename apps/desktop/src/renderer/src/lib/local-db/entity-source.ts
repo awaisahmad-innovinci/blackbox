@@ -38,6 +38,7 @@ import type {
   VendorCreditQuery,
   VendorLedger,
   VendorPaymentListQuery,
+  VendorListItem,
   VendorListQuery,
   VendorReturnDetail,
   VendorReturnListQuery,
@@ -534,6 +535,29 @@ export async function loadVendors(
     /* fall through to API */
   }
   return vendorsApi.list(q);
+}
+
+/** Active (or filtered) vendors for dropdowns — pages through local/API 100-row cap. */
+const VENDOR_LIST_MAX_PAGE_SIZE = 100;
+
+export async function loadAllVendors(
+  query: Omit<VendorListQuery, "page" | "pageSize"> = {},
+): Promise<VendorListItem[]> {
+  const items: VendorListItem[] = [];
+  let page = 1;
+  while (true) {
+    const batch = await loadVendors({
+      ...query,
+      page,
+      pageSize: VENDOR_LIST_MAX_PAGE_SIZE,
+    });
+    items.push(...batch.items);
+    if (batch.items.length === 0 || page * batch.pageSize >= batch.total) {
+      break;
+    }
+    page += 1;
+  }
+  return items;
 }
 
 export async function loadWarehouses(
