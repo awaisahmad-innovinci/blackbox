@@ -41,7 +41,7 @@ import { logActivityEvent } from "@renderer/lib/api/activity-logs";
 import { purchaseOrdersApi } from "@renderer/lib/api/purchase-orders";
 import { syncNow } from "@renderer/lib/sync/sync-status";
 import { commitLocalChange, isDeviceBound } from "@renderer/lib/local-db/local-write";
-import { loadPurchaseOrder, loadVendors, loadVendorLedger, loadVendorSkus, loadWarehouses, findVendorSkuByBarcode } from "@renderer/lib/local-db/entity-source";
+import { loadAllVendors, loadPurchaseOrder, loadVendorLedger, loadVendorSkus, loadWarehouses, findVendorSkuByBarcode } from "@renderer/lib/local-db/entity-source";
 import { allocatePoNumber } from "@renderer/lib/document-numbers";
 import { useSession } from "@renderer/lib/session/context";
 import {
@@ -167,11 +167,11 @@ export function PurchaseOrderFormPage() {
   }, [vendorId]);
 
   useEffect(() => {
-    void loadVendors({ status: "active", pageSize: 100 })
-      .then((r) => {
-        setVendors(r.items);
-        if (!isEdit && r.items.length > 0) {
-          setVendorId((current) => current || r.items[0]!.id);
+    void loadAllVendors({ status: "active" })
+      .then((items) => {
+        setVendors(items);
+        if (!isEdit && items.length > 0) {
+          setVendorId((current) => current || items[0]!.id);
         }
       })
       .catch(() => undefined);

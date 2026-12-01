@@ -38,7 +38,7 @@ import {
   loadInventoryInOutReport,
   loadProducts,
   loadSkuSearch,
-  loadVendors,
+  loadAllVendors,
   loadWarehouses,
 } from "@renderer/lib/local-db/entity-source";
 
@@ -78,8 +78,8 @@ export function InventoryInOutReportPage() {
       : { dateFrom: resolvedRange.dateFrom, dateTo: resolvedRange.dateTo };
 
   useEffect(() => {
-    void loadVendors({ status: "active", pageSize: 100 })
-      .then((r) => setVendors(r.items))
+    void loadAllVendors({ status: "active" })
+      .then(setVendors)
       .catch(() => undefined);
     void loadWarehouses()
       .then(setWarehouses)

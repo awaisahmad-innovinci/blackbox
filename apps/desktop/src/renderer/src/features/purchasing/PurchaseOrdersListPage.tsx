@@ -13,8 +13,7 @@ import { Input } from "@blackbox/ui/input";
 import { Skeleton } from "@blackbox/ui/skeleton";
 import { ApiError } from "@renderer/lib/api/client";
 import { purchaseOrdersApi } from "@renderer/lib/api/purchase-orders";
-import { vendorsApi } from "@renderer/lib/api/vendors";
-import { loadWarehouses } from "@renderer/lib/local-db/entity-source";
+import { loadAllVendors, loadWarehouses } from "@renderer/lib/local-db/entity-source";
 import {
   resolveDataSourceMode,
   type DataSourceMode,
@@ -82,21 +81,8 @@ export function PurchaseOrdersListPage() {
       if (cancelled) return;
       setDataSource(mode);
       try {
-        if (mode === "local" && window.blackbox?.localDb?.listVendors) {
-          const vendorsRes = await window.blackbox.localDb.listVendors({
-            status: "active",
-            pageSize: 100,
-          });
-          setVendors(vendorsRes.items);
-          setWarehouses(await loadWarehouses("all"));
-        } else {
-          const vendorsRes = await vendorsApi.list({
-            status: "active",
-            pageSize: 100,
-          });
-          setVendors(vendorsRes.items);
-          setWarehouses(await loadWarehouses("all"));
-        }
+        setVendors(await loadAllVendors({ status: "active" }));
+        setWarehouses(await loadWarehouses("all"));
       } catch {
         /* filters optional */
       }

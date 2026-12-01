@@ -11,8 +11,8 @@ import { formatStoredDateTime, GOODS_RECEIPT_STATUSES } from "@blackbox/shared";
 import { Input } from "@blackbox/ui/input";
 import { Skeleton } from "@blackbox/ui/skeleton";
 import { ApiError } from "@renderer/lib/api/client";
-import { vendorsApi } from "@renderer/lib/api/vendors";
 import {
+  loadAllVendors,
   loadGoodsReceipts,
   loadWarehouses,
 } from "@renderer/lib/local-db/entity-source";
@@ -73,21 +73,8 @@ export function GoodsReceiptsListPage() {
       if (cancelled) return;
       setDataSource(mode);
       try {
-        if (mode === "local" && window.blackbox?.localDb?.listVendors) {
-          const vendorsRes = await window.blackbox.localDb.listVendors({
-            status: "active",
-            pageSize: 100,
-          });
-          setVendors(vendorsRes.items);
-          setWarehouses(await loadWarehouses("all"));
-        } else {
-          const vendorsRes = await vendorsApi.list({
-            status: "active",
-            pageSize: 100,
-          });
-          setVendors(vendorsRes.items);
-          setWarehouses(await loadWarehouses("all"));
-        }
+        setVendors(await loadAllVendors({ status: "active" }));
+        setWarehouses(await loadWarehouses("all"));
       } catch {
         /* filters optional */
       }
