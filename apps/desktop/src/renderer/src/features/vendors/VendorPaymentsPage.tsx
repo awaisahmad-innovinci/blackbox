@@ -22,7 +22,7 @@ import {
 import {
   loadVendorCredits,
   loadVendorPayments,
-  loadVendors,
+  loadAllVendors,
 } from "@renderer/lib/local-db/entity-source";
 import {
   barcodeScanInputProps,
@@ -69,8 +69,8 @@ export function VendorPaymentsPage() {
   }, []);
 
   useEffect(() => {
-    void loadVendors({ status: "active", pageSize: 100 })
-      .then((r) => setVendors(r.items))
+    void loadAllVendors({ status: "active" })
+      .then(setVendors)
       .catch(() => undefined);
   }, []);
 

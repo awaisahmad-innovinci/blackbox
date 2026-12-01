@@ -20,7 +20,7 @@ import {
   filterSelectProps,
   ListFilterNav,
 } from "@renderer/components/list-filter-nav";
-import { loadVendorReturns, loadVendors } from "@renderer/lib/local-db/entity-source";
+import { loadAllVendors, loadVendorReturns } from "@renderer/lib/local-db/entity-source";
 import { barcodeScanInputProps, useBarcodeScanTarget } from "@renderer/lib/barcode-scan";
 import {
   DEFAULT_LIST_PAGE_SIZE,
@@ -54,8 +54,8 @@ export function VendorReturnsListPage() {
   }, []);
 
   useEffect(() => {
-    void loadVendors({ status: "active", pageSize: 100 })
-      .then((r) => setVendors(r.items))
+    void loadAllVendors({ status: "active" })
+      .then(setVendors)
       .catch(() => undefined);
   }, []);
 

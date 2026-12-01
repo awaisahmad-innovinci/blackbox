@@ -42,7 +42,7 @@ import {
   loadLastPurchaseCost,
   loadSkuProfile,
   loadSkuByBarcode,
-  loadVendors,
+  loadAllVendors,
   loadWarehouses,
   resolveVendorReturnScan,
   type VendorReturnScanCandidate,
@@ -245,9 +245,9 @@ export function VendorReturnFormPage() {
   }
 
   useEffect(() => {
-    void loadVendors({ status: "active", pageSize: 100 })
-      .then((r) => {
-        setVendors(r.items);
+    void loadAllVendors({ status: "active" })
+      .then((items) => {
+        setVendors(items);
         requestAnimationFrame(() => vendorRef.current?.focus());
       })
       .catch(() => undefined);
