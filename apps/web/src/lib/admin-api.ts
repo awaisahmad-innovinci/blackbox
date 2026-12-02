@@ -5,6 +5,7 @@ import type {
   PaginatedVendorPayments,
   RecordVendorPaymentRequest,
   VendorCreditLedger,
+  VendorPaymentListQuery,
   VendorLedger,
 } from "@blackbox/shared";
 import { apiFetch, apiJson } from "./api-client";
@@ -122,9 +123,17 @@ export function listVendorCredits() {
   return apiFetch<VendorCreditLedger>("/vendors/credits");
 }
 
-export function listVendorPayments(page = 1, pageSize = 20) {
+export function listVendorPayments(
+  query: VendorPaymentListQuery = {},
+) {
+  const params = new URLSearchParams();
+  if (query.search?.trim()) params.set("search", query.search.trim());
+  if (query.vendorId) params.set("vendorId", query.vendorId);
+  params.set("page", String(query.page ?? 1));
+  params.set("pageSize", String(query.pageSize ?? 25));
+  const q = params.toString();
   return apiFetch<PaginatedVendorPayments>(
-    `/vendors/payments?page=${page}&pageSize=${pageSize}`,
+    `/vendors/payments${q ? `?${q}` : ""}`,
   );
 }
 

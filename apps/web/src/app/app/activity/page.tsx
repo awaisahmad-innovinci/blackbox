@@ -9,7 +9,6 @@ import {
   ACTIVITY_LOG_EVENT_LABELS,
   ACTIVITY_LOG_EVENT_TYPES,
 } from "@blackbox/shared";
-import { Button } from "@blackbox/ui/button";
 import { Input } from "@blackbox/ui/input";
 import { Label } from "@blackbox/ui/label";
 import { RequirePermission } from "@/components/require-permission";
@@ -24,6 +23,7 @@ import {
   THead,
   Tr,
 } from "@/components/data-table";
+import { TablePager } from "@/components/table-pager";
 import { listActivityLogs } from "@/lib/activity-logs-api";
 
 function formatWhen(iso: string): string {
@@ -63,8 +63,6 @@ export default function ActivityPage() {
   useEffect(() => {
     void load();
   }, [load]);
-
-  const pageCount = Math.max(1, Math.ceil(total / 25));
 
   return (
     <RequirePermission permissions={["activity.read"]}>
@@ -155,33 +153,13 @@ export default function ActivityPage() {
                 </Table>
               </DataTable>
 
-              {total > 25 ? (
-                <div className="mt-4 flex items-center justify-between gap-4">
-                  <p className="text-muted-foreground text-sm">
-                    Page {page} of {pageCount} ({total} events)
-                  </p>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={page <= 1}
-                      onClick={() => setPage((current) => Math.max(1, current - 1))}
-                    >
-                      Previous
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={page >= pageCount}
-                      onClick={() =>
-                        setPage((current) => Math.min(pageCount, current + 1))
-                      }
-                    >
-                      Next
-                    </Button>
-                  </div>
-                </div>
-              ) : null}
+              <TablePager
+                page={page}
+                pageSize={25}
+                total={total}
+                itemLabel="events"
+                onPageChange={setPage}
+              />
             </>
           )
         ) : null}

@@ -8,8 +8,6 @@ import type {
   VendorSku,
 } from "@blackbox/shared";
 import {
-  expenseExceedsDrawer,
-  expenseOverDrawerMessage,
   formatMoney,
   PAYMENT_TERMS_LABELS,
   roundMoney4,
@@ -24,7 +22,6 @@ import { ApiError, getApiErrorMessage } from "@renderer/lib/api/client";
 import { vendorsApi } from "@renderer/lib/api/vendors";
 import { loadVendorLedger, loadVendorProfile } from "@renderer/lib/local-db/entity-source";
 import { commitLocalChange, isDeviceBound } from "@renderer/lib/local-db/local-write";
-import { logActivityEvent } from "@renderer/lib/api/activity-logs";
 import { syncNow } from "@renderer/lib/sync/sync-status";
 import { useConfirm } from "@renderer/components/confirm-provider";
 import {
@@ -39,6 +36,7 @@ import {
   VendorPaymentReceipt,
   type VendorPaymentReceiptData,
 } from "./VendorPaymentReceipt";
+import { recordVendorPaymentDesktop } from "./record-vendor-payment";
 
 function contactBlock(
   detail: VendorDetail,
@@ -116,131 +114,34 @@ export function VendorProfilePage() {
   async function recordPayment() {
     if (!id || !user) return;
     const amount = roundMoney4(Number(paymentAmount));
-    if (!(amount > 0)) {
-      setError("Payment amount must be greater than zero");
-      return;
-    }
-    if (ledger && amount > ledger.credit) {
-      setError(`Payment cannot exceed vendor credit (${ledger.credit})`);
-      return;
-    }
-    const reference = paymentReference.trim();
-    if (paymentMethod === "BANK" && !reference) {
-      setError("Enter the transaction id");
-      return;
-    }
-    const note = paymentNote.trim();
-    const occurredAt = new Date().toISOString();
-    const creditBefore = ledger?.credit;
-    const owner = user.permissions.includes("web.access");
     setPaying(true);
     setError(null);
     try {
-      if (await isDeviceBound()) {
-        if (paymentMethod === "CASH") {
-          const summary =
-            await window.blackbox?.localDb?.getManagerDashboardSummary?.(
-              user.id,
-              owner,
-              user.fullName || user.username,
-            );
-          const available = owner
-            ? (summary?.ownerCashBalance ?? 0)
-            : (summary?.drawerBalance ?? 0);
-          if (expenseExceedsDrawer(amount, available)) {
-            setError(expenseOverDrawerMessage(available));
-            return;
-          }
-        }
-        const entryId = crypto.randomUUID();
-        await commitLocalChange({
-          entityType: "vendor_ledger_entry",
-          entityId: entryId,
-          operation: "UPSERT",
-          payload: {
-            id: entryId,
-            vendorId: id,
-            entryType: "PAYMENT",
-            amount,
-            goodsReceiptId: null,
-            receiptNumber: null,
-            paymentMethod,
-            referenceNumber: paymentMethod === "BANK" ? reference : null,
-            note,
-            occurredAt,
-            createdAt: occurredAt,
-            updatedAt: occurredAt,
-          },
-        });
-        const expenseId =
-          paymentMethod === "CASH" ? crypto.randomUUID() : null;
-        if (expenseId) {
-          await commitLocalChange({
-            entityType: "cash_expense",
-            entityId: expenseId,
-            operation: "UPSERT",
-            payload: {
-              recordedByUserId: user.id,
-              recordedByName: user.fullName || user.username,
-              category: "Vendor payment",
-              amount,
-              note: note || `Vendor payment to ${vendor?.name ?? "vendor"}`,
-              occurredAt,
-              ...(owner ? { ownerCash: true } : {}),
-              createdAt: occurredAt,
-              updatedAt: occurredAt,
-            },
-          });
-        }
-        const methodLabel =
-          paymentMethod === "BANK" ? "bank transfer" : "cash";
-        const referenceLabel =
-          paymentMethod === "BANK" ? ` (ref ${reference})` : "";
-        await logActivityEvent(
-          {
-            eventType: "vendor.paid",
-            actorUserId: user.id,
-            summary: `${user.fullName?.trim() || user.username} paid Rs ${formatMoney(amount)} by ${methodLabel} to ${vendor?.name ?? "vendor"}${referenceLabel}`,
-            metadata: {
-              vendorId: id,
-              entryId,
-              expenseId,
-              amount,
-              method: paymentMethod,
-              referenceNumber: paymentMethod === "BANK" ? reference : null,
-            },
-          },
-          { actorName: user.fullName?.trim() || user.username },
-        );
-      } else {
-        await vendorsApi.recordPayment(id, {
-          amount,
-          method: paymentMethod,
-          referenceNumber: paymentMethod === "BANK" ? reference : undefined,
-          note: note || undefined,
-        });
-      }
+      const result = await recordVendorPaymentDesktop({
+        vendorId: id,
+        vendorName: vendor?.name ?? "Vendor",
+        amount,
+        method: paymentMethod,
+        reference: paymentReference,
+        note: paymentNote,
+        vendorCredit: ledger?.credit ?? 0,
+        user,
+      });
       setPaymentAmount("");
       setPaymentReference("");
       setPaymentNote("");
-      let creditRemaining =
-        creditBefore == null
-          ? undefined
-          : roundMoney4(Math.max(0, creditBefore - amount));
       try {
-        const next = await loadVendorLedger(id);
-        setLedger(next);
-        creditRemaining = next.credit;
+        setLedger(await loadVendorLedger(id));
       } catch {
-        /* payment is saved; the receipt uses the computed remainder */
+        /* ledger refresh is best-effort */
       }
       setPaymentReceipt({
-        vendorName: vendor?.name ?? "Vendor",
-        amount,
-        note,
-        occurredAt,
-        paidBy: user?.fullName || user?.username || "",
-        creditRemaining,
+        vendorName: result.vendorName,
+        amount: result.amount,
+        note: result.note,
+        occurredAt: result.occurredAt,
+        paidBy: user.fullName || user.username || "",
+        creditRemaining: result.creditRemaining,
       });
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to record payment"));
