@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { formatSkuVariantSizeLabel } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
 import {
   Dialog,
@@ -19,6 +20,8 @@ export type AdjustSaleQtyLine = {
   productSkuId: string;
   productName: string;
   variantName: string;
+  sizeValue?: string | null;
+  sizeUnit?: string | null;
   sku: string;
   quantity: number;
   focQuantity: number;
@@ -89,8 +92,12 @@ export function AdjustSaleQtyDialog({
           <div className="space-y-4">
             <div className="text-sm">
               <p className="font-medium">
-                {line.productName}
-                {line.variantName ? ` · ${line.variantName}` : ""}
+                {formatSkuVariantSizeLabel({
+                  productName: line.productName,
+                  variantName: line.variantName,
+                  sizeValue: line.sizeValue,
+                  sizeUnit: line.sizeUnit,
+                })}
               </p>
               <p className="text-muted-foreground text-xs">{line.sku}</p>
               <p className="text-muted-foreground mt-2 text-xs">

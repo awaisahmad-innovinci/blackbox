@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { formatMoney } from "@blackbox/shared";
+import { formatMoney, formatSkuVariantSizeLabel } from "@blackbox/shared";
 import { useNavigate, useParams } from "react-router-dom";
 import type { SaleReturnDetail } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
@@ -148,7 +148,12 @@ export function SaleReturnDetailPage() {
                 <td className="px-4 py-2">
                   <div className="font-medium">{line.sku}</div>
                   <div className="text-muted-foreground text-xs">
-                    {line.productName} {line.variantName}
+                    {formatSkuVariantSizeLabel({
+                      productName: line.productName,
+                      variantName: line.variantName,
+                      sizeValue: line.sizeValue,
+                      sizeUnit: line.sizeUnit,
+                    })}
                   </div>
                 </td>
                 <td className="px-4 py-2 text-right tabular-nums">

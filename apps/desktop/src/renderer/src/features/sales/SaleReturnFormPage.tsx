@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { formatMoney } from "@blackbox/shared";
+import { formatMoney, formatSkuVariantSizeLabel } from "@blackbox/shared";
 import { useNavigate, useParams } from "react-router-dom";
 import type {
   ReturnableSaleLine,
@@ -543,7 +543,12 @@ export function SaleReturnFormPage() {
                     <td className="px-4 py-2">
                       <div className="font-medium">{item.sku}</div>
                       <div className="text-muted-foreground text-xs">
-                        {item.productName} {item.variantName}
+                        {formatSkuVariantSizeLabel({
+                          productName: item.productName,
+                          variantName: item.variantName,
+                          sizeValue: item.sizeValue,
+                          sizeUnit: item.sizeUnit,
+                        })}
                       </div>
                     </td>
                     <td className="px-4 py-2 text-right tabular-nums">

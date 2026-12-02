@@ -83,7 +83,12 @@ export function SaleReturnThermalReceipt({
           {sale.items.map((item) => (
             <div key={item.id}>
               <p className="font-bold break-normal">
-                {lineProductLabel(item.productName, item.variantName)}
+                {lineProductLabel(
+                  item.productName,
+                  item.variantName,
+                  item.sizeValue,
+                  item.sizeUnit,
+                )}
               </p>
               <div className="flex items-start justify-between gap-2">
                 <span className="min-w-0 break-normal">
@@ -114,7 +119,12 @@ export function SaleReturnThermalReceipt({
         {detail.items.map((item) => (
           <div key={item.id} className="text-[11px]">
             <p className="font-bold break-normal">
-              {lineProductLabel(item.productName, item.variantName)}
+              {lineProductLabel(
+                item.productName,
+                item.variantName,
+                item.sizeValue,
+                item.sizeUnit,
+              )}
             </p>
             <div className="flex items-start justify-between gap-2">
               <span>Qty {item.quantity}</span>
