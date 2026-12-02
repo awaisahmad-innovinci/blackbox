@@ -179,6 +179,7 @@ async function runCatalogSync(): Promise<void> {
   // #endregion
   if (!interrupted && lastPull && !needsFullResync && !behind) return;
 
+  const fullBootstrap = interrupted || needsFullResync || !lastPull;
   setState({ active: true, error: null, message: "Updating catalog…" });
   await localDb.setSyncMeta(CATALOG_PULL_ACTIVE_KEY, "1");
   try {
@@ -188,9 +189,14 @@ async function runCatalogSync(): Promise<void> {
       },
       {
         resume: interrupted,
-        fullBootstrap: interrupted || needsFullResync || !lastPull,
+        fullBootstrap,
       },
     );
+    if (fullBootstrap) {
+      await runCashLedgerBootstrap((progress) => {
+        setState({ active: true, error: null, message: progress.message });
+      });
+    }
     await localDb.setSyncMeta(CATALOG_PULL_ACTIVE_KEY, "0");
     bumpDataVersion();
     setState({
