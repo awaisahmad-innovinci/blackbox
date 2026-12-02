@@ -1,5 +1,9 @@
 import type { SaleLineRow } from "@blackbox/shared";
-import { formatMoney, splitInclusiveGst } from "@blackbox/shared";
+import {
+  formatMoney,
+  formatSkuVariantSizeLabel,
+  splitInclusiveGst,
+} from "@blackbox/shared";
 import JsBarcode from "jsbarcode";
 import { useEffect, useRef, type ReactNode } from "react";
 
@@ -38,19 +42,33 @@ export function formatReceiptDateTime(iso: string | null | undefined): {
   };
 }
 
-export function lineProductLabel(name: string, variant: string): string {
-  const productName = name.trim();
-  const variantName = variant.trim();
-  if (variantName) return `${productName} · ${variantName}`;
-  return productName;
+export function lineProductLabel(
+  name: string,
+  variant: string,
+  sizeValue?: string | null,
+  sizeUnit?: string | null,
+): string {
+  return formatSkuVariantSizeLabel({
+    productName: name,
+    variantName: variant,
+    sizeValue,
+    sizeUnit,
+  });
 }
 
-/** Sale receipt only — variant shown as `(Variant)`. */
-export function saleReceiptProductLabel(name: string, variant: string): string {
-  const productName = name.trim();
-  const variantName = variant.trim();
-  if (variantName) return `${productName} (${variantName})`;
-  return productName;
+/** Sale receipt line title — variant and size only when present. */
+export function saleReceiptProductLabel(
+  name: string,
+  variant: string,
+  sizeValue?: string | null,
+  sizeUnit?: string | null,
+): string {
+  return formatSkuVariantSizeLabel({
+    productName: name,
+    variantName: variant,
+    sizeValue,
+    sizeUnit,
+  });
 }
 
 function round4(value: number): number {
@@ -88,7 +106,12 @@ export function ThermalSaleLineItems({ items }: { items: SaleLineRow[] }) {
           return (
             <div key={item.id}>
               <p className="font-bold break-normal">
-                {saleReceiptProductLabel(item.productName, item.variantName)}
+                {saleReceiptProductLabel(
+                  item.productName,
+                  item.variantName,
+                  item.sizeValue,
+                  item.sizeUnit,
+                )}
               </p>
               <div className="flex items-start justify-between gap-2">
                 <span className="min-w-0 break-normal">

@@ -12,6 +12,7 @@ import type {
 import {
   DEFAULT_SALE_CUSTOMER_NAME,
   formatMoney,
+  formatSkuVariantSizeLabel,
   isTillNearLimit,
   lineTotalAfterDiscount,
   maxCashTender,
@@ -93,6 +94,8 @@ type DraftSaleLine = {
   productSkuId: string;
   productName: string;
   variantName: string;
+  sizeValue?: string | null;
+  sizeUnit?: string | null;
   sku: string;
   barcode: string | null;
   quantity: number;
@@ -526,6 +529,8 @@ export function SalePage() {
             productSkuId: item.productSkuId,
             productName: item.productName,
             variantName: item.variantName,
+            sizeValue: item.sizeValue ?? null,
+            sizeUnit: item.sizeUnit ?? null,
             sku: item.sku,
             barcode: item.barcode,
             quantity: item.quantity,
@@ -833,6 +838,8 @@ export function SalePage() {
         productSkuId: line.productSkuId,
         productName: line.productName,
         variantName: line.variantName,
+        sizeValue: line.sizeValue ?? null,
+        sizeUnit: line.sizeUnit ?? null,
         sku: line.sku,
         barcode: line.barcode,
         quantity: line.quantity,
@@ -1078,6 +1085,8 @@ export function SalePage() {
           productSkuId: row.id,
           productName: row.productName,
           variantName: row.variantName,
+          sizeValue: row.sizeValue ?? null,
+          sizeUnit: row.sizeUnit ?? null,
           sku: row.sku,
           barcode: row.barcode,
           quantity: multiplier,
@@ -1154,6 +1163,8 @@ export function SalePage() {
           productSkuId: row.id,
           productName: row.productName,
           variantName: row.variantName,
+          sizeValue: row.sizeValue ?? null,
+          sizeUnit: row.sizeUnit ?? null,
           sku: row.sku,
           barcode: row.barcode,
           quantity: 0,
@@ -1672,6 +1683,8 @@ export function SalePage() {
             productSkuId: line.productSkuId,
             productName: line.productName,
             variantName: line.variantName,
+            sizeValue: line.sizeValue ?? null,
+            sizeUnit: line.sizeUnit ?? null,
             sku: line.sku,
             barcode: line.barcode,
             quantity: line.quantity,
@@ -2340,8 +2353,12 @@ export function SalePage() {
                     >
                       <td className="px-3 py-2">
                         <p className="font-medium">
-                          {line.productName}
-                          {line.variantName ? ` · ${line.variantName}` : ""}
+                          {formatSkuVariantSizeLabel({
+                            productName: line.productName,
+                            variantName: line.variantName,
+                            sizeValue: line.sizeValue,
+                            sizeUnit: line.sizeUnit,
+                          })}
                         </p>
                         <p className="text-muted-foreground text-xs">
                           {line.sku}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { formatMoney } from "@blackbox/shared";
+import { formatMoney, formatSkuVariantSizeLabel } from "@blackbox/shared";
 import type { SkuSearchResult } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
 import {
@@ -288,7 +288,14 @@ export function AddSaleItemDialog({
                       />
                     </ListPickFocusable>
                     <span className="flex-1">
-                      <span className="font-medium">{r.productName}</span>
+                      <span className="font-medium">
+                        {formatSkuVariantSizeLabel({
+                          productName: r.productName,
+                          variantName: r.variantName,
+                          sizeValue: r.sizeValue,
+                          sizeUnit: r.sizeUnit,
+                        })}
+                      </span>
                       {balancePending ? (
                         <span className="text-muted-foreground ml-2 text-xs">
                           Checking…
@@ -299,7 +306,7 @@ export function AddSaleItemDialog({
                         </span>
                       ) : null}
                       <span className="text-muted-foreground block">
-                        {r.variantName || "—"} · {r.sku}
+                        {r.sku}
                         {r.barcode ? ` · ${r.barcode}` : ""}
                       </span>
                       {!balancePending && !unavailable ? (

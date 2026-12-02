@@ -548,6 +548,7 @@ export {
   INVENTORY_MOVEMENT_TYPE_LABELS,
   inventoryMovementTypeLabel,
   inventoryMovementAffectsWarehouseStock,
+  formatSkuVariantSizeLabel,
 } from "./inventory";
 export {
   DEFAULT_INVENTORY_IN_OUT_REPORT_FILTERS,

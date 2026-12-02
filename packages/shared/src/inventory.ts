@@ -458,11 +458,31 @@ export interface UpdateVendorSkuRequest {
   status?: EntityStatus;
 }
 
+/** Cashier-facing SKU title: variant, then size, else product name. */
+export function formatSkuVariantSizeLabel(input: {
+  productName: string;
+  variantName: string;
+  sizeValue?: string | null;
+  sizeUnit?: string | null;
+}): string {
+  const variant = input.variantName.trim();
+  const sizeVal = (input.sizeValue ?? "").trim();
+  const sizeUnit = (input.sizeUnit ?? "").trim();
+  const size = [sizeVal, sizeUnit].filter(Boolean).join(" ");
+  if (variant && size) return `${variant} · ${size}`;
+  if (variant) return variant;
+  if (size) return size;
+  const product = input.productName.trim();
+  return product || "—";
+}
+
 export interface SkuSearchResult {
   id: string;
   productId: string;
   productName: string;
   variantName: string;
+  sizeValue?: string | null;
+  sizeUnit?: string | null;
   sku: string;
   barcode: string | null;
   /** Present when search includes warehouseId. */

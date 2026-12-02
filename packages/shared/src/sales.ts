@@ -25,6 +25,8 @@ export interface SaleLineRow {
   productSkuId: string;
   productName: string;
   variantName: string;
+  sizeValue?: string | null;
+  sizeUnit?: string | null;
   sku: string;
   barcode: string | null;
   quantity: number;
@@ -244,6 +246,8 @@ export interface ReturnableSaleLine {
   productSkuId: string;
   productName: string;
   variantName: string;
+  sizeValue?: string | null;
+  sizeUnit?: string | null;
   sku: string;
   barcode: string | null;
   soldQuantity: number;
@@ -260,6 +264,8 @@ export interface SaleReturnLineRow {
   productSkuId: string;
   productName: string;
   variantName: string;
+  sizeValue?: string | null;
+  sizeUnit?: string | null;
   sku: string;
   barcode: string | null;
   quantity: number;
