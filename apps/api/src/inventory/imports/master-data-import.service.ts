@@ -1,9 +1,12 @@
 import { Injectable, UnprocessableEntityException } from "@nestjs/common";
 import {
   ENTITY_STATUSES,
+  FBR_SALE_TYPES,
+  FBR_STANDARD_SALE_TYPE,
   formatMasterDataHeaderMismatchMessage,
   LEGACY_MASTER_DATA_07_PRODUCT_SKU_HEADERS,
   MASTER_DATA_07_PRODUCT_SKU_HEADERS,
+  PRIOR_MASTER_DATA_07_PRODUCT_SKU_HEADERS,
   PREVIOUS_MASTER_DATA_07_PRODUCT_SKU_HEADERS,
   MASTER_DATA_IMPORT_FILES,
   PAYMENT_TERMS,
@@ -140,7 +143,29 @@ function previous07RowToValues(
     maximum_stock_level: cell(16),
     track_inventory: cell(17),
     status: cell(18),
+    sale_type: FBR_STANDARD_SALE_TYPE,
   };
+}
+
+function prior07RowToValues(
+  record: string[],
+): Record<MasterData07ProductSkuColumn, string> {
+  return {
+    ...Object.fromEntries(
+      PRIOR_MASTER_DATA_07_PRODUCT_SKU_HEADERS.map((header, index) => [
+        header,
+        (record[index] ?? "").trim(),
+      ]),
+    ),
+    sale_type: FBR_STANDARD_SALE_TYPE,
+  } as Record<MasterData07ProductSkuColumn, string>;
+}
+
+function importSaleType(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) return FBR_STANDARD_SALE_TYPE;
+  if ((FBR_SALE_TYPES as readonly string[]).includes(trimmed)) return trimmed;
+  return FBR_STANDARD_SALE_TYPE;
 }
 
 function legacy07RowToValues(
@@ -168,6 +193,7 @@ function legacy07RowToValues(
     maximum_stock_level: cell(14),
     track_inventory: cell(15),
     status: cell(16),
+    sale_type: FBR_STANDARD_SALE_TYPE,
   };
 }
 
@@ -425,8 +451,14 @@ export class MasterDataImportService {
       !csvHeadersMatch(actual, expected) &&
       !legacy07 &&
       csvHeadersMatch(actual, PREVIOUS_MASTER_DATA_07_PRODUCT_SKU_HEADERS);
+    const prior07 =
+      file === "07_product_skus.csv" &&
+      !csvHeadersMatch(actual, expected) &&
+      !legacy07 &&
+      !previous07 &&
+      csvHeadersMatch(actual, PRIOR_MASTER_DATA_07_PRODUCT_SKU_HEADERS);
 
-    if (!csvHeadersMatch(actual, expected) && !legacy07 && !previous07) {
+    if (!csvHeadersMatch(actual, expected) && !legacy07 && !previous07 && !prior07) {
       errors.push({
         file,
         line: 1,
@@ -475,6 +507,24 @@ export class MasterDataImportService {
           file,
           line: info.lines,
           values: previous07RowToValues(record),
+        };
+      }
+      if (prior07) {
+        if (
+          record.length !== PRIOR_MASTER_DATA_07_PRODUCT_SKU_HEADERS.length
+        ) {
+          errors.push({
+            file,
+            line: info.lines,
+            column: null,
+            message: `Expected ${PRIOR_MASTER_DATA_07_PRODUCT_SKU_HEADERS.length} columns for prior 07_product_skus.csv row`,
+          });
+          return null;
+        }
+        return {
+          file,
+          line: info.lines,
+          values: prior07RowToValues(record),
         };
       }
       if (record.length !== expected.length) {
@@ -1127,6 +1177,7 @@ export class MasterDataImportService {
           : created
             ? null
             : item.hsCode,
+        saleType: importSaleType(value.sale_type),
         reorderLevel: value.reorder_level,
         minimumStockLevel: value.minimum_stock_level,
         maximumStockLevel: value.maximum_stock_level || null,

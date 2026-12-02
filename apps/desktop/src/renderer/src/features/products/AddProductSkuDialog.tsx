@@ -8,7 +8,11 @@ import type {
   VendorDetail,
   VendorSku,
 } from "@blackbox/shared";
-import { hsCodeError } from "@blackbox/shared";
+import {
+  FBR_SALE_TYPES,
+  FBR_STANDARD_SALE_TYPE,
+  hsCodeError,
+} from "@blackbox/shared";
 import {
   normalizeStoredText,
   costWithGst,
@@ -70,6 +74,7 @@ const emptyForm = {
   costPrice: "",
   gstPercent: "0",
   hsCode: "",
+  saleType: FBR_STANDARD_SALE_TYPE,
   marginPercent: "",
   sellingPrice: "",
   saleDiscountPercent: "0",
@@ -166,6 +171,7 @@ export function AddProductSkuDialog({
         costPrice: String(editingSku.costPrice),
         gstPercent: String(editingSku.gstPercent ?? 0),
         hsCode: editingSku.hsCode ?? "",
+        saleType: editingSku.saleType ?? FBR_STANDARD_SALE_TYPE,
         marginPercent:
           marginFromSellingGst(
             String(editingSku.costPrice),
@@ -422,6 +428,7 @@ export function AddProductSkuDialog({
       costPrice: nums.costPrice,
       gstPercent: nums.gstPercent,
       hsCode: form.hsCode.trim(),
+      saleType: form.saleType,
       sellingPrice: nums.sellingPrice,
       saleDiscountPercent: Math.min(
         100,
@@ -481,6 +488,7 @@ export function AddProductSkuDialog({
         costPrice: body.costPrice,
         gstPercent: body.gstPercent ?? 0,
         hsCode: body.hsCode?.trim() || null,
+        saleType: body.saleType ?? FBR_STANDARD_SALE_TYPE,
         sellingPrice: body.sellingPrice,
         saleDiscountPercent: body.saleDiscountPercent ?? 0,
         reorderLevel: body.reorderLevel ?? 0,
@@ -595,6 +603,7 @@ export function AddProductSkuDialog({
           costPrice: body.costPrice,
           gstPercent: body.gstPercent ?? 0,
           hsCode: body.hsCode?.trim() || null,
+          saleType: body.saleType ?? FBR_STANDARD_SALE_TYPE,
           sellingPrice: body.sellingPrice,
           saleDiscountPercent: body.saleDiscountPercent ?? 0,
           sellingPricePerPurchaseUnit: body.sellingPricePerPurchaseUnit ?? null,
@@ -897,6 +906,21 @@ export function AddProductSkuDialog({
             {fieldErrors.hsCode ? (
               <p className="text-destructive text-xs">{fieldErrors.hsCode}</p>
             ) : null}
+          </div>
+          <div className="space-y-1.5">
+            <Label>Sale type (FBR)</Label>
+            <select
+              className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
+              {...formSelectPickerProps()}
+              value={form.saleType}
+              onChange={(e) => setField("saleType", e.target.value)}
+            >
+              {FBR_SALE_TYPES.map((type) => (
+                <option key={type} value={type}>
+                  {type}
+                </option>
+              ))}
+            </select>
           </div>
           <div className="space-y-1.5">
             <Label>Margin %</Label>

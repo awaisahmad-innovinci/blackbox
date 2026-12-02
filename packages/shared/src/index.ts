@@ -485,7 +485,7 @@ export {
   ACTIVITY_LOG_EVENT_TYPES,
   ACTIVITY_LOG_EVENT_LABELS,
 } from "./activity-log";
-export type { FbrEnvironment, FbrInvoiceStatus } from "./fbr";
+export type { FbrEnvironment, FbrInvoiceStatus, FbrSaleType } from "./fbr";
 export {
   HS_CODE_PATTERN,
   HS_CODE_MESSAGE,
@@ -496,6 +496,8 @@ export {
   FBR_PRODUCTION_POST_URL,
   DEFAULT_FBR_SCENARIO_ID,
   FBR_STANDARD_SALE_TYPE,
+  FBR_THIRD_SCHEDULE_SALE_TYPE,
+  FBR_SALE_TYPES,
   FBR_UOM_NUMBERS,
   FBR_SANDBOX_BUYER_NTN,
   FBR_SANDBOX_BUYER_NAME,
@@ -506,6 +508,7 @@ export {
 export {
   MASTER_DATA_IMPORT_FILES,
   MASTER_DATA_07_PRODUCT_SKU_HEADERS,
+  PRIOR_MASTER_DATA_07_PRODUCT_SKU_HEADERS,
   PREVIOUS_MASTER_DATA_07_PRODUCT_SKU_HEADERS,
   LEGACY_MASTER_DATA_07_PRODUCT_SKU_HEADERS,
   formatMasterDataHeaderMismatchMessage,

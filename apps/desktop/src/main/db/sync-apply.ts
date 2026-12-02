@@ -223,6 +223,10 @@ export function applyChange(change: SyncChangeDto): void {
       costPrice: Number(p.costPrice ?? 0),
       gstPercent: Number(p.gstPercent ?? 0),
       hsCode: (p.hsCode as string | null | undefined) ?? null,
+      saleType:
+        typeof p.saleType === "string" && p.saleType.trim()
+          ? p.saleType.trim()
+          : "Goods at standard rate (default)",
       sellingPrice: Number(p.sellingPrice ?? 0),
       sellingPricePerPurchaseUnit:
         p.sellingPricePerPurchaseUnit == null

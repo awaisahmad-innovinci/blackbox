@@ -874,6 +874,9 @@ export class SyncService {
             p.hsCode == null || String(p.hsCode).trim() === ""
               ? (row.hsCode ?? null)
               : String(p.hsCode).trim(),
+          saleType: String(
+            p.saleType?.toString().trim() || row.saleType || "Goods at standard rate (default)",
+          ),
           sellingPrice: String(p.sellingPrice ?? row.sellingPrice ?? 0),
           sellingPricePerPurchaseUnit:
             p.sellingPricePerPurchaseUnit == null

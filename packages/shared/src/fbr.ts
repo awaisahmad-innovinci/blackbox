@@ -40,6 +40,15 @@ export const FBR_PRODUCTION_POST_URL =
 
 export const DEFAULT_FBR_SCENARIO_ID = "SN026";
 export const FBR_STANDARD_SALE_TYPE = "Goods at standard rate (default)";
+export const FBR_THIRD_SCHEDULE_SALE_TYPE = "3rd Schedule Goods";
+
+export const FBR_SALE_TYPES = [
+  FBR_STANDARD_SALE_TYPE,
+  FBR_THIRD_SCHEDULE_SALE_TYPE,
+] as const;
+
+export type FbrSaleType = (typeof FBR_SALE_TYPES)[number];
+
 export const FBR_UOM_NUMBERS = "Numbers, pieces, units";
 
 /**

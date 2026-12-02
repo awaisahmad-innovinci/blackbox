@@ -1586,6 +1586,20 @@ where units_per_purchase_unit > 0;
       }
     },
   },
+  {
+    id: "050_product_sku_sale_type",
+    sql: `-- column added in after()`,
+    after: (db) => {
+      const cols = (
+        db.prepare("pragma table_info(product_skus)").all() as { name: string }[]
+      ).map((c) => c.name);
+      if (!cols.includes("sale_type")) {
+        db.exec(
+          `alter table product_skus add column sale_type text not null default 'Goods at standard rate (default)'`,
+        );
+      }
+    },
+  },
 ];
 
 export function runLocalMigrations(db: Database.Database): void {

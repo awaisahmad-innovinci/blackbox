@@ -18,6 +18,7 @@ import type {
   WarehouseStockRow,
 } from "@blackbox/shared";
 import {
+  FBR_STANDARD_SALE_TYPE,
   costWithGst,
   normalizeHsCode,
   nextSkuCodeForProduct,
@@ -421,6 +422,7 @@ export class ProductsService {
           costPrice: String(dto.costPrice),
           gstPercent: String(dto.gstPercent ?? 0),
           hsCode,
+          saleType: dto.saleType?.trim() || FBR_STANDARD_SALE_TYPE,
           sellingPrice: String(dto.sellingPrice),
           sellingPricePerPurchaseUnit:
             dto.sellingPricePerPurchaseUnit == null
@@ -593,6 +595,7 @@ export class ProductsService {
       costPrice: toNum(s.costPrice),
       gstPercent: toNum(s.gstPercent),
       hsCode: s.hsCode,
+      saleType: s.saleType,
       sellingPrice: toNum(s.sellingPrice),
       sellingPricePerPurchaseUnit: toNumOrNull(s.sellingPricePerPurchaseUnit),
       saleDiscountPercent: toNum(s.saleDiscountPercent),
