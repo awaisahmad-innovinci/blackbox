@@ -16,6 +16,7 @@ import {
   useCatalogSync,
 } from "@renderer/lib/sync/catalog-sync";
 import { LAST_FULL_PULL_AT_KEY } from "@renderer/lib/local-db/pull";
+import { LAST_CASH_LEDGER_PULL_AT_KEY } from "@renderer/lib/local-db/cash-ledger-pull";
 import {
   getSyncStatus,
   syncNow,
@@ -99,6 +100,8 @@ export function AppShell() {
     signingOut,
     signOut,
     retryDeviceRestore,
+    retryInitialDeviceSync,
+    initialBootstrapIncomplete,
   } = useSession();
   const sync = useSyncStatus();
   const appVersion = useAppVersion();
@@ -166,19 +169,53 @@ export function AppShell() {
   useEffect(() => {
     const pending = loginRefresh.current;
     if (!pending?.armed) return;
-    if (sync.syncing) {
-      pending.sawSyncing = true;
-      return;
-    }
-    if (!pending.sawSyncing) return;
-    pending.armed = false;
-    if (sync.lastSyncedAt && sync.lastSyncedAt !== pending.baseline) {
-      seenDataVersion.current = sync.dataVersion;
-      setScreenKey((key) => key + 1);
-      setRefreshReady(false);
-    }
-    setLoginGate(false);
-  }, [sync.syncing, sync.lastSyncedAt, sync.dataVersion]);
+    if (deviceRestoring || deviceLocked || catalog.active) return;
+
+    void (async () => {
+      const browserOffline =
+        typeof navigator !== "undefined" && navigator.onLine === false;
+      let bootstrapReady = true;
+      if (
+        deviceState === "trusted" &&
+        !offline &&
+        !browserOffline &&
+        window.blackbox?.localDb?.getSyncMeta
+      ) {
+        const [pull, cash] = await Promise.all([
+          window.blackbox.localDb.getSyncMeta(LAST_FULL_PULL_AT_KEY),
+          window.blackbox.localDb.getSyncMeta(LAST_CASH_LEDGER_PULL_AT_KEY),
+        ]);
+        bootstrapReady = Boolean(pull && cash);
+      }
+      if (!bootstrapReady) return;
+
+      if (sync.syncing) {
+        pending.sawSyncing = true;
+        return;
+      }
+      if (!pending.sawSyncing) {
+        pending.armed = false;
+        setLoginGate(false);
+        return;
+      }
+      pending.armed = false;
+      if (sync.lastSyncedAt && sync.lastSyncedAt !== pending.baseline) {
+        seenDataVersion.current = sync.dataVersion;
+        setScreenKey((key) => key + 1);
+        setRefreshReady(false);
+      }
+      setLoginGate(false);
+    })();
+  }, [
+    sync.syncing,
+    sync.lastSyncedAt,
+    sync.dataVersion,
+    deviceRestoring,
+    deviceLocked,
+    catalog.active,
+    deviceState,
+    offline,
+  ]);
 
   useEffect(() => {
     if (!loginGate) return;
@@ -311,20 +348,26 @@ export function AppShell() {
         <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-6 py-16">
           <h1 className="text-2xl font-semibold tracking-tight">
             {deviceRestoring
-              ? "Restoring this device"
+              ? deviceState === "trusted" && initialBootstrapIncomplete
+                ? "Syncing your data"
+                : "Restoring this device"
               : deviceState === "pending"
                 ? "Device awaiting approval"
                 : catalog.error
-                  ? "Restore did not finish"
+                  ? initialBootstrapIncomplete
+                    ? "Initial sync did not finish"
+                    : "Restore did not finish"
                   : "Device not trusted"}
           </h1>
           <p className="text-muted-foreground mt-3 text-sm leading-6">
             {deviceRestoring
-              ? "This device is trusted again. Its previous local data was erased, and a fresh copy is downloading from the cloud."
+              ? deviceState === "trusted" && initialBootstrapIncomplete
+                ? "This device was just trusted. Catalog, cash ledger, and till data are downloading from the cloud before you can work here."
+                : "This device is trusted again. Its previous local data was erased, and a fresh copy is downloading from the cloud."
               : deviceState === "pending"
                 ? "An owner must trust this device in admin before you can work here. This app checks every few seconds and unlocks automatically when the device is trusted."
                 : deviceState === "trusted"
-                  ? "This device is trusted again. The download did not finish, and it will try again shortly."
+                  ? "The download did not finish. Retry when you have a stable connection."
                   : "This device was marked untrusted. Its local data has been erased, and sales or other work stay unavailable until an owner trusts it again."}
           </p>
           {deviceRestoring && catalog.message ? (
@@ -336,9 +379,13 @@ export function AppShell() {
               <button
                 type="button"
                 className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-md px-4 py-2 text-sm font-medium"
-                onClick={() => void retryDeviceRestore()}
+                onClick={() =>
+                  void (initialBootstrapIncomplete
+                    ? retryInitialDeviceSync()
+                    : retryDeviceRestore())
+                }
               >
-                Retry restore
+                {initialBootstrapIncomplete ? "Retry sync" : "Retry restore"}
               </button>
             </div>
           ) : null}
