@@ -103,10 +103,15 @@ export function recordOwnerCash(amount: number) {
   });
 }
 
-export function fundManagerDrawer(managerUserId: string, amount: number) {
+export function fundManagerDrawer(
+  managerUserId: string,
+  amount: number,
+  approvalCode: string,
+) {
   return apiJson<{ id: string }>("/cash-flow/drawer-openings", "POST", {
     managerUserId,
     amount,
+    approvalCode,
   });
 }
 

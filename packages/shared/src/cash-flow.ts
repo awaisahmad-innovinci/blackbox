@@ -60,6 +60,26 @@ export interface CashCollectionRow {
   amount: number;
 }
 
+export type CashMovementKind =
+  | "till_collection"
+  | "drawer_funding"
+  | "drawer_submission";
+
+export interface CashMovementRow {
+  id: string;
+  at: string;
+  kind: CashMovementKind;
+  managerUserId: string;
+  managerName: string;
+  /** Cashier for collections; "Owner" for funding/submission context */
+  counterpartyName: string;
+  ownerSide: "in" | "out" | null;
+  managerSide: "in" | "out" | null;
+  amount: number;
+  /** Only for till_collection */
+  status?: TillCollectionStatus;
+}
+
 export interface CashExpenseRow {
   id: string;
   at: string;
@@ -90,6 +110,8 @@ export type DrawerPerson = {
 export interface RecordManagerDrawerOpeningRequest {
   managerUserId: string;
   amount: number;
+  /** Owner TOTP at time of fund (required for online API). */
+  approvalCode: string;
 }
 
 export function managerDrawerBalance(parts: {
@@ -125,6 +147,7 @@ export interface CashFlowReport {
   periodTo: string;
   cashierCashSales: CashierCashSaleRow[];
   collections: CashCollectionRow[];
+  cashMovements: CashMovementRow[];
   expenses: CashExpenseRow[];
   drawers: ManagerDrawerBalance[];
   /** Running owner drawer. Zero unless the viewer is the owner. Not limited to the report dates. */

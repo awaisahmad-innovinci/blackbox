@@ -205,6 +205,58 @@ export async function collectCashTill(input: {
   return tillsApi.collectCash(input.id, input.body);
 }
 
+export async function injectCashTill(input: {
+  id: string;
+  managerId: string;
+  managerName: string;
+  fundedByUserId: string;
+  fundedByName: string;
+  amount: number;
+  supervisorDisplayName?: string;
+}): Promise<TillSessionDetail> {
+  try {
+    if (window.blackbox?.localDb?.injectCashTill) {
+      const detail = await window.blackbox.localDb.injectCashTill({
+        id: input.id,
+        managerId: input.managerId,
+        managerName: input.managerName,
+        fundedByUserId: input.fundedByUserId,
+        fundedByName: input.fundedByName,
+        amount: input.amount,
+      });
+      const authenticatorName =
+        input.supervisorDisplayName?.trim() || input.fundedByName;
+      await logActivityEvent(
+        {
+          eventType: "till.cash_injected",
+          actorUserId: input.fundedByUserId,
+          supervisorUserId: input.fundedByUserId,
+          subjectUserId: detail.userId,
+          summary: `${authenticatorName} injected Rs ${formatMoney(input.amount)} into ${detail.userName}'s till`,
+          metadata: {
+            tillSessionId: detail.id,
+            amount: input.amount,
+            fundedByUserId: input.fundedByUserId,
+            remainingBalance: detail.currentCashBalance,
+          },
+        },
+        {
+          actorName: authenticatorName,
+          supervisorName: authenticatorName,
+          subjectName: detail.userName,
+        },
+      );
+      return detail;
+    }
+  } catch (err) {
+    rethrowDrawerError(err);
+  }
+  return tillsApi.injectCash(input.id, {
+    amount: input.amount,
+    supervisorUserId: input.fundedByUserId,
+  });
+}
+
 export async function collectCashByAmountFromTill(input: {
   cashierUserId: string;
   cashierName: string;

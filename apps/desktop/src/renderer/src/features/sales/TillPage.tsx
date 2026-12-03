@@ -31,6 +31,7 @@ import {
 } from "@renderer/components/till-denomination-form";
 import { useSupervisorTotp } from "@renderer/components/supervisor-totp-provider";
 import { CollectCashDialog } from "@renderer/features/sales/CollectCashDialog";
+import { InjectTillCashDialog } from "@renderer/features/sales/InjectTillCashDialog";
 import { OpenTillDialog } from "@renderer/features/sales/OpenTillDialog";
 import { PosCardTerminalSettingsDialog } from "@renderer/features/sales/PosCardTerminalSettingsDialog";
 import { PosPrinterSettingsDialog } from "@renderer/features/sales/PosPrinterSettingsDialog";
@@ -88,6 +89,11 @@ export function TillPage() {
   >(null);
   const [managerForm, setManagerForm] = useState(createEmptyTillFormState());
   const [collectDialogOpen, setCollectDialogOpen] = useState(false);
+  const [injectDialog, setInjectDialog] = useState<{
+    tillId: string;
+    tillName: string;
+    currentCashBalance: number;
+  } | null>(null);
   const [printerSettingsOpen, setPrinterSettingsOpen] = useState(false);
   const [cardTerminalSettingsOpen, setCardTerminalSettingsOpen] = useState(false);
   const [openingDrawer, setOpeningDrawer] = useState(false);
@@ -523,6 +529,20 @@ export function TillPage() {
               >
                 Withdraw cash
               </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() =>
+                  setInjectDialog({
+                    tillId: session.id,
+                    tillName: session.tillName,
+                    currentCashBalance: session.currentCashBalance,
+                  })
+                }
+              >
+                Inject cash
+              </Button>
               {session.status === "OPEN" ? (
                 <Button
                   type="button"
@@ -646,20 +666,36 @@ export function TillPage() {
                             </Button>
                           ) : null}
                           {row.status === "OPEN" || row.status === "CLOSED_LIMIT" ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={busy}
-                              onClick={() => {
-                                setManagerDialog({
-                                  kind: "collect",
-                                  tillId: row.id,
-                                });
-                                setManagerForm(createEmptyTillFormState());
-                              }}
-                            >
-                              Collect cash
-                            </Button>
+                            <>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() => {
+                                  setManagerDialog({
+                                    kind: "collect",
+                                    tillId: row.id,
+                                  });
+                                  setManagerForm(createEmptyTillFormState());
+                                }}
+                              >
+                                Collect cash
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() =>
+                                  setInjectDialog({
+                                    tillId: row.id,
+                                    tillName: row.tillName,
+                                    currentCashBalance: row.currentCashBalance,
+                                  })
+                                }
+                              >
+                                Inject cash
+                              </Button>
+                            </>
                           ) : null}
                           {row.status === "CLOSED_LIMIT" ? (
                             <Button
@@ -936,6 +972,21 @@ export function TillPage() {
           cashierName={user.fullName?.trim() || user.username}
           requireApproval={requireTillWithdrawApproval}
           onSuccess={(updated) => setSession(updated)}
+        />
+      ) : null}
+
+      {user && injectDialog ? (
+        <InjectTillCashDialog
+          open={injectDialog != null}
+          onOpenChange={(open) => {
+            if (!open) setInjectDialog(null);
+          }}
+          tillId={injectDialog.tillId}
+          tillName={injectDialog.tillName}
+          currentCashBalance={injectDialog.currentCashBalance}
+          managerId={user.id}
+          managerName={user.fullName?.trim() || user.username}
+          onSuccess={refresh}
         />
       ) : null}
 

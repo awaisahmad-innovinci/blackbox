@@ -301,6 +301,7 @@ function OwnerOverview({
   const [managers, setManagers] = useState<DrawerManager[]>([]);
   const [managerId, setManagerId] = useState("");
   const [fundAmount, setFundAmount] = useState("");
+  const [fundApprovalCode, setFundApprovalCode] = useState("");
   const [fundSaving, setFundSaving] = useState(false);
   const [fundError, setFundError] = useState<string | null>(null);
   const [expenseCategory, setExpenseCategory] =
@@ -342,7 +343,7 @@ function OwnerOverview({
     {
       label: "Card payments",
       value: money(overview.cardPayments),
-      hint: "Card taken on posted sales",
+      hint: "Card payments on posted sales",
     },
     {
       label: "Refunds",
@@ -487,12 +488,23 @@ function OwnerOverview({
           onSubmit={(event) => {
             event.preventDefault();
             const amount = Number(fundAmount);
-            if (!managerId || !(amount > 0) || fundSaving) return;
+            const approvalCode = fundApprovalCode.trim();
+            if (
+              !managerId ||
+              !(amount > 0) ||
+              !/^\d{6}$/.test(approvalCode) ||
+              fundSaving
+            ) {
+              return;
+            }
             setFundSaving(true);
             setFundError(null);
-            void fundManagerDrawer(managerId, amount)
+            void fundManagerDrawer(managerId, amount, approvalCode)
               .then(() => onChanged())
-              .then(() => setFundAmount(""))
+              .then(() => {
+                setFundAmount("");
+                setFundApprovalCode("");
+              })
               .catch((err: unknown) => {
                 setFundError(
                   err instanceof Error ? err.message : "Could not fund the drawer",
@@ -531,13 +543,37 @@ function OwnerOverview({
                 aria-label="Amount to fund"
               />
             </label>
+            <label className="grid gap-1 text-sm">
+              Owner code
+              <Input
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                className="w-28"
+                maxLength={6}
+                value={fundApprovalCode}
+                onChange={(event) =>
+                  setFundApprovalCode(
+                    event.target.value.replace(/\D/g, "").slice(0, 6),
+                  )
+                }
+                aria-label="Owner authentication code"
+              />
+            </label>
             <Button
               type="submit"
-              disabled={fundSaving || !managerId || !(Number(fundAmount) > 0)}
+              disabled={
+                fundSaving ||
+                !managerId ||
+                !(Number(fundAmount) > 0) ||
+                !/^\d{6}$/.test(fundApprovalCode.trim())
+              }
             >
               {fundSaving ? "Saving…" : "Fund drawer"}
             </Button>
           </div>
+          <p className="text-muted-foreground text-xs">
+            Owner authentication code required.
+          </p>
           {fundError ? (
             <p className="text-destructive text-sm" role="alert">
               {fundError}

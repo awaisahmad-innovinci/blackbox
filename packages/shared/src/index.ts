@@ -410,6 +410,8 @@ export type {
   CashExpenseCategory,
   CashierCashSaleRow,
   CashCollectionRow,
+  CashMovementKind,
+  CashMovementRow,
   TillCollectionStatus,
   CashExpenseRow,
   ManagerDrawerBalance,
@@ -449,6 +451,7 @@ export type {
   WithdrawTillRequest,
   ReopenTillRequest,
   CollectTillCashByAmountRequest,
+  InjectTillCashRequest,
 } from "./till";
 export {
   TILL_NOTE_DENOMINATIONS,
@@ -466,6 +469,7 @@ export {
   emptyTillNotes,
   validateTillOpeningBalance,
   validateTillOpeningBalanceAmount,
+  validateTillInjectionAmount,
   formatTillName,
   validateTillCanCloseBalance,
   validateTillCanCloseHeldBills,

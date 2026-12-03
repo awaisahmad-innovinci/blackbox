@@ -349,6 +349,12 @@ export function ReceivePurchaseOrderPage() {
   >({});
   const firstReceiveQtyRef = useRef<HTMLInputElement>(null);
   const firstSettlementRef = useRef<HTMLSelectElement>(null);
+  const submitErrorRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!error || !header) return;
+    submitErrorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [error, header]);
 
   useEffect(() => {
     if (!id) return;
@@ -1012,15 +1018,6 @@ export function ReceivePurchaseOrderPage() {
         </p>
       </div>
 
-      {error ? (
-        <div
-          role="alert"
-          className="border-destructive/40 bg-destructive/5 text-destructive rounded-lg border px-4 py-3 text-sm"
-        >
-          {error}
-        </div>
-      ) : null}
-
       <section className={FORM_GRID}>
         <div className="space-y-1.5">
           <Label>Purchase Order</Label>
@@ -1403,6 +1400,16 @@ export function ReceivePurchaseOrderPage() {
           </div>
         ) : null}
       </section>
+
+      {error ? (
+        <div
+          ref={submitErrorRef}
+          role="alert"
+          className="border-destructive/40 bg-destructive/5 text-destructive rounded-lg border px-4 py-3 text-sm"
+        >
+          {error}
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap gap-3">
         <Button

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@blackbox/ui/lib/utils";
 import { handleEnterNavKeyDown } from "@blackbox/ui/lib/form-keyboard";
@@ -59,9 +59,16 @@ const DEVICE_LABEL: Record<string, string> = {
   revoked: "Device revoked",
 };
 
-function formatFullSyncAt(iso: string): string {
+function formatLastSyncAt(iso: string): string {
   try {
-    return new Date(iso).toLocaleString();
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return iso;
+    const now = new Date();
+    const sameDay =
+      date.getFullYear() === now.getFullYear() &&
+      date.getMonth() === now.getMonth() &&
+      date.getDate() === now.getDate();
+    return sameDay ? date.toLocaleTimeString() : date.toLocaleString();
   } catch {
     return iso;
   }
@@ -536,10 +543,17 @@ export function AppShell() {
                 {catalog.message}
               </p>
             ) : sync.lastSyncedAt || lastFullSync ? (
-              <p className="text-muted-foreground px-3 text-xs">
+              <p className="text-muted-foreground flex items-center gap-1.5 px-3 text-xs">
+                <RefreshCw
+                  aria-hidden
+                  className={cn(
+                    "size-3 shrink-0",
+                    sync.syncing && "animate-spin",
+                  )}
+                />
                 {sync.lastSyncedAt
-                  ? `Last sync ${formatFullSyncAt(sync.lastSyncedAt)}`
-                  : `Last full sync ${formatFullSyncAt(lastFullSync!)}`}
+                  ? `Last sync ${formatLastSyncAt(sync.lastSyncedAt)}`
+                  : `Last full sync ${formatLastSyncAt(lastFullSync!)}`}
               </p>
             ) : null}
             </div>

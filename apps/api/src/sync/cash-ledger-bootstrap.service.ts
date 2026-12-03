@@ -15,6 +15,7 @@ import {
   ManagerDrawerOpening,
   ManagerDrawerSubmission,
   OwnerCashEntry,
+  TillCashInjection,
   TillSession,
   TillWithdrawal,
   User,
@@ -59,6 +60,8 @@ export class CashLedgerBootstrapService {
     private readonly tillSessions: Repository<TillSession>,
     @InjectRepository(TillWithdrawal)
     private readonly tillWithdrawals: Repository<TillWithdrawal>,
+    @InjectRepository(TillCashInjection)
+    private readonly tillCashInjections: Repository<TillCashInjection>,
   ) {}
 
   async page(
@@ -246,6 +249,32 @@ export class CashLedgerBootstrapService {
             note5000: row.note5000,
             withdrawalTotal: Number(row.withdrawalTotal),
             kind: row.kind,
+            createdAt: iso(row.createdAt),
+          },
+        }));
+        break;
+      }
+      case "till_cash_injections": {
+        total = await this.tillCashInjections.count({ where: { tenantId } });
+        const rows = await this.tillCashInjections.find({
+          where: { tenantId },
+          relations: { fundedByUser: true, injectedByUser: true },
+          order: { createdAt: "ASC" },
+          skip,
+          take: pageSize,
+        });
+        items = rows.map((row) => ({
+          entityType: "till_cash_injection" as SyncEntityType,
+          entityId: row.id,
+          payload: {
+            tillSessionId: row.tillSessionId,
+            fundedByUserId: row.fundedByUserId,
+            fundedByName:
+              row.fundedByName?.trim() || userDisplay(row.fundedByUser),
+            injectedByUserId: row.injectedByUserId,
+            injectedByName:
+              row.injectedByName?.trim() || userDisplay(row.injectedByUser),
+            amount: Number(row.amount),
             createdAt: iso(row.createdAt),
           },
         }));

@@ -144,7 +144,68 @@ export class ActivityLogService {
       summary: dto.summary.trim(),
       metadata: dto.metadata ?? {},
     });
-    await this.logs.save(row);
+    // #region agent log
+    fetch("http://127.0.0.1:7833/ingest/5c639e3b-d485-4142-8cf3-71119b248855", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Debug-Session-Id": "e1ff46",
+      },
+      body: JSON.stringify({
+        sessionId: "e1ff46",
+        runId: "pre-fix",
+        hypothesisId: "A",
+        location: "activity-log.service.ts:insertLog:beforeSave",
+        message: "activity_log insert attempt",
+        data: { eventType: dto.eventType, logId },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
+    try {
+      await this.logs.save(row);
+    } catch (err: unknown) {
+      // #region agent log
+      fetch("http://127.0.0.1:7833/ingest/5c639e3b-d485-4142-8cf3-71119b248855", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Debug-Session-Id": "e1ff46",
+        },
+        body: JSON.stringify({
+          sessionId: "e1ff46",
+          runId: "pre-fix",
+          hypothesisId: "A",
+          location: "activity-log.service.ts:insertLog:saveError",
+          message: "activity_log insert failed",
+          data: {
+            eventType: dto.eventType,
+            error: err instanceof Error ? err.message : String(err),
+          },
+          timestamp: Date.now(),
+        }),
+      }).catch(() => {});
+      // #endregion
+      throw err;
+    }
+    // #region agent log
+    fetch("http://127.0.0.1:7833/ingest/5c639e3b-d485-4142-8cf3-71119b248855", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Debug-Session-Id": "e1ff46",
+      },
+      body: JSON.stringify({
+        sessionId: "e1ff46",
+        runId: "post-fix",
+        hypothesisId: "A",
+        location: "activity-log.service.ts:insertLog:afterSave",
+        message: "activity_log insert ok",
+        data: { eventType: dto.eventType, logId: row.id },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
     const saved = await this.logs.findOne({
       where: { id: row.id, tenantId },
       relations: { actorUser: true, supervisorUser: true, subjectUser: true },

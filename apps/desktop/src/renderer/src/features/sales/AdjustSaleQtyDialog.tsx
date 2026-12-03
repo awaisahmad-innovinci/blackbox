@@ -100,7 +100,7 @@ export function AdjustSaleQtyDialog({
                 })}
               </p>
               <p className="text-muted-foreground text-xs">{line.sku}</p>
-              <p className="text-muted-foreground mt-2 text-xs">
+              <p className="text-black mt-2 text-sm font-bold">
                 Current qty: {line.quantity.toLocaleString()}
               </p>
             </div>

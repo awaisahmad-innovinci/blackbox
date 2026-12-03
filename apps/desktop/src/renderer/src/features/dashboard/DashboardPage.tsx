@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
 import type {
   CashierDashboardSummary,
   DashboardSummary,
@@ -9,14 +8,8 @@ import type {
 import { formatMoney } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@blackbox/ui/card";
-import { Input } from "@blackbox/ui/input";
 import { Skeleton } from "@blackbox/ui/skeleton";
-import { cashFlowApi } from "@renderer/lib/api/cash-flow";
 import { dashboardApi } from "@renderer/lib/api/dashboard";
-import {
-  commitLocalChange,
-  isDeviceBound,
-} from "@renderer/lib/local-db/local-write";
 import { ApiError } from "@renderer/lib/api/client";
 import { useCatalogSync } from "@renderer/lib/sync/catalog-sync";
 import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
@@ -30,6 +23,7 @@ import {
   KEYBOARD_HINT_APP_NAV,
   KeyboardHints,
 } from "@renderer/components/keyboard-hints";
+import { DashboardHeaderActions } from "@renderer/components/dashboard-header-actions";
 
 type LocalDbStatus = Awaited<
   ReturnType<NonNullable<NonNullable<Window["blackbox"]>["localDb"]>["getStatus"]>
@@ -68,7 +62,6 @@ const CARDS: {
 }[] = [
   { key: "totalProducts", label: "Products", hint: "Catalog products" },
   { key: "totalSkus", label: "SKUs", hint: "Sellable variants" },
-  { key: "totalStockLines", label: "Stock lines", hint: "Warehouse stock rows" },
   { key: "lowStockItems", label: "Low stock", hint: "At or below reorder" },
   {
     key: "pendingPurchaseOrders",
@@ -77,8 +70,8 @@ const CARDS: {
   },
   {
     key: "recentReceipts",
-    label: "Recent receipts",
-    hint: "Posted in last 30 days",
+    label: "Completed purchase vouchers",
+    hint: "Completed in last 30 days",
   },
 ];
 
@@ -92,6 +85,12 @@ const CASHIER_CARDS: {
     key: "openingBalanceAmount",
     label: "Opening balance",
     hint: "Float for the open till. Zero after the till is closed.",
+    format: "money",
+  },
+  {
+    key: "cashInjectedAmount",
+    label: "Cash injected",
+    hint: "Manager cash added this till session. Zero after the till is closed.",
     format: "money",
   },
   {
@@ -145,9 +144,7 @@ export function DashboardPage() {
     cashierOnly,
     showManagerDashboard,
     showInventoryDashboard,
-    canAccessStockOverview,
-  } =
-    useSalesAccess();
+  } = useSalesAccess();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [cashierSummary, setCashierSummary] =
     useState<CashierDashboardSummary | null>(null);
@@ -163,9 +160,6 @@ export function DashboardPage() {
   );
   const [localDbLoading, setLocalDbLoading] = useState(true);
   const catalog = useCatalogSync();
-  const [ownerCashAmount, setOwnerCashAmount] = useState("");
-  const [ownerCashSaving, setOwnerCashSaving] = useState(false);
-  const [ownerCashError, setOwnerCashError] = useState<string | null>(null);
 
   const loadSummary = useCallback(async () => {
     setLoading(true);
@@ -198,6 +192,7 @@ export function DashboardPage() {
             heldBillsCount: 0,
             refundTotalAmount: 0,
             openingBalanceAmount: 0,
+            cashInjectedAmount: 0,
             cashWithdrawnAmount: 0,
             cashInHandAmount: 0,
           });
@@ -282,49 +277,6 @@ export function DashboardPage() {
       setLoading(false);
     }
   }, [cashierOnly, showInventoryDashboard, showManagerDashboard, user?.id]);
-
-  async function onAddOwnerCash(event: FormEvent) {
-    event.preventDefault();
-    if (!user) return;
-    const parsed = Number(ownerCashAmount);
-    if (!(parsed > 0)) {
-      setOwnerCashError("Enter an amount greater than zero");
-      return;
-    }
-    setOwnerCashSaving(true);
-    setOwnerCashError(null);
-    const name = user.fullName?.trim() || user.username;
-    try {
-      const bound = await isDeviceBound();
-      if (bound) {
-        const now = new Date().toISOString();
-        await commitLocalChange({
-          entityType: "owner_cash_entry",
-          entityId: crypto.randomUUID(),
-          operation: "UPSERT",
-          payload: {
-            recordedByUserId: user.id,
-            recordedByName: name,
-            amount: parsed,
-            note: "",
-            recordedAt: now,
-            createdAt: now,
-            updatedAt: now,
-          },
-        });
-      } else {
-        await cashFlowApi.recordOwnerCash(parsed);
-      }
-      setOwnerCashAmount("");
-      await loadSummary();
-    } catch (err: unknown) {
-      setOwnerCashError(
-        err instanceof Error ? err.message : "Could not add the cash",
-      );
-    } finally {
-      setOwnerCashSaving(false);
-    }
-  }
 
   useEffect(() => {
     void loadSummary();
@@ -417,6 +369,9 @@ export function DashboardPage() {
             </p>
           ) : null} */}
         </div>
+        <div className="shrink-0">
+          <DashboardHeaderActions />
+        </div>
       </div>
 
       {!localDbLoading && localDbStatus && !localDbStatus.connected ? (
@@ -481,9 +436,6 @@ export function DashboardPage() {
             </Card>
           ))}
         </div>
-        <Button variant="outline" asChild>
-          <Link to="/sales/till">Open till</Link>
-        </Button>
         </div>
       ) : (
         <div className="space-y-8">
@@ -545,7 +497,7 @@ export function DashboardPage() {
                       </p>
                     )}
                     <p className="text-muted-foreground mt-1 text-xs">
-                      Card taken on posted sales
+                    Card payments on posted sales
                     </p>
                   </CardContent>
                 </Card>
@@ -643,11 +595,11 @@ export function DashboardPage() {
               </Card>
               )}
               {isOwner ? (
-                <div className="grid gap-4 lg:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <Card className="gap-3 py-5">
                   <CardHeader className="px-5 pb-0">
                     <CardTitle className="text-sm font-medium">
-                      Cash collected
+                      Owner Drawer Balance
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="px-5">
@@ -661,28 +613,6 @@ export function DashboardPage() {
                         <p className="text-muted-foreground mt-1 text-xs">
                           Cash on hand. It stays until you spend it.
                         </p>
-                        <form
-                          className="mt-4 flex items-center gap-2"
-                          onSubmit={(event) => void onAddOwnerCash(event)}
-                        >
-                          <Input
-                            inputMode="decimal"
-                            placeholder="Amount"
-                            value={ownerCashAmount}
-                            onChange={(event) =>
-                              setOwnerCashAmount(event.target.value)
-                            }
-                            aria-label="Cash to add"
-                          />
-                          <Button type="submit" disabled={ownerCashSaving}>
-                            {ownerCashSaving ? "Adding…" : "Add"}
-                          </Button>
-                        </form>
-                        {ownerCashError ? (
-                          <p className="text-destructive mt-2 text-sm">
-                            {ownerCashError}
-                          </p>
-                        ) : null}
                       </>
                     )}
                   </CardContent>
@@ -755,34 +685,11 @@ export function DashboardPage() {
                 </Card>
                 </div>
               ) : null}
-              <div className="flex flex-wrap gap-2">
-                {isOwner ? (
-                  <Button variant="outline" asChild>
-                    <Link to="/cash-flow">Fund drawers</Link>
-                  </Button>
-                ) : (
-                  <Button variant="outline" asChild>
-                    <Link to="/cash-flow">Cash flow</Link>
-                  </Button>
-                )}
-                <Button variant="outline" asChild>
-                  <Link to="/sales/stock-overview">View floor &amp; warehouse stock</Link>
-                </Button>
-              </div>
             </div>
           ) : null}
 
           {showInventoryDashboard ? (
             <div className="space-y-4">
-              {canAccessStockOverview && !showManagerDashboard ? (
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" asChild>
-                    <Link to="/sales/stock-overview">
-                      Floor &amp; warehouse stock
-                    </Link>
-                  </Button>
-                </div>
-              ) : null}
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {CARDS.map((card) => (
                 <Card key={card.key} className="gap-3 py-5">

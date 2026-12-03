@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Navigate } from "react-router-dom";
 import {
+  businessPeriodBounds,
   CASH_EXPENSE_CATEGORIES,
   expenseExceedsDrawer,
   expenseOverDrawerMessage,
   formatMoney,
   type CashExpenseCategory,
   type CashFlowReport,
+  type CashMovementKind,
   type DrawerPerson,
+  type TillCollectionStatus,
 } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@blackbox/ui/card";
 import { Input } from "@blackbox/ui/input";
 import { cashFlowApi } from "@renderer/lib/api/cash-flow";
 import { logActivityEvent } from "@renderer/lib/api/activity-logs";
@@ -18,8 +20,9 @@ import { ApiError } from "@renderer/lib/api/client";
 import { isDeviceBound, commitLocalChange } from "@renderer/lib/local-db/local-write";
 import { useSession } from "@renderer/lib/session/context";
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
+import { useSupervisorTotp } from "@renderer/components/supervisor-totp-provider";
 
-type Preset = "today" | "week" | "month" | "day";
+type Preset = "today" | "week" | "month" | "range";
 
 function isoDate(date: Date): string {
   const y = date.getFullYear();
@@ -28,9 +31,13 @@ function isoDate(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
-function periodFor(preset: Preset, day: string): { from: string; to: string } {
+function periodFor(
+  preset: Preset,
+  rangeFrom: string,
+  rangeTo: string,
+): { from: string; to: string } {
   const now = new Date();
-  if (preset === "day") return { from: day, to: day };
+  if (preset === "range") return { from: rangeFrom, to: rangeTo };
   if (preset === "month") {
     const start = new Date(now.getFullYear(), now.getMonth(), 1);
     const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
@@ -59,12 +66,35 @@ function when(value: string): string {
   return date.toLocaleString();
 }
 
+function cashMovementEventLabel(
+  kind: CashMovementKind,
+  status?: TillCollectionStatus,
+): string {
+  if (kind === "till_collection") {
+    const base = "Collect from till";
+    if (status === "partial") return `${base} (Partial)`;
+    if (status === "full") return `${base} (Full)`;
+    return base;
+  }
+  if (kind === "drawer_funding") return "Fund drawer";
+  return "Submit to owner";
+}
+
+function cashSideLabel(side: "in" | "out" | null): string {
+  if (side === "in") return "In";
+  if (side === "out") return "Out";
+  return "—";
+}
+
 export function CashFlowPage() {
   const { user } = useSession();
+  const { promptSupervisorTotp } = useSupervisorTotp();
   const { showManagerDashboard, canManageTill } = useSalesAccess();
   const seeAll = user?.permissions.includes("web.access") ?? false;
   const [preset, setPreset] = useState<Preset>("today");
-  const [day, setDay] = useState(() => isoDate(new Date()));
+  const todayIso = isoDate(new Date());
+  const [rangeFrom, setRangeFrom] = useState(todayIso);
+  const [rangeTo, setRangeTo] = useState(todayIso);
   const [report, setReport] = useState<CashFlowReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -74,21 +104,33 @@ export function CashFlowPage() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [managers, setManagers] = useState<DrawerPerson[]>([]);
-  const [floatManagerId, setFloatManagerId] = useState("");
-  const [floatAmount, setFloatAmount] = useState("");
+  const [rowFundAmounts, setRowFundAmounts] = useState<Record<string, string>>(
+    {},
+  );
+  const [fundingManagerId, setFundingManagerId] = useState<string | null>(null);
   const [floatSaving, setFloatSaving] = useState(false);
   const [floatError, setFloatError] = useState<string | null>(null);
+  const [ownerCashAmount, setOwnerCashAmount] = useState("");
+  const [ownerCashAdding, setOwnerCashAdding] = useState(false);
+  const [ownerCashError, setOwnerCashError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitAmount, setSubmitAmount] = useState("");
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const { from, to } = periodFor(preset, day);
+  const { from, to } = periodFor(preset, rangeFrom, rangeTo);
 
   const load = useCallback(async () => {
     if (!user?.id) return;
     setLoading(true);
     setError(null);
     try {
+      try {
+        businessPeriodBounds(from, to);
+      } catch {
+        setReport(null);
+        setError("End date must be on or after start date.");
+        return;
+      }
       const bound = await isDeviceBound();
       if (bound && window.blackbox?.localDb?.getCashFlow) {
         setReport(
@@ -119,7 +161,6 @@ export function CashFlowPage() {
     if (!seeAll) return;
     void cashFlowApi.listManagers().then((rows) => {
       setManagers(rows);
-      setFloatManagerId((current) => current || rows[0]?.id || "");
     }).catch(() => {
       setManagers([]);
     });
@@ -211,19 +252,73 @@ export function CashFlowPage() {
     }
   }
 
-  async function onFundDrawer(event: FormEvent) {
-    event.preventDefault();
+  async function addOwnerCash(amountRaw: string): Promise<void> {
     if (!user || !seeAll) return;
-    const manager = managers.find((row) => row.id === floatManagerId);
-    const parsed = Number(floatAmount);
-    if (!manager) {
-      setFloatError("Choose a manager");
+    const parsed = Number(amountRaw);
+    if (!(parsed > 0)) {
+      setOwnerCashError("Enter an amount greater than zero");
       return;
     }
+    setOwnerCashAdding(true);
+    setOwnerCashError(null);
+    const name = user.fullName?.trim() || user.username;
+    try {
+      const bound = await isDeviceBound();
+      if (bound) {
+        const now = new Date().toISOString();
+        await commitLocalChange({
+          entityType: "owner_cash_entry",
+          entityId: crypto.randomUUID(),
+          operation: "UPSERT",
+          payload: {
+            recordedByUserId: user.id,
+            recordedByName: name,
+            amount: parsed,
+            note: "",
+            recordedAt: now,
+            createdAt: now,
+            updatedAt: now,
+          },
+        });
+      } else {
+        await cashFlowApi.recordOwnerCash(parsed);
+      }
+      setOwnerCashAmount("");
+      await load();
+    } catch (err: unknown) {
+      setOwnerCashError(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "Could not add the cash",
+      );
+    } finally {
+      setOwnerCashAdding(false);
+    }
+  }
+
+  async function fundManagerDrawer(
+    managerUserId: string,
+    amountRaw: string,
+  ): Promise<void> {
+    if (!user || !seeAll) return;
+    const parsed = Number(amountRaw);
     if (!(parsed > 0)) {
       setFloatError("Enter an amount greater than zero");
       return;
     }
+    const manager = managers.find((row) => row.id === managerUserId);
+    const drawerRow = report?.drawers.find(
+      (row) => row.managerUserId === managerUserId,
+    );
+    const managerName = manager
+      ? manager.fullName.trim() || manager.username
+      : (drawerRow?.managerName ?? "Manager");
+    const totp = await promptSupervisorTotp({ audience: "owner" });
+    if (!totp.approved) return;
+    const approverId = totp.supervisorUserId;
+    const approverName = totp.supervisorDisplayName?.trim() || "Owner";
     const boundForFund = await isDeviceBound();
     if (boundForFund) {
       const ownerCash =
@@ -234,8 +329,8 @@ export function CashFlowPage() {
       }
     }
     setFloatSaving(true);
+    setFundingManagerId(managerUserId);
     setFloatError(null);
-    const managerName = manager.fullName.trim() || manager.username;
     const openerName = user.fullName?.trim() || user.username;
     try {
       const bound = await isDeviceBound();
@@ -247,36 +342,48 @@ export function CashFlowPage() {
           entityId: id,
           operation: "UPSERT",
           payload: {
-            managerUserId: manager.id,
+            managerUserId,
             managerName,
             amount: parsed,
             openedByUserId: user.id,
             openedByName: openerName,
+            approvedByUserId: approverId,
             openedAt: now,
             createdAt: now,
             updatedAt: now,
           },
         });
+        const approvalNote =
+          approverId !== user.id ? ` (approved by ${approverName})` : "";
         await logActivityEvent(
           {
             eventType: "drawer.opened",
             actorUserId: user.id,
-            subjectUserId: manager.id,
-            summary: `${openerName} opened ${managerName}'s drawer with Rs ${formatMoney(parsed)}`,
-            metadata: { openingId: id, managerUserId: manager.id, amount: parsed },
+            supervisorUserId: approverId,
+            subjectUserId: managerUserId,
+            summary: `${openerName} funded ${managerName}'s drawer with Rs ${formatMoney(parsed)}${approvalNote}`,
+            metadata: {
+              openingId: id,
+              managerUserId,
+              amount: parsed,
+              approvedByUserId: approverId,
+              approvedByName: approverName,
+            },
           },
           {
             actorName: openerName,
+            supervisorName: approverName,
             subjectName: managerName,
           },
         );
       } else {
         await cashFlowApi.recordOpening({
-          managerUserId: manager.id,
+          managerUserId,
           amount: parsed,
+          approvalCode: totp.code,
         });
       }
-      setFloatAmount("");
+      setRowFundAmounts((prev) => ({ ...prev, [managerUserId]: "" }));
       await load();
     } catch (err: unknown) {
       setFloatError(
@@ -288,15 +395,15 @@ export function CashFlowPage() {
       );
     } finally {
       setFloatSaving(false);
+      setFundingManagerId(null);
     }
   }
 
-  async function onSubmitCash(event: FormEvent) {
-    event.preventDefault();
+  async function submitCashToOwner(amountRaw: string): Promise<void> {
     if (!user || !canManageTill) return;
     const balance =
       report?.drawers.find((row) => row.managerUserId === user.id)?.balance ?? 0;
-    const parsed = Number(submitAmount);
+    const parsed = Number(amountRaw);
     if (!(parsed > 0)) {
       setSubmitError("Enter an amount greater than zero");
       return;
@@ -357,8 +464,42 @@ export function CashFlowPage() {
     }
   }
 
-  const ownBalance =
-    report?.drawers.find((row) => row.managerUserId === user?.id)?.balance ?? 0;
+  const managerCanSubmit = canManageTill && !seeAll;
+
+  const ownerDisplayName =
+    user?.fullName?.trim() || user?.username || "Owner";
+  const drawerBalanceRows: DrawerBalanceTableRow[] = [];
+  if (seeAll && user) {
+    drawerBalanceRows.push({
+      kind: "owner",
+      designation: "Owner",
+      name: ownerDisplayName,
+      balance: money(report?.ownerCashBalance ?? 0),
+    });
+  }
+  for (const drawer of report?.drawers ?? []) {
+    drawerBalanceRows.push({
+      kind: "manager",
+      designation: "Manager",
+      name: drawer.managerName,
+      balance: money(drawer.balance),
+      managerUserId: drawer.managerUserId,
+    });
+  }
+
+  const drawerBalanceSubtotal =
+    (seeAll ? (report?.ownerCashBalance ?? 0) : 0) +
+    (report?.drawers ?? []).reduce((sum, drawer) => sum + drawer.balance, 0);
+
+  const cashierSales = report?.cashierCashSales ?? [];
+  const cashierSalesTotals = cashierSales.reduce(
+    (acc, row) => ({
+      cashSales: acc.cashSales + row.cashSales,
+      cashRefunds: acc.cashRefunds + row.cashRefunds,
+      netCash: acc.netCash + row.netCash,
+    }),
+    { cashSales: 0, cashRefunds: 0, netCash: 0 },
+  );
 
   return (
     <div className="space-y-6">
@@ -391,13 +532,26 @@ export function CashFlowPage() {
           ))}
           <Input
             type="date"
-            className="w-40"
-            value={preset === "day" ? day : ""}
+            className="w-auto"
+            aria-label="From date"
+            value={rangeFrom}
             onChange={(event) => {
               const value = event.target.value;
               if (!value) return;
-              setDay(value);
-              setPreset("day");
+              setRangeFrom(value);
+              setPreset("range");
+            }}
+          />
+          <Input
+            type="date"
+            className="w-auto"
+            aria-label="To date"
+            value={rangeTo}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (!value) return;
+              setRangeTo(value);
+              setPreset("range");
             }}
           />
         </div>
@@ -414,120 +568,56 @@ export function CashFlowPage() {
             All time. The date filter changes the lists below, not this balance.
           </p>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {seeAll ? (
-            <Card className="gap-3 py-5">
-              <CardHeader className="px-5 pb-0">
-                <CardTitle className="text-muted-foreground text-sm font-medium">
-                  Owner
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-1 px-5">
-                <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                  {money(report?.ownerCashBalance ?? 0)}
-                </p>
-                <p className="text-muted-foreground text-xs">
-                  Cash collected. It stays until you spend it on expenses or
-                  manager drawers.
-                </p>
-              </CardContent>
-            </Card>
-          ) : null}
-          {(report?.drawers ?? []).map((drawer) => (
-            <Card key={drawer.managerUserId} className="gap-3 py-5">
-              <CardHeader className="px-5 pb-0">
-                <CardTitle className="text-muted-foreground text-sm font-medium">
-                  {drawer.managerName}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="px-5">
-                <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                  {money(drawer.balance)}
-                </p>
-              </CardContent>
-            </Card>
-          ))}
-          {!loading && !seeAll && (report?.drawers.length ?? 0) === 0 ? (
-            <p className="text-muted-foreground text-sm">No drawer activity yet.</p>
-          ) : null}
-        </div>
-        {canManageTill && !seeAll && ownBalance > 0 ? (
-          <form
-            className="flex flex-wrap items-end gap-2"
-            onSubmit={(event) => void onSubmitCash(event)}
-          >
-            <label className="grid gap-1 text-sm">
-              Amount to pay the owner
-              <Input
-                type="number"
-                min={0}
-                step="0.01"
-                className="w-40"
-                value={submitAmount}
-                aria-invalid={Boolean(submitError)}
-                onChange={(event) => setSubmitAmount(event.target.value)}
-              />
-            </label>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? "Submitting…" : "Submit cash to owner"}
-            </Button>
-            <p className="text-muted-foreground basis-full text-xs">
-              The amount leaves your drawer, {money(ownBalance)}, and is added to the owner&apos;s collected cash.
-            </p>
-            {submitError ? (
-              <p className="text-destructive basis-full text-sm" role="alert">
-                {submitError}
-              </p>
-            ) : null}
-          </form>
+        {seeAll ? (
+          <p className="text-muted-foreground text-xs">
+            Cash collected stays until you spend it on expenses or manager drawers.
+          </p>
+        ) : null}
+        <DrawerBalanceTable
+          rows={drawerBalanceRows}
+          seeAll={seeAll}
+          managerCanSubmit={managerCanSubmit}
+          currentUserId={user?.id}
+          ownerCashAmount={ownerCashAmount}
+          ownerCashAdding={ownerCashAdding}
+          onOwnerCashAmountChange={setOwnerCashAmount}
+          onAddOwnerCash={() => void addOwnerCash(ownerCashAmount)}
+          rowFundAmounts={rowFundAmounts}
+          fundingManagerId={fundingManagerId}
+          floatSaving={floatSaving}
+          onRowFundAmountChange={(managerUserId, value) =>
+            setRowFundAmounts((prev) => ({ ...prev, [managerUserId]: value }))
+          }
+          onFundDrawer={(managerUserId) =>
+            void fundManagerDrawer(
+              managerUserId,
+              rowFundAmounts[managerUserId] ?? "",
+            )
+          }
+          submitAmount={submitAmount}
+          submitting={submitting}
+          onSubmitAmountChange={setSubmitAmount}
+          onSubmitCash={() => void submitCashToOwner(submitAmount)}
+          loading={loading}
+          empty="No drawer activity yet."
+          balanceSubtotal={drawerBalanceSubtotal}
+        />
+        {ownerCashError ? (
+          <p className="text-destructive text-sm" role="alert">
+            {ownerCashError}
+          </p>
+        ) : null}
+        {floatError ? (
+          <p className="text-destructive text-sm" role="alert">
+            {floatError}
+          </p>
+        ) : null}
+        {submitError ? (
+          <p className="text-destructive text-sm" role="alert">
+            {submitError}
+          </p>
         ) : null}
       </section>
-
-      {seeAll ? (
-        <section className="space-y-2">
-          <h2 className="text-lg font-medium">Fund a manager drawer</h2>
-          <p className="text-muted-foreground text-xs">
-            Morning floats add together. The manager uses this cash to open cashier tills and pay expenses.
-          </p>
-          <form
-            className="flex flex-wrap items-end gap-2"
-            onSubmit={(event) => void onFundDrawer(event)}
-          >
-            <label className="grid gap-1 text-sm">
-              Manager
-              <select
-                className="border-input bg-background h-9 rounded-md border px-2"
-                value={floatManagerId}
-                onChange={(event) => setFloatManagerId(event.target.value)}
-              >
-                {managers.length === 0 ? (
-                  <option value="">No managers</option>
-                ) : null}
-                {managers.map((manager) => (
-                  <option key={manager.id} value={manager.id}>
-                    {manager.fullName.trim() || manager.username}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="grid gap-1 text-sm">
-              Opening float
-              <Input
-                inputMode="decimal"
-                className="w-36"
-                value={floatAmount}
-                onChange={(event) => setFloatAmount(event.target.value)}
-              />
-            </label>
-            <Button type="submit" disabled={floatSaving}>
-              {floatSaving ? "Saving…" : "Fund drawer"}
-            </Button>
-            {floatError ? (
-              <p className="text-destructive w-full text-sm">{floatError}</p>
-            ) : null}
-          </form>
-        </section>
-      ) : null}
 
       <section className="space-y-2">
         <h2 className="text-lg font-medium">Cashier cash sales</h2>
@@ -538,31 +628,75 @@ export function CashFlowPage() {
           loading={loading}
           empty="No cash sales in this period."
           columns={["Cashier", "Cash sales", "Cash refunds", "Net cash"]}
-          rows={(report?.cashierCashSales ?? []).map((row) => [
+          rows={cashierSales.map((row) => [
             row.cashierName,
             money(row.cashSales),
             money(row.cashRefunds),
             money(row.netCash),
           ])}
+          footer={
+            cashierSales.length > 0
+              ? [
+                  "Subtotal",
+                  money(cashierSalesTotals.cashSales),
+                  money(cashierSalesTotals.cashRefunds),
+                  money(cashierSalesTotals.netCash),
+                ]
+              : undefined
+          }
         />
       </section>
 
       <section className="space-y-2">
-        <h2 className="text-lg font-medium">Collections</h2>
+        <h2 className="text-lg font-medium">Cash movements</h2>
         <p className="text-muted-foreground text-xs">
-          Cash taken from cashier tills in this period.
+          Till collections, owner funding managers, and manager handovers to the
+          owner in this period.
         </p>
         <MoneyTable
           loading={loading}
-          empty="No collections in this period."
-          columns={["When", "Manager", "Cashier", "Status", "Amount"]}
-          rows={(report?.collections ?? []).map((row) => [
-            when(row.at),
-            row.managerName,
-            row.cashierName,
-            row.status === "partial" ? "Partial" : "Full",
-            money(row.amount),
-          ])}
+          empty="No cash movements in this period."
+          columns={
+            seeAll
+              ? [
+                  "When",
+                  "Event",
+                  "Manager",
+                  "Counterparty",
+                  "Owner",
+                  "Manager",
+                  "Amount",
+                ]
+              : [
+                  "When",
+                  "Event",
+                  "Manager",
+                  "Counterparty",
+                  "Drawer",
+                  "Amount",
+                ]
+          }
+          rows={(report?.cashMovements ?? []).map((row) => {
+            const base = [
+              when(row.at),
+              cashMovementEventLabel(row.kind, row.status),
+              row.managerName,
+              row.counterpartyName,
+            ];
+            if (seeAll) {
+              return [
+                ...base,
+                cashSideLabel(row.ownerSide),
+                cashSideLabel(row.managerSide),
+                money(row.amount),
+              ];
+            }
+            return [
+              ...base,
+              cashSideLabel(row.managerSide),
+              money(row.amount),
+            ];
+          })}
         />
       </section>
 
@@ -647,16 +781,213 @@ export function CashFlowPage() {
   );
 }
 
+type DrawerBalanceTableRow =
+  | {
+      kind: "owner";
+      designation: string;
+      name: string;
+      balance: string;
+    }
+  | {
+      kind: "manager";
+      designation: string;
+      name: string;
+      balance: string;
+      managerUserId: string;
+    };
+
+function DrawerBalanceTable({
+  rows,
+  seeAll,
+  managerCanSubmit,
+  currentUserId,
+  ownerCashAmount,
+  ownerCashAdding,
+  onOwnerCashAmountChange,
+  onAddOwnerCash,
+  rowFundAmounts,
+  fundingManagerId,
+  floatSaving,
+  onRowFundAmountChange,
+  onFundDrawer,
+  submitAmount,
+  submitting,
+  onSubmitAmountChange,
+  onSubmitCash,
+  empty,
+  loading,
+  balanceSubtotal,
+}: {
+  rows: DrawerBalanceTableRow[];
+  seeAll: boolean;
+  managerCanSubmit: boolean;
+  currentUserId: string | undefined;
+  ownerCashAmount: string;
+  ownerCashAdding: boolean;
+  onOwnerCashAmountChange: (value: string) => void;
+  onAddOwnerCash: () => void;
+  rowFundAmounts: Record<string, string>;
+  fundingManagerId: string | null;
+  floatSaving: boolean;
+  onRowFundAmountChange: (managerUserId: string, value: string) => void;
+  onFundDrawer: (managerUserId: string) => void;
+  submitAmount: string;
+  submitting: boolean;
+  onSubmitAmountChange: (value: string) => void;
+  onSubmitCash: () => void;
+  empty: string;
+  loading: boolean;
+  balanceSubtotal: number;
+}) {
+  const showActionsColumn = seeAll || managerCanSubmit;
+  const labeledColumns = ["Designation", "Name", "Balance"] as const;
+  if (loading) {
+    return <p className="text-muted-foreground text-sm">Loading…</p>;
+  }
+  if (rows.length === 0) {
+    return <p className="text-muted-foreground text-sm">{empty}</p>;
+  }
+  return (
+    <div className="overflow-x-auto rounded-md border">
+      <table className="w-full text-sm">
+        <thead className="bg-muted/40 text-left">
+          <tr>
+            {labeledColumns.map((column) => (
+              <th
+                key={column}
+                className={`px-3 py-2 font-medium ${column === "Balance" ? "text-right" : ""}`}
+              >
+                {column}
+              </th>
+            ))}
+            {showActionsColumn ? (
+              <th
+                className="px-3 py-2 font-medium"
+                aria-label={
+                  seeAll ? "Fund or add cash" : "Submit cash to owner"
+                }
+              />
+            ) : null}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr
+              key={row.kind === "owner" ? "owner" : row.managerUserId}
+              className="border-t"
+            >
+              <td className="px-3 py-2 font-medium">{row.designation}</td>
+              <td className="px-3 py-2">{row.name}</td>
+              <td className="px-3 py-2 text-right font-medium tabular-nums">
+                {row.balance}
+              </td>
+              {showActionsColumn ? (
+                <td className="px-3 py-2">
+                  {seeAll && row.kind === "owner" ? (
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <Input
+                        inputMode="decimal"
+                        className="h-8 w-28"
+                        placeholder="Amount"
+                        aria-label="Cash to add to owner drawer"
+                        value={ownerCashAmount}
+                        onChange={(event) =>
+                          onOwnerCashAmountChange(event.target.value)
+                        }
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={ownerCashAdding}
+                        onClick={onAddOwnerCash}
+                      >
+                        {ownerCashAdding ? "Adding…" : "Add"}
+                      </Button>
+                    </div>
+                  ) : seeAll && row.kind === "manager" ? (
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <Input
+                        inputMode="decimal"
+                        className="h-8 w-28"
+                        placeholder="Amount"
+                        aria-label={`Opening float for ${row.name}`}
+                        value={rowFundAmounts[row.managerUserId] ?? ""}
+                        onChange={(event) =>
+                          onRowFundAmountChange(
+                            row.managerUserId,
+                            event.target.value,
+                          )
+                        }
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={floatSaving}
+                        onClick={() => onFundDrawer(row.managerUserId)}
+                      >
+                        {floatSaving && fundingManagerId === row.managerUserId
+                          ? "Saving…"
+                          : "Fund drawer"}
+                      </Button>
+                    </div>
+                  ) : managerCanSubmit &&
+                    row.kind === "manager" &&
+                    row.managerUserId === currentUserId ? (
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <Input
+                        inputMode="decimal"
+                        className="h-8 w-28"
+                        placeholder="Amount"
+                        aria-label="Amount to submit to owner"
+                        value={submitAmount}
+                        onChange={(event) =>
+                          onSubmitAmountChange(event.target.value)
+                        }
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={submitting}
+                        onClick={onSubmitCash}
+                      >
+                        {submitting ? "Submitting…" : "Submit cash to owner"}
+                      </Button>
+                    </div>
+                  ) : null}
+                </td>
+              ) : null}
+            </tr>
+          ))}
+        </tbody>
+        <tfoot className="border-t bg-muted/20">
+          <tr>
+            <td className="px-3 py-2 font-medium">Subtotal</td>
+            <td className="px-3 py-2 text-muted-foreground">—</td>
+            <td className="px-3 py-2 text-right font-medium tabular-nums">
+              {money(balanceSubtotal)}
+            </td>
+            {showActionsColumn ? <td className="px-3 py-2" /> : null}
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  );
+}
+
 function MoneyTable({
   columns,
   rows,
   empty,
   loading,
+  footer,
+  footerNumericFromIndex,
 }: {
   columns: string[];
   rows: string[][];
   empty: string;
   loading: boolean;
+  footer?: string[];
+  footerNumericFromIndex?: number;
 }) {
   if (loading) {
     return <p className="text-muted-foreground text-sm">Loading…</p>;
@@ -687,6 +1018,32 @@ function MoneyTable({
             </tr>
           ))}
         </tbody>
+        {footer && footer.length === columns.length ? (
+          <tfoot className="border-t bg-muted/20">
+            <tr>
+              {footer.map((cell, cellIndex) => {
+                const isLabel = cellIndex === 0;
+                const isNumericRight =
+                  footerNumericFromIndex != null &&
+                  cellIndex >= footerNumericFromIndex;
+                return (
+                  <td
+                    key={cellIndex}
+                    className={`px-3 py-2 font-medium ${
+                      isLabel
+                        ? "text-left"
+                        : isNumericRight
+                          ? "text-right tabular-nums"
+                          : "tabular-nums"
+                    }`}
+                  >
+                    {cell}
+                  </td>
+                );
+              })}
+            </tr>
+          </tfoot>
+        ) : null}
       </table>
     </div>
   );

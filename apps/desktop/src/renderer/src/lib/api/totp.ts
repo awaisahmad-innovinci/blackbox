@@ -43,6 +43,7 @@ export async function refreshSupervisorTotpCache(): Promise<void> {
         secretBase32: entry.secret,
         displayName: entry.fullName,
         roleKey: entry.roleKey,
+        ownerApprover: entry.ownerApprover,
       })),
     );
   } catch {

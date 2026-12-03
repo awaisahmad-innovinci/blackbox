@@ -15,6 +15,7 @@ const SECTION_LABEL: Record<SyncCashLedgerSection, string> = {
   cash_expenses: "cash expenses",
   till_sessions: "till sessions",
   till_withdrawals: "till withdrawals",
+  till_cash_injections: "till cash injections",
 };
 
 const PRELOAD_RESTART_MESSAGE =

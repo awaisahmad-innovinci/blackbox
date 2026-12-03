@@ -1600,6 +1600,44 @@ where units_per_purchase_unit > 0;
       }
     },
   },
+  {
+    id: "052_supervisor_totp_owner_approver",
+    sql: `-- column added in after()`,
+    after: (db) => {
+      const cols = (
+        db.prepare("pragma table_info(supervisor_totp)").all() as {
+          name: string;
+        }[]
+      ).map((column) => column.name);
+      if (cols.length > 0 && !cols.includes("owner_approver")) {
+        db.exec(
+          `alter table supervisor_totp add column owner_approver integer not null default 0`,
+        );
+      }
+    },
+  },
+  {
+    id: "051_till_cash_injections",
+    sql: `
+      create table if not exists till_cash_injections (
+        id text primary key,
+        tenant_id text not null,
+        till_session_id text not null,
+        funded_by_user_id text not null,
+        funded_by_name text not null default '',
+        injected_by_user_id text not null,
+        injected_by_name text not null default '',
+        amount real not null,
+        created_at text not null
+      );
+      create index if not exists till_cash_injections_tenant_id_idx
+        on till_cash_injections (tenant_id);
+      create index if not exists till_cash_injections_till_session_id_idx
+        on till_cash_injections (till_session_id);
+      create index if not exists till_cash_injections_funded_by_user_id_idx
+        on till_cash_injections (tenant_id, funded_by_user_id);
+    `,
+  },
 ];
 
 export function runLocalMigrations(db: Database.Database): void {

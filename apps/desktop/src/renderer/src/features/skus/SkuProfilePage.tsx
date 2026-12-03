@@ -40,6 +40,8 @@ import { skusApi } from "@renderer/lib/api/skus";
 import type { UnitListItem } from "@blackbox/shared";
 import {
   costWithGst,
+  FBR_SALE_TYPES,
+  FBR_STANDARD_SALE_TYPE,
   normalizeStoredText,
   purchaseUnitAllowsPackSize,
   normalizeUnitsPerPurchaseUnit,
@@ -81,6 +83,7 @@ function toProductSkuRow(
     costPrice: sku.costPrice,
     gstPercent: sku.gstPercent,
     hsCode: sku.hsCode ?? null,
+    saleType: sku.saleType ?? FBR_STANDARD_SALE_TYPE,
     sellingPrice: sku.sellingPrice,
     sellingPricePerPurchaseUnit: sku.sellingPricePerPurchaseUnit,
     saleDiscountPercent: sku.saleDiscountPercent,
@@ -124,13 +127,10 @@ export function SkuProfilePage() {
   const [costPrice, setCostPrice] = useState("0");
   const [gstPercent, setGstPercent] = useState("0");
   const [hsCode, setHsCode] = useState("");
+  const [saleType, setSaleType] = useState(FBR_STANDARD_SALE_TYPE);
   const [marginPercent, setMarginPercent] = useState("");
   const [sellingPrice, setSellingPrice] = useState("0");
   const [saleDiscountPercent, setSaleDiscountPercent] = useState("0");
-  const [reorderLevel, setReorderLevel] = useState("0");
-  const [minimumStockLevel, setMinimumStockLevel] = useState("0");
-  const [maximumStockLevel, setMaximumStockLevel] = useState("");
-  const [trackInventory, setTrackInventory] = useState(true);
   const [status, setStatus] = useState<EntityStatus>("active");
 
   const barcodes = sku?.barcodes ?? [];
@@ -178,6 +178,7 @@ export function SkuProfilePage() {
     setCostPrice(String(sku.costPrice));
     setGstPercent(String(sku.gstPercent ?? 0));
     setHsCode(sku.hsCode ?? "");
+    setSaleType(sku.saleType ?? FBR_STANDARD_SALE_TYPE);
     setSellingPrice(String(sku.sellingPrice));
     setMarginPercent(
       marginFromSellingGst(
@@ -187,12 +188,6 @@ export function SkuProfilePage() {
       ) ?? "",
     );
     setSaleDiscountPercent(String(sku.saleDiscountPercent ?? 0));
-    setReorderLevel(String(sku.reorderLevel));
-    setMinimumStockLevel(String(sku.minimumStockLevel));
-    setMaximumStockLevel(
-      sku.maximumStockLevel == null ? "" : String(sku.maximumStockLevel),
-    );
-    setTrackInventory(sku.trackInventory);
     setStatus(sku.status);
     setFormError(null);
     setEditOpen(true);
@@ -323,14 +318,14 @@ export function SkuProfilePage() {
       costPrice: costPriceN,
       gstPercent: Number.isNaN(gstPercentN) ? 0 : gstPercentN,
       hsCode: hsCode.trim() || sku.hsCode || null,
+      saleType,
       sellingPrice: sellingPriceN,
       sellingPricePerPurchaseUnit: null,
       saleDiscountPercent: saleDiscountPercentValue,
-      reorderLevel: Number(reorderLevel),
-      minimumStockLevel: Number(minimumStockLevel),
-      maximumStockLevel:
-        maximumStockLevel.trim() === "" ? null : Number(maximumStockLevel),
-      trackInventory,
+      reorderLevel: sku.reorderLevel,
+      minimumStockLevel: sku.minimumStockLevel,
+      maximumStockLevel: sku.maximumStockLevel,
+      trackInventory: sku.trackInventory,
       status,
     };
     try {
@@ -360,13 +355,14 @@ export function SkuProfilePage() {
         costPrice: costPriceN,
         gstPercent: Number.isNaN(gstPercentN) ? 0 : gstPercentN,
         hsCode: hsCode.trim() || undefined,
+        saleType,
         sellingPrice: sellingPriceN,
         sellingPricePerPurchaseUnit: null,
         saleDiscountPercent: saleDiscountPercentValue,
         reorderLevel: next.reorderLevel,
         minimumStockLevel: next.minimumStockLevel,
         maximumStockLevel: next.maximumStockLevel,
-        trackInventory,
+        trackInventory: sku.trackInventory,
         status,
       });
       try {
@@ -513,6 +509,9 @@ export function SkuProfilePage() {
         purchaseUnitId,
         unitsPerPurchaseUnit: active.unitsPerPurchaseUnit,
         costPrice: active.costPrice,
+        gstPercent: active.gstPercent,
+        hsCode: active.hsCode ?? undefined,
+        saleType: active.saleType ?? FBR_STANDARD_SALE_TYPE,
         sellingPrice: active.sellingPrice,
         saleDiscountPercent: active.saleDiscountPercent,
         reorderLevel: active.reorderLevel,
@@ -1036,6 +1035,21 @@ export function SkuProfilePage() {
               ) : null}
             </div>
             <div className="space-y-1.5">
+              <Label>Sale type (FBR)</Label>
+              <select
+                className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
+                {...formSelectPickerProps()}
+                value={saleType}
+                onChange={(e) => setSaleType(e.target.value)}
+              >
+                {FBR_SALE_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
               <Label>Margin %</Label>
               <Input
                 value={marginPercent}
@@ -1074,27 +1088,6 @@ export function SkuProfilePage() {
               ) : null}
             </div>
             <div className="space-y-1.5">
-              <Label>Reorder level</Label>
-              <Input
-                value={reorderLevel}
-                onChange={(e) => setReorderLevel(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Minimum stock</Label>
-              <Input
-                value={minimumStockLevel}
-                onChange={(e) => setMinimumStockLevel(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Maximum stock</Label>
-              <Input
-                value={maximumStockLevel}
-                onChange={(e) => setMaximumStockLevel(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
               <Label htmlFor="sku-status">Status</Label>
               <select
                 id="sku-status"
@@ -1107,14 +1100,6 @@ export function SkuProfilePage() {
                 <option value="inactive">Inactive</option>
               </select>
             </div>
-            <label className={`flex items-center gap-2 text-sm ${FORM_DIALOG_FIELD_FULL}`}>
-              <input
-                type="checkbox"
-                checked={trackInventory}
-                onChange={(e) => setTrackInventory(e.target.checked)}
-              />
-              Track inventory
-            </label>
           </FormEnterNav>
           <KeyboardHints hints={[KEYBOARD_HINT_ENTER, KEYBOARD_HINT_SAVE]} />
           <DialogFooter>

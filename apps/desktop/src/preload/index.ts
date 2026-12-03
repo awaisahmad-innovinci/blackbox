@@ -349,6 +349,14 @@ contextBridge.exposeInMainWorld("blackbox", {
       managerName: string;
       body: WithdrawTillRequest;
     }) => ipcRenderer.invoke("localDb:collectCashTill", input) as Promise<TillSessionDetail>,
+    injectCashTill: (input: {
+      id: string;
+      managerId: string;
+      managerName: string;
+      fundedByUserId: string;
+      fundedByName: string;
+      amount: number;
+    }) => ipcRenderer.invoke("localDb:injectCashTill", input) as Promise<TillSessionDetail>,
     collectCashByAmount: (input: {
       userId: string;
       userName: string;
@@ -870,7 +878,7 @@ contextBridge.exposeInMainWorld("blackbox", {
   totp: {
     verifySupervisorCode: (
       code: string,
-      options?: { managerOnly?: boolean },
+      options?: { managerOnly?: boolean; ownerOnly?: boolean },
     ) =>
       ipcRenderer.invoke("totp:verifySupervisorCode", code, options) as Promise<
         import("@blackbox/shared").TotpVerifySupervisorCodeResult
@@ -881,6 +889,7 @@ contextBridge.exposeInMainWorld("blackbox", {
         secretBase32: string;
         displayName: string;
         roleKey: string;
+        ownerApprover: boolean;
       }>,
     ) =>
       ipcRenderer.invoke("localDb:replaceSupervisorTotp", entries) as Promise<{

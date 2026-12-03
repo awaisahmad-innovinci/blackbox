@@ -245,6 +245,8 @@ export interface CashierDashboardSummary {
   refundTotalAmount: number;
   /** Till opening float for the open till. Zero when no till is open. */
   openingBalanceAmount: number;
+  /** Manager injections into the open till this session. Zero when no till is open. */
+  cashInjectedAmount: number;
   /** Cash collected from this cashier today, across tills. Clears the next local day. */
   cashWithdrawnAmount: number;
   /** Cash in the open till. Zero when no till is open. */

@@ -6,6 +6,7 @@ export type SupervisorTotpRow = {
   secretBase32: string;
   displayName: string;
   roleKey: string;
+  ownerApprover: boolean;
 };
 
 export function replaceSupervisorTotpLocal(
@@ -21,10 +22,10 @@ export function replaceSupervisorTotpLocal(
     );
     const insert = db.prepare(`
       insert into supervisor_totp (
-        user_id, tenant_id, secret_base32, display_name, role_key, updated_at
+        user_id, tenant_id, secret_base32, display_name, role_key, owner_approver, updated_at
       )
       values (
-        @userId, @tenantId, @secretBase32, @displayName, @roleKey, datetime('now')
+        @userId, @tenantId, @secretBase32, @displayName, @roleKey, @ownerApprover, datetime('now')
       )
     `);
     for (const entry of entries) {
@@ -34,6 +35,7 @@ export function replaceSupervisorTotpLocal(
         secretBase32: entry.secretBase32,
         displayName: entry.displayName,
         roleKey: entry.roleKey,
+        ownerApprover: entry.ownerApprover === true ? 1 : 0,
       });
     }
   });
@@ -49,7 +51,8 @@ export function getSupervisorTotpSecretsLocal(): SupervisorTotpRow[] {
     .prepare(
       `select user_id as userId, secret_base32 as secretBase32,
               coalesce(display_name, '') as displayName,
-              coalesce(role_key, '') as roleKey
+              coalesce(role_key, '') as roleKey,
+              coalesce(owner_approver, 0) as ownerApprover
        from supervisor_totp
        where tenant_id = ?`,
     )
@@ -58,12 +61,14 @@ export function getSupervisorTotpSecretsLocal(): SupervisorTotpRow[] {
     secretBase32: string;
     displayName: string;
     roleKey: string;
+    ownerApprover: number;
   }>;
   return rows.map((row) => ({
     userId: row.userId,
     secretBase32: row.secretBase32,
     displayName: row.displayName,
     roleKey: row.roleKey,
+    ownerApprover: row.ownerApprover === 1,
   }));
 }
 

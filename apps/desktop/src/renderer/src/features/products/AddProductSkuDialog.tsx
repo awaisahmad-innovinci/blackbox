@@ -78,9 +78,6 @@ const emptyForm = {
   marginPercent: "",
   sellingPrice: "",
   saleDiscountPercent: "0",
-  reorderLevel: "0",
-  minimumStockLevel: "0",
-  maximumStockLevel: "",
   status: "active" as EntityStatus,
 };
 
@@ -180,12 +177,6 @@ export function AddProductSkuDialog({
           ) ?? "",
         sellingPrice: String(editingSku.sellingPrice),
         saleDiscountPercent: String(editingSku.saleDiscountPercent ?? 0),
-        reorderLevel: String(editingSku.reorderLevel),
-        minimumStockLevel: String(editingSku.minimumStockLevel),
-        maximumStockLevel:
-          editingSku.maximumStockLevel == null
-            ? ""
-            : String(editingSku.maximumStockLevel),
         status: editingSku.status,
       });
     } else {
@@ -393,15 +384,8 @@ export function AddProductSkuDialog({
       costPrice: Number(form.costPrice),
       gstPercent: Number(form.gstPercent || 0),
       sellingPrice: Number(form.sellingPrice),
-      reorderLevel: Number(form.reorderLevel),
-      minimumStockLevel: Number(form.minimumStockLevel),
-      maximumStockLevel:
-        form.maximumStockLevel.trim() === ""
-          ? null
-          : Number(form.maximumStockLevel),
     };
     for (const [key, val] of Object.entries(nums)) {
-      if (key === "maximumStockLevel" && val === null) continue;
       if (typeof val !== "number" || Number.isNaN(val) || val < 0) {
         setError(`${key} must be a non-negative number`);
         return;
@@ -434,9 +418,9 @@ export function AddProductSkuDialog({
         100,
         Math.max(0, Number(form.saleDiscountPercent) || 0),
       ),
-      reorderLevel: nums.reorderLevel,
-      minimumStockLevel: nums.minimumStockLevel,
-      maximumStockLevel: nums.maximumStockLevel,
+      reorderLevel: editingSku ? editingSku.reorderLevel : 0,
+      minimumStockLevel: editingSku ? editingSku.minimumStockLevel : 0,
+      maximumStockLevel: editingSku ? editingSku.maximumStockLevel : null,
       trackInventory: true,
       status: form.status,
     };
@@ -491,9 +475,9 @@ export function AddProductSkuDialog({
         saleType: body.saleType ?? FBR_STANDARD_SALE_TYPE,
         sellingPrice: body.sellingPrice,
         saleDiscountPercent: body.saleDiscountPercent ?? 0,
-        reorderLevel: body.reorderLevel ?? 0,
-        minimumStockLevel: body.minimumStockLevel ?? 0,
-        maximumStockLevel: body.maximumStockLevel ?? null,
+        reorderLevel: editingSku.reorderLevel,
+        minimumStockLevel: editingSku.minimumStockLevel,
+        maximumStockLevel: editingSku.maximumStockLevel,
         trackInventory: true,
         status: body.status ?? editingSku.status,
       };
@@ -957,28 +941,6 @@ export function AddProductSkuDialog({
             <p className="text-muted-foreground text-xs">
               Default discount on POS sale lines for this SKU (0–100).
             </p>
-          </div>
-          <div className="space-y-1.5">
-            <Label>Reorder level</Label>
-            <Input
-              value={form.reorderLevel}
-              onChange={(e) => setField("reorderLevel", e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Minimum stock</Label>
-            <Input
-              value={form.minimumStockLevel}
-              onChange={(e) => setField("minimumStockLevel", e.target.value)}
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label>Maximum stock</Label>
-            <Input
-              value={form.maximumStockLevel}
-              onChange={(e) => setField("maximumStockLevel", e.target.value)}
-              placeholder="optional"
-            />
           </div>
           <div className="space-y-1.5">
             <Label>Status</Label>

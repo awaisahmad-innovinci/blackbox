@@ -31,7 +31,6 @@ import { Label } from "@blackbox/ui/label";
 import {
   KEYBOARD_HINT_ENTER,
   KEYBOARD_HINT_SAVE,
-  KEYBOARD_HINT_SCAN,
   KeyboardHints,
 } from "@renderer/components/keyboard-hints";
 import { useConfirm } from "@renderer/components/confirm-provider";
@@ -1991,41 +1990,39 @@ export function SalePage() {
     onSave: () => {
       if (!saving && canPost) void onConfirm();
     },
-    onScan: focusScanInput,
-    onAddItem: () => {
-      if (tillBlocked) return;
-      if (warehouseId && !itemOpen && !scanBusy) setItemOpen(true);
-    },
   });
 
   useEffect(() => {
     if (loadingDraft) return;
 
     function onKeyDown(event: KeyboardEvent): void {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "b"
+      ) {
+        event.preventDefault();
+        focusScanInput();
+        return;
+      }
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
         return;
       }
       if (event.key === "F1") {
         event.preventDefault();
-        if (lines.length > 0) setRemoveScanOpen(true);
+        if (
+          !tillBlocked &&
+          warehouseId &&
+          !itemOpen &&
+          !focItemOpen &&
+          !scanBusy
+        ) {
+          setItemOpen(true);
+        }
         return;
       }
-      if (event.key === "F8") {
-        event.preventDefault();
-        if (lines.length > 0) setAdjustScanOpen(true);
-        return;
-      }
-      if (event.key === "F6") {
-        event.preventDefault();
-        if (canHold && !holding) void onHoldBill();
-        return;
-      }
-      if (event.key === "F7") {
-        event.preventDefault();
-        navigate("/sales/held");
-        return;
-      }
-      if (event.key === "F10") {
+      if (event.key === "F2") {
         event.preventDefault();
         if (
           !tillBlocked &&
@@ -2038,36 +2035,57 @@ export function SalePage() {
         }
         return;
       }
-      if (event.key === "F4") {
+      if (event.key === "F3") {
         event.preventDefault();
-        if (isSplitPayment) {
-          splitCashAmountRef.current?.focus();
-          splitCashAmountRef.current?.select();
-        } else {
-          paymentAmountRef.current?.focus();
-          paymentAmountRef.current?.select();
-        }
+        if (lines.length > 0) setRemoveScanOpen(true);
         return;
       }
-      if (event.key === "F2") {
+      if (event.key === "F4") {
         event.preventDefault();
-        if (amountDue > 0) selectPaymentMode("split");
+        if (lines.length > 0) setAdjustScanOpen(true);
         return;
       }
       if (event.key === "F5") {
         event.preventDefault();
+        if (canHold && !holding) void onHoldBill();
+        return;
+      }
+      if (event.key === "F6") {
+        event.preventDefault();
+        navigate("/sales/held");
+        return;
+      }
+      if (event.key === "F7") {
+        event.preventDefault();
         if (amountDue > 0) selectPaymentMode("cash");
+        return;
+      }
+      if (event.key === "F8") {
+        event.preventDefault();
+        if (amountDue > 0) selectPaymentMode("card");
         return;
       }
       if (event.key === "F9") {
         event.preventDefault();
-        if (amountDue > 0) selectPaymentMode("card");
+        if (amountDue > 0) selectPaymentMode("split");
       }
     }
 
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [loadingDraft, canHold, holding, navigate, payment, billTotal, lines.length, amountDue, isSplitPayment, warehouseId, itemOpen, focItemOpen, scanBusy, tillBlocked]);
+  }, [
+    loadingDraft,
+    canHold,
+    holding,
+    navigate,
+    lines.length,
+    amountDue,
+    warehouseId,
+    itemOpen,
+    focItemOpen,
+    scanBusy,
+    tillBlocked,
+  ]);
 
   if (loadingDraft) {
     return <p className="text-muted-foreground text-sm">Loading held bill…</p>;
@@ -2237,7 +2255,7 @@ export function SalePage() {
               className="h-11 text-base"
             />
             <p className="text-muted-foreground text-xs">
-              Rescanning the same SKU adds quantity. F2 focuses this field.
+              Rescanning the same SKU adds quantity. Ctrl+B focuses this field.
             </p>
           </div>
 
@@ -2249,7 +2267,7 @@ export function SalePage() {
               disabled={!warehouseId || itemOpen || scanBusy || tillBlocked}
               onClick={() => setItemOpen(true)}
             >
-              Add item (F3)
+              Add item (F1)
             </Button>
             <Button
               type="button"
@@ -2260,7 +2278,7 @@ export function SalePage() {
               }
               onClick={() => setFocItemOpen(true)}
             >
-              Add FOC (F10)
+              Add FOC (F2)
             </Button>
             <Button
               type="button"
@@ -2269,7 +2287,7 @@ export function SalePage() {
               disabled={lines.length === 0}
               onClick={() => setRemoveScanOpen(true)}
             >
-              Remove item (F1)
+              Remove item (F3)
             </Button>
             <Button
               type="button"
@@ -2278,7 +2296,7 @@ export function SalePage() {
               disabled={lines.length === 0}
               onClick={() => setAdjustScanOpen(true)}
             >
-              Adjust qty (F8)
+              Adjust qty (F4)
             </Button>
             <Button
               type="button"
@@ -2287,7 +2305,7 @@ export function SalePage() {
               disabled={!canHold || holding}
               onClick={() => void onHoldBill()}
             >
-              {holding ? "Holding…" : "Hold (F6)"}
+              {holding ? "Holding…" : "Hold (F5)"}
             </Button>
             <Button
               type="button"
@@ -2295,7 +2313,7 @@ export function SalePage() {
               size="sm"
               onClick={() => navigate("/sales/held")}
             >
-              Held bills (F7)
+              Held bills (F6)
             </Button>
             <Button
               type="button"
@@ -2572,7 +2590,7 @@ export function SalePage() {
                         size="sm"
                         onClick={() => selectPaymentMode("cash")}
                       >
-                        Cash (F5)
+                        Cash (F7)
                       </Button>
                       <Button
                         type="button"
@@ -2582,7 +2600,7 @@ export function SalePage() {
                         size="sm"
                         onClick={() => selectPaymentMode("card")}
                       >
-                        Card (F9)
+                        Card (F8)
                       </Button>
                       <Button
                         type="button"
@@ -2592,7 +2610,7 @@ export function SalePage() {
                         size="sm"
                         onClick={() => selectPaymentMode("split")}
                       >
-                        Split (F2)
+                        Split (F9)
                       </Button>
                     </div>
                   </div>
@@ -2758,9 +2776,9 @@ export function SalePage() {
 
       <KeyboardHints
         hints={[
-          KEYBOARD_HINT_SCAN,
+          "Ctrl+B scan",
           KEYBOARD_HINT_SAVE,
-          "F1 remove · F8 adjust qty · F4 tender · F5 cash · F2 split · F9 card · F6 hold · F7 held bills",
+          "F1 add · F2 FOC · F3 remove · F4 adjust qty · F5 hold · F6 held · F7 cash · F8 card · F9 split · F10 post",
           KEYBOARD_HINT_ENTER,
         ]}
       />

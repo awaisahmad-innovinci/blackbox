@@ -39,6 +39,8 @@
   --sidebar-border: oklch(0.9 0.01 240);
   --sidebar-ring: oklch(0.55 0.09 210);
   --surface-elevated: oklch(1 0 0);
+  --table: oklch(0.94 0.012 240);
+  --table-header: oklch(0.905 0.014 240);
 }
 
 .dark {
@@ -105,6 +107,8 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-surface-elevated: var(--surface-elevated);
+  --color-table: var(--table);
+  --color-table-header: var(--table-header);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -157,5 +161,22 @@
   select:focus-visible,
   textarea:not([data-slot="textarea"]):focus-visible {
     @apply border-ring ring-[3px] ring-ring/50 outline-none;
+  }
+}
+
+@layer components {
+  html:not(.dark) main table {
+    background-color: var(--table);
+  }
+
+  html:not(.dark) main table thead {
+    background-color: var(--table-header) !important;
+  }
+
+  html:not(.dark) main :is(.rounded-lg, .rounded-md).border:has(> table),
+  html:not(.dark)
+    main
+    :is(.rounded-lg, .rounded-md).border:has(> .overflow-x-auto > table) {
+    background-color: var(--table);
   }
 }

@@ -13,7 +13,7 @@ export function DataTable({
   return (
     <div
       className={cn(
-        "bb-surface overflow-hidden",
+        "bb-surface overflow-hidden bg-table dark:bg-card",
         className,
       )}
     >
@@ -41,7 +41,8 @@ export function THead({
   return (
     <thead
       className={cn(
-        "bg-muted/60 text-muted-foreground border-b text-xs font-medium tracking-wide uppercase",
+        "text-muted-foreground border-b text-xs font-medium tracking-wide uppercase",
+        "dark:bg-muted/60",
         className,
       )}
       {...props}
