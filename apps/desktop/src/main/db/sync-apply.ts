@@ -499,6 +499,14 @@ export function applyChange(change: SyncChangeDto): void {
       submittedAt: str(p.submittedAt, nowIso),
       createdAt: str(p.createdAt, nowIso),
       updatedAt: str(p.updatedAt, nowIso),
+      status: typeof p.status === "string" ? p.status : undefined,
+      resolvedAt:
+        p.resolvedAt == null || p.resolvedAt === "" ? null : str(p.resolvedAt),
+      resolvedByUserId:
+        p.resolvedByUserId == null || p.resolvedByUserId === ""
+          ? null
+          : str(p.resolvedByUserId),
+      resolvedByName: str(p.resolvedByName),
     });
     return;
   }

@@ -1638,6 +1638,43 @@ where units_per_purchase_unit > 0;
         on till_cash_injections (tenant_id, funded_by_user_id);
     `,
   },
+  {
+    id: "053_drawer_submission_status",
+    sql: `-- columns added in after()`,
+    after: (db) => {
+      const cols = (
+        db.prepare("pragma table_info(manager_drawer_submissions)").all() as {
+          name: string;
+        }[]
+      ).map((column) => column.name);
+      if (cols.length === 0) return;
+      if (!cols.includes("status")) {
+        db.exec(
+          `alter table manager_drawer_submissions add column status text not null default 'accepted'`,
+        );
+      }
+      if (!cols.includes("resolved_at")) {
+        db.exec(
+          `alter table manager_drawer_submissions add column resolved_at text`,
+        );
+      }
+      if (!cols.includes("resolved_by_user_id")) {
+        db.exec(
+          `alter table manager_drawer_submissions add column resolved_by_user_id text`,
+        );
+      }
+      if (!cols.includes("resolved_by_name")) {
+        db.exec(
+          `alter table manager_drawer_submissions add column resolved_by_name text not null default ''`,
+        );
+      }
+      db.exec(
+        `create index if not exists manager_drawer_submissions_pending_idx
+           on manager_drawer_submissions (tenant_id, status)
+           where status = 'pending'`,
+      );
+    },
+  },
 ];
 
 export function runLocalMigrations(db: Database.Database): void {

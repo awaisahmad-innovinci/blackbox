@@ -18,6 +18,8 @@ const SECTION_LABEL: Record<SyncCashLedgerSection, string> = {
   till_cash_injections: "till cash injections",
 };
 
+export const LAST_CASH_LEDGER_PULL_AT_KEY = "last_cash_ledger_pull_at";
+
 const PRELOAD_RESTART_MESSAGE =
   "Restart the desktop app to finish restore (preload update required).";
 
@@ -124,4 +126,12 @@ export async function runCashLedgerBootstrap(
     total: 1,
     message: "Cash ledger saved",
   });
+
+  const localDb = window.blackbox?.localDb;
+  if (localDb?.setSyncMeta) {
+    await localDb.setSyncMeta(
+      LAST_CASH_LEDGER_PULL_AT_KEY,
+      new Date().toISOString(),
+    );
+  }
 }
