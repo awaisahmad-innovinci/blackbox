@@ -15,7 +15,7 @@ export function DashboardHeaderActions() {
   if (cashierOnly) {
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" asChild>
+        <Button size="sm" asChild>
           <Link to="/sales/till">Open till</Link>
         </Button>
       </div>
@@ -25,7 +25,7 @@ export function DashboardHeaderActions() {
   if (showManagerDashboard) {
     return (
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" asChild>
+        <Button size="sm" asChild>
           <Link to="/cash-flow">
             {isOwner ? "Give cash" : "Cash flow"}
           </Link>

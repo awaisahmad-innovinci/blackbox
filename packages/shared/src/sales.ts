@@ -1,4 +1,7 @@
-import type { ManagerDrawerBalance } from "./cash-flow";
+import type {
+  ManagerDrawerBalance,
+  PendingOwnerPaymentRow,
+} from "./cash-flow";
 import type { TillStatus } from "./till";
 import type { FbrInvoiceStatus } from "./fbr";
 import { splitInclusiveGst } from "./inventory";
@@ -441,6 +444,8 @@ export interface OwnerBusinessOverview {
   drawers: ManagerDrawerBalance[];
   cashSubmittedToday: number;
   cashSubmissionsToday: CashSubmissionToday[];
+  /** Open manager submissions awaiting owner action. Not limited to today. */
+  pendingOwnerPayments: PendingOwnerPaymentRow[];
   /** Running owner drawer. Not limited to today. */
   ownerCashBalance: number;
   productCount: number;

@@ -20,9 +20,9 @@ export default function RootLayout({
       style={
         {
           "--font-sans":
-            'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
+            '"Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif',
           "--font-display":
-            'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
+            '"Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif',
         } as React.CSSProperties
       }
     >

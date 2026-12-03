@@ -87,9 +87,9 @@ function signOutButtonLabel(
 
 function navItemClass(active: boolean): string {
   return cn(
-    "inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+    "inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
     active
-      ? "bg-primary/10 text-primary"
+      ? "bg-accent text-primary"
       : "text-muted-foreground hover:bg-muted hover:text-foreground",
   );
 }
@@ -341,7 +341,7 @@ export function AppShell() {
               <p className="text-destructive text-sm">{catalog.error}</p>
               <button
                 type="button"
-                className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-md px-4 py-2 text-sm font-medium"
+                className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-full px-4 py-2 text-sm font-medium"
                 onClick={() => void retryDeviceRestore()}
               >
                 Retry restore
@@ -355,7 +355,7 @@ export function AppShell() {
 
   return (
     <div className="bg-background text-foreground flex min-h-screen flex-col">
-      <header className="border-border/80 bg-card/40 sticky top-0 z-10 border-b backdrop-blur-md">
+      <header className="border-border bg-card sticky top-0 z-10 border-b">
         <div className="mx-auto flex min-h-14 w-full max-w-none items-center gap-6 px-8 py-2 lg:px-10">
           <Link
             to="/"
@@ -466,7 +466,7 @@ export function AppShell() {
               onClick={() => void syncNow()}
               disabled={sync.syncing}
               className={cn(
-                "rounded-md px-2 py-1 text-xs font-medium transition-colors",
+                "rounded-xl px-2.5 py-1 text-xs font-medium transition-colors",
                 sync.lastError
                   ? "text-destructive hover:bg-destructive/10"
                   : "text-muted-foreground hover:bg-muted",
@@ -483,7 +483,7 @@ export function AppShell() {
             </button>
             <div className="flex flex-col items-end">
             <DropdownMenu>
-              <DropdownMenuTrigger className="text-muted-foreground hover:bg-muted hover:text-foreground rounded-md px-3 py-1.5 text-sm font-medium transition-colors">
+              <DropdownMenuTrigger className="text-muted-foreground hover:bg-muted hover:text-foreground rounded-xl px-3 py-1.5 text-sm font-medium transition-colors">
                 {user?.fullName ?? user?.username ?? "Account"}
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64">

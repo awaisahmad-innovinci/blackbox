@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type {
   CashierDashboardSummary,
   DashboardSummary,
@@ -6,8 +6,8 @@ import type {
   OwnerBusinessOverview,
 } from "@blackbox/shared";
 import { formatMoney } from "@blackbox/shared";
-import { Button } from "@blackbox/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@blackbox/ui/card";
+import { cn } from "@blackbox/ui/lib/utils";
 import { Skeleton } from "@blackbox/ui/skeleton";
 import { dashboardApi } from "@renderer/lib/api/dashboard";
 import { ApiError } from "@renderer/lib/api/client";
@@ -74,6 +74,48 @@ const CARDS: {
     hint: "Finished in the last 30 days",
   },
 ];
+
+function MetricStrip({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className="overflow-hidden rounded-2xl border border-border/80 bg-border/70 shadow-[0_12px_32px_-18px_oklch(0.28_0.03_50/0.16)]">
+      <div className={cn("grid gap-px", className)}>{children}</div>
+    </div>
+  );
+}
+
+function MetricCell({
+  label,
+  value,
+  hint,
+  loading,
+}: {
+  label: string;
+  value: ReactNode;
+  hint?: string;
+  loading?: boolean;
+}) {
+  return (
+    <div className="bg-card px-6 py-5">
+      <p className="text-muted-foreground text-sm font-medium">{label}</p>
+      {loading ? (
+        <Skeleton className="mt-3 h-9 w-28" />
+      ) : (
+        <p className="mt-2 text-3xl font-bold tracking-tight tabular-nums">
+          {value}
+        </p>
+      )}
+      {hint ? (
+        <p className="text-muted-foreground mt-1 text-xs">{hint}</p>
+      ) : null}
+    </div>
+  );
+}
 
 const CASHIER_CARDS: {
   key: keyof CashierDashboardSummary;
@@ -413,31 +455,21 @@ export function DashboardPage() {
       ) : null}
 
       {cashierOnly ? (
-        <div className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <MetricStrip className="sm:grid-cols-2 lg:grid-cols-3">
           {CASHIER_CARDS.map((card) => (
-            <Card key={card.key} className="gap-3 py-5">
-              <CardHeader className="px-5 pb-0">
-                <CardTitle className="text-muted-foreground text-sm font-medium">
-                  {card.label}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="px-5">
-                {loading ? (
-                  <Skeleton className="h-9 w-24" />
-                ) : (
-                  <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                    {card.format === "money"
-                      ? `Rs ${formatMoney(Number(cashierSummary?.[card.key] ?? 0))}`
-                      : (cashierSummary?.[card.key] ?? "—")}
-                  </p>
-                )}
-                <p className="text-muted-foreground mt-1 text-xs">{card.hint}</p>
-              </CardContent>
-            </Card>
+            <MetricCell
+              key={card.key}
+              label={card.label}
+              hint={card.hint}
+              loading={loading}
+              value={
+                card.format === "money"
+                  ? `Rs ${formatMoney(Number(cashierSummary?.[card.key] ?? 0))}`
+                  : (cashierSummary?.[card.key] ?? "—")
+              }
+            />
           ))}
-        </div>
-        </div>
+        </MetricStrip>
       ) : (
         <div className="space-y-8">
           {showManagerDashboard ? (
@@ -533,114 +565,56 @@ export function DashboardPage() {
                 </Card>
                 </div>
               ) : null}
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <Card className="gap-3 py-5">
-                  <CardHeader className="px-5 pb-0">
-                    <CardTitle className="text-muted-foreground text-sm font-medium">
-                      Sales
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-5">
-                    {loading ? (
-                      <Skeleton className="h-9 w-24" />
-                    ) : (
-                      <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                        Rs {formatMoney(managerSummary?.salesTotal ?? 0)}
-                      </p>
-                    )}
-                    <p className="text-muted-foreground mt-1 text-xs">
-                      {(managerSummary?.salesCount ?? 0) === 1
-                        ? "1 completed sale today, all cashiers"
-                        : `${managerSummary?.salesCount ?? 0} completed sales today, all cashiers`}
-                    </p>
-                  </CardContent>
-                </Card>
-                <Card className="gap-3 py-5">
-                  <CardHeader className="px-5 pb-0">
-                    <CardTitle className="text-muted-foreground text-sm font-medium">
-                      Cash payments
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-5">
-                    {loading ? (
-                      <Skeleton className="h-9 w-24" />
-                    ) : (
-                      <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                        Rs {formatMoney(managerSummary?.cashPayments ?? 0)}
-                      </p>
-                    )}
-                    <p className="text-muted-foreground mt-1 text-xs">
-                      Cash customers paid today
-                    </p>
-                  </CardContent>
-                </Card>
-                <Card className="gap-3 py-5">
-                  <CardHeader className="px-5 pb-0">
-                    <CardTitle className="text-muted-foreground text-sm font-medium">
-                      Card payments
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-5">
-                    {loading ? (
-                      <Skeleton className="h-9 w-24" />
-                    ) : (
-                      <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                        Rs {formatMoney(managerSummary?.cardPayments ?? 0)}
-                      </p>
-                    )}
-                    <p className="text-muted-foreground mt-1 text-xs">
-                    Card payments on posted sales
-                    </p>
-                  </CardContent>
-                </Card>
-                <Card className="gap-3 py-5">
-                  <CardHeader className="px-5 pb-0">
-                    <CardTitle className="text-muted-foreground text-sm font-medium">
-                      Refunds
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-5">
-                    {loading ? (
-                      <Skeleton className="h-9 w-24" />
-                    ) : (
-                      <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                        Rs {formatMoney(managerSummary?.refundTotal ?? 0)}
-                      </p>
-                    )}
-                    <p className="text-muted-foreground mt-1 text-xs">
-                      {(managerSummary?.refundCount ?? 0) === 1
-                        ? "1 completed refund today, all cashiers"
-                        : `${managerSummary?.refundCount ?? 0} completed refunds today, all cashiers`}
-                    </p>
-                  </CardContent>
-                </Card>
-              </div>
+              <MetricStrip className="sm:grid-cols-2 xl:grid-cols-4">
+                <MetricCell
+                  label="Sales"
+                  loading={loading}
+                  value={`Rs ${formatMoney(managerSummary?.salesTotal ?? 0)}`}
+                  hint={
+                    (managerSummary?.salesCount ?? 0) === 1
+                      ? "1 completed sale today, all cashiers"
+                      : `${managerSummary?.salesCount ?? 0} completed sales today, all cashiers`
+                  }
+                />
+                <MetricCell
+                  label="Cash payments"
+                  loading={loading}
+                  value={`Rs ${formatMoney(managerSummary?.cashPayments ?? 0)}`}
+                  hint="Cash customers paid today"
+                />
+                <MetricCell
+                  label="Card payments"
+                  loading={loading}
+                  value={`Rs ${formatMoney(managerSummary?.cardPayments ?? 0)}`}
+                  hint="Card payments on posted sales"
+                />
+                <MetricCell
+                  label="Refunds"
+                  loading={loading}
+                  value={`Rs ${formatMoney(managerSummary?.refundTotal ?? 0)}`}
+                  hint={
+                    (managerSummary?.refundCount ?? 0) === 1
+                      ? "1 completed refund today, all cashiers"
+                      : `${managerSummary?.refundCount ?? 0} completed refunds today, all cashiers`
+                  }
+                />
+              </MetricStrip>
               {isOwner ? null : (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <MetricStrip className="sm:grid-cols-2 lg:grid-cols-3">
                 {MANAGER_CARDS.map((card) => (
-                  <Card key={card.key} className="gap-3 py-5">
-                    <CardHeader className="px-5 pb-0">
-                      <CardTitle className="text-muted-foreground text-sm font-medium">
-                        {card.label}
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="px-5">
-                      {loading ? (
-                        <Skeleton className="h-9 w-24" />
-                      ) : (
-                        <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                          {card.format === "money"
-                            ? `Rs ${formatMoney(Number(managerSummary?.[card.key] ?? 0))}`
-                            : (managerSummary?.[card.key] ?? "—")}
-                        </p>
-                      )}
-                      <p className="text-muted-foreground mt-1 text-xs">
-                        {card.hint}
-                      </p>
-                    </CardContent>
-                  </Card>
+                  <MetricCell
+                    key={card.key}
+                    label={card.label}
+                    hint={card.hint}
+                    loading={loading}
+                    value={
+                      card.format === "money"
+                        ? `Rs ${formatMoney(Number(managerSummary?.[card.key] ?? 0))}`
+                        : (managerSummary?.[card.key] ?? "—")
+                    }
+                  />
                 ))}
-              </div>
+              </MetricStrip>
               )}
               {isOwner ? null : (
               <Card className="gap-3 py-5">
@@ -691,29 +665,17 @@ export function DashboardPage() {
 
           {showInventoryDashboard ? (
             <div className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <MetricStrip className="sm:grid-cols-2 lg:grid-cols-4">
               {CARDS.map((card) => (
-                <Card key={card.key} className="gap-3 py-5">
-                  <CardHeader className="px-5 pb-0">
-                    <CardTitle className="text-muted-foreground text-sm font-medium">
-                      {card.label}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-5">
-                    {loading ? (
-                      <Skeleton className="h-9 w-16" />
-                    ) : (
-                      <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                        {summary?.[card.key] ?? "—"}
-                      </p>
-                    )}
-                    <p className="text-muted-foreground mt-1 text-xs">
-                      {card.hint}
-                    </p>
-                  </CardContent>
-                </Card>
+                <MetricCell
+                  key={card.key}
+                  label={card.label}
+                  hint={card.hint}
+                  loading={loading}
+                  value={summary?.[card.key] ?? "—"}
+                />
               ))}
-              </div>
+              </MetricStrip>
             </div>
           ) : null}
         </div>

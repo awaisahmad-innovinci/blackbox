@@ -38,7 +38,7 @@ import { getInventoryInOutReport } from "@/lib/inventory-reports";
 import { useNotifyError } from "@blackbox/ui/notify";
 
 const FILTER_SELECT_CLASS =
-  "border-input bg-background h-9 rounded-md border px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50";
+  "border-input bg-card h-9 rounded-xl border px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
 function emptyReport(dateFrom: string, dateTo: string): InventoryInOutReport {
   return {

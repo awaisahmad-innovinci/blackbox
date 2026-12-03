@@ -22,10 +22,10 @@ export function Toaster() {
           key={item.id}
           role={item.kind === "error" ? "alert" : "status"}
           className={cn(
-            "rounded-lg px-4 py-3 text-sm leading-5 shadow-[0_10px_24px_-16px_oklch(0.22_0.025_250/0.35)]",
+            "rounded-lg border-y border-r border-border border-l-2 bg-card px-4 py-3 text-sm leading-5 text-foreground shadow-[0_8px_20px_-14px_oklch(0.22_0.025_250/0.28)]",
             item.kind === "error"
-              ? "bg-destructive text-destructive-foreground"
-              : "bg-success text-success-foreground",
+              ? "border-l-destructive"
+              : "border-l-success",
           )}
         >
           {item.message}

@@ -417,6 +417,7 @@ export type {
   ManagerDrawerBalance,
   DrawerPerson,
   CashFlowReport,
+  PendingOwnerPaymentRow,
   RecordCashExpenseRequest,
   RecordManagerDrawerOpeningRequest,
   BusinessPeriodBounds,
