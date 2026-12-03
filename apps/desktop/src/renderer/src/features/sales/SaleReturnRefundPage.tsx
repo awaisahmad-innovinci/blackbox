@@ -24,6 +24,7 @@ import { syncNow } from "@renderer/lib/sync/sync-status";
 import { useSession } from "@renderer/lib/session/context";
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
 import { usePageKeyboard } from "@renderer/lib/use-page-keyboard";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function SaleReturnRefundPage() {
   const { user } = useSession();
@@ -35,6 +36,7 @@ export function SaleReturnRefundPage() {
   const [loading, setLoading] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
 
   const completedLookupMessage =
     error?.startsWith("Already processed by") ?? false;
@@ -177,7 +179,7 @@ export function SaleReturnRefundPage() {
     <div className="mx-auto max-w-lg space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Refund return</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Cash Return</h1>
           <p className="text-muted-foreground mt-1 text-sm">
             Scan or enter a pending return voucher and pay cash from your till.
           </p>

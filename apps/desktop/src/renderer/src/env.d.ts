@@ -307,6 +307,14 @@ declare global {
           managerName: string;
           body: WithdrawTillRequest;
         }) => Promise<TillSessionDetail>;
+        injectCashTill: (input: {
+          id: string;
+          managerId: string;
+          managerName: string;
+          fundedByUserId: string;
+          fundedByName: string;
+          amount: number;
+        }) => Promise<TillSessionDetail>;
         collectCashByAmount: (input: {
           userId: string;
           userName: string;
@@ -579,7 +587,7 @@ declare global {
       totp?: {
         verifySupervisorCode: (
           code: string,
-          options?: { managerOnly?: boolean },
+          options?: { managerOnly?: boolean; ownerOnly?: boolean },
         ) => Promise<import("@blackbox/shared").TotpVerifySupervisorCodeResult>;
         replaceSupervisorCache: (
           entries: Array<{
@@ -587,6 +595,7 @@ declare global {
             secretBase32: string;
             displayName: string;
             roleKey: string;
+            ownerApprover: boolean;
           }>,
         ) => Promise<{ ok: true }>;
         listSupervisorUsers: () => Promise<string[]>;

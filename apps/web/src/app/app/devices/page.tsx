@@ -28,6 +28,7 @@ import {
   type DeviceDto,
 } from "@/lib/admin-api";
 import { toUserFacingError } from "@/lib/api-error";
+import { useNotifyError, useNotifySuccess } from "@blackbox/ui/notify";
 
 export default function DevicesPage() {
   const { hasPermission } = useAuth();
@@ -35,7 +36,9 @@ export default function DevicesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  useNotifySuccess(success);
   const [formError, setFormError] = useState<string | null>(null);
+  useNotifyError(formError);
   const [busy, setBusy] = useState(false);
   const [trustTarget, setTrustTarget] = useState<DeviceDto | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeviceDto | null>(null);

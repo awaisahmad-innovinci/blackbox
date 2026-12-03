@@ -17,6 +17,7 @@ import { RequirePermissions } from "../rbac/require-permissions.decorator";
 import {
   CloseTillDto,
   CollectTillCashByAmountDto,
+  InjectTillCashDto,
   ListTillsQueryDto,
   OpenTillDto,
   OpenTillForCashierDto,
@@ -98,6 +99,15 @@ export class TillsController {
     @Body() dto: WithdrawTillDto,
   ): Promise<TillSessionDetail> {
     return this.tills.collectCash(id, dto);
+  }
+
+  @Post(":id/inject-cash")
+  @RequirePermissions("till.manage")
+  injectCash(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() dto: InjectTillCashDto,
+  ): Promise<TillSessionDetail> {
+    return this.tills.injectCash(id, dto);
   }
 
   @Post(":id/reopen")

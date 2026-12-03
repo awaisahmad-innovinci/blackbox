@@ -18,6 +18,7 @@ import {
   FILTER_SELECT_CLASS,
   filterSelectProps,
 } from "@renderer/components/list-filter-nav";
+import { useNotifyError, useNotifyFeedback } from "@blackbox/ui/notify";
 
 type PosCardTerminalSettingsDialogProps = {
   open: boolean;
@@ -36,7 +37,9 @@ export function PosCardTerminalSettingsDialog({
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [message, setMessage] = useState<string | null>(null);
+  useNotifyFeedback(message);
 
   useEffect(() => {
     if (!open) return;

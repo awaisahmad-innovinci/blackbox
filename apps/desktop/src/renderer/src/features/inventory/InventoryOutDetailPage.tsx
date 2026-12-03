@@ -8,6 +8,7 @@ import { PrintButton } from "@renderer/components/print-button";
 import { PrintDocument } from "@renderer/components/print-document";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { loadInventoryOut } from "@renderer/lib/local-db/entity-source";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function InventoryOutDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -20,6 +21,7 @@ export function InventoryOutDetailPage() {
     seeded ?? null,
   );
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
 
   useEffect(() => {
     if (!id) return;
@@ -84,7 +86,7 @@ export function InventoryOutDetailPage() {
         </div>
       </div>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Overview</h2>
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
           <div>
@@ -102,10 +104,10 @@ export function InventoryOutDetailPage() {
         </dl>
       </section>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Bill</h2>
         <div className="border-border overflow-x-auto rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/40 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Barcode</th>
@@ -137,7 +139,7 @@ export function InventoryOutDetailPage() {
             </tbody>
           </table>
         </div>
-        <section className="ml-auto grid max-w-sm gap-2 text-sm">
+        <section className="bb-panel ml-auto grid max-w-sm gap-2 text-sm">
           <div className="flex justify-between gap-6">
             <span className="text-muted-foreground">Subtotal</span>
             <span className="tabular-nums">

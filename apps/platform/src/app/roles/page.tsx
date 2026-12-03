@@ -30,6 +30,7 @@ import {
   listRoles,
   type PlatformRole,
 } from "@/lib/api";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export default function RolesPage() {
   const router = useRouter();
@@ -37,11 +38,13 @@ export default function RolesPage() {
   const [roles, setRoles] = useState<PlatformRole[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [key, setKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  useNotifyError(formError);
 
   const load = useCallback(async (accessToken: string) => {
     setLoading(true);
@@ -130,7 +133,7 @@ export default function RolesPage() {
       {!loading && roles.length > 0 ? (
         <Card>
           <CardContent className="px-0">
-            <table className="w-full text-left text-sm">
+            <table className="bb-table w-full text-left text-sm">
               <thead className="text-muted-foreground">
                 <tr>
                   <th className="px-6 py-3 font-medium">Name</th>

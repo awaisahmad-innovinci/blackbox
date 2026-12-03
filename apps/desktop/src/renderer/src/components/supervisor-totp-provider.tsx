@@ -19,12 +19,18 @@ import {
 import { Input } from "@blackbox/ui/input";
 import { Label } from "@blackbox/ui/label";
 import { afterDialogClosed } from "@renderer/lib/on-dialog-open-change";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export type SupervisorTotpPromptResult =
   | { approved: false }
-  | { approved: true; supervisorUserId: string; supervisorDisplayName: string };
+  | {
+      approved: true;
+      supervisorUserId: string;
+      supervisorDisplayName: string;
+      code: string;
+    };
 
-type SupervisorTotpAudience = "manager" | "supervisor";
+type SupervisorTotpAudience = "manager" | "supervisor" | "owner";
 
 type PendingPrompt = {
   resolve: (result: SupervisorTotpPromptResult) => void;
@@ -45,6 +51,7 @@ export function SupervisorTotpProvider({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<PendingPrompt | null>(null);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [verifying, setVerifying] = useState(false);
 
   const finish = useCallback((result: SupervisorTotpPromptResult) => {
@@ -80,15 +87,21 @@ export function SupervisorTotpProvider({ children }: { children: ReactNode }) {
     setVerifying(true);
     setError(null);
     try {
+      const audience = pending?.audience ?? "supervisor";
       const result = await window.blackbox.totp.verifySupervisorCode(
         code.trim(),
-        pending?.audience === "manager" ? { managerOnly: true } : undefined,
+        audience === "manager"
+          ? { managerOnly: true }
+          : audience === "owner"
+            ? { ownerOnly: true }
+            : undefined,
       );
       if (result.ok) {
         finish({
           approved: true,
           supervisorUserId: result.userId,
           supervisorDisplayName: result.displayName,
+          code: code.trim(),
         });
         return;
       }
@@ -115,12 +128,16 @@ export function SupervisorTotpProvider({ children }: { children: ReactNode }) {
               <DialogTitle>
                 {pending.audience === "manager"
                   ? "Manager authentication code"
-                  : "Supervisor authentication code"}
+                  : pending.audience === "owner"
+                    ? "Owner authentication code"
+                    : "Supervisor authentication code"}
               </DialogTitle>
               <DialogDescription>
                 {pending.audience === "manager"
                   ? "Enter a manager authentication code to continue."
-                  : "Enter a valid Manager or Owner authentication code to continue."}
+                  : pending.audience === "owner"
+                    ? "Enter an owner authentication code to continue."
+                    : "Enter a valid Manager or Owner authentication code to continue."}
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-2">

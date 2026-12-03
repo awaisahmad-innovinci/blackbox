@@ -24,12 +24,15 @@ import {
 } from "@/lib/auth-api";
 import { resolvePostAuthPath } from "@/lib/onboarding";
 import { emailError, liveEmailError, livePasswordError } from "@blackbox/shared";
+import { useNotifyError, useNotifyFeedback } from "@blackbox/ui/notify";
 
 export function AuthLanding() {
   const { login, status, hasPermission } = useAuth();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [notice, setNotice] = useState<string | null>(null);
+  useNotifyFeedback(notice);
   const [loading, setLoading] = useState(false);
   const [forgotStep, setForgotStep] = useState<"request" | "reset" | null>(
     null,
@@ -39,6 +42,7 @@ export function AuthLanding() {
   const [forgotPassword, setForgotPassword] = useState("");
   const [forgotConfirm, setForgotConfirm] = useState("");
   const [forgotMessage, setForgotMessage] = useState<string | null>(null);
+  useNotifyFeedback(forgotMessage);
   const [forgotAttempted, setForgotAttempted] = useState(false);
 
   const forgotEmailErr = forgotAttempted

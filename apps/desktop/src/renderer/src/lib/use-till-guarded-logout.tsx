@@ -15,6 +15,7 @@ import { ConfirmDialog } from "@renderer/components/confirm-dialog";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { getTillLogoutBlockMessage } from "@renderer/lib/local-db/till-source";
 import { useSession } from "@renderer/lib/session/context";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function useTillGuardedLogout(): {
   requestLogout: () => Promise<void>;
@@ -27,6 +28,7 @@ export function useTillGuardedLogout(): {
   const [tillBlockMessage, setTillBlockMessage] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState<string | null>(null);
+  useNotifyError(logoutError);
 
   const requestLogout = useCallback(async () => {
     if (!user) return;

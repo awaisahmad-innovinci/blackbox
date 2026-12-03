@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { useNotifyError } from "@blackbox/ui/notify";
+import { Loader2, RefreshCw } from "lucide-react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@blackbox/ui/lib/utils";
 import { handleEnterNavKeyDown } from "@blackbox/ui/lib/form-keyboard";
@@ -59,9 +60,16 @@ const DEVICE_LABEL: Record<string, string> = {
   revoked: "Device revoked",
 };
 
-function formatFullSyncAt(iso: string): string {
+function formatLastSyncAt(iso: string): string {
   try {
-    return new Date(iso).toLocaleString();
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return iso;
+    const now = new Date();
+    const sameDay =
+      date.getFullYear() === now.getFullYear() &&
+      date.getMonth() === now.getMonth() &&
+      date.getDate() === now.getDate();
+    return sameDay ? date.toLocaleTimeString() : date.toLocaleString();
   } catch {
     return iso;
   }
@@ -79,9 +87,9 @@ function signOutButtonLabel(
 
 function navItemClass(active: boolean): string {
   return cn(
-    "inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+    "inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
     active
-      ? "bg-primary/10 text-primary"
+      ? "bg-accent text-primary"
       : "text-muted-foreground hover:bg-muted hover:text-foreground",
   );
 }
@@ -103,6 +111,7 @@ export function AppShell() {
   const sync = useSyncStatus();
   const appVersion = useAppVersion();
   const catalog = useCatalogSync();
+  useNotifyError(catalog.error);
   const seenDataVersion = useRef(sync.dataVersion);
   const loginRefresh = useRef<{
     armed: boolean;
@@ -111,7 +120,6 @@ export function AppShell() {
   } | null>(null);
   const [screenKey, setScreenKey] = useState(0);
   const [loginGate, setLoginGate] = useState(true);
-  const [refreshReady, setRefreshReady] = useState(false);
   const [lastFullSync, setLastFullSync] = useState<string | null>(null);
   const { requestLogout, logoutDialogs } = useTillGuardedLogout();
   const permissions = user?.permissions ?? [];
@@ -141,13 +149,12 @@ export function AppShell() {
 
   useEffect(() => {
     releaseStuckModalState({ retry: true });
-    setRefreshReady(false);
   }, [location.pathname]);
 
   useEffect(() => {
     if (sync.dataVersion === seenDataVersion.current) return;
     seenDataVersion.current = sync.dataVersion;
-    setRefreshReady(true);
+    setScreenKey((key) => key + 1);
   }, [sync.dataVersion]);
 
   useEffect(() => {
@@ -175,7 +182,6 @@ export function AppShell() {
     if (sync.lastSyncedAt && sync.lastSyncedAt !== pending.baseline) {
       seenDataVersion.current = sync.dataVersion;
       setScreenKey((key) => key + 1);
-      setRefreshReady(false);
     }
     setLoginGate(false);
   }, [sync.syncing, sync.lastSyncedAt, sync.dataVersion]);
@@ -335,7 +341,7 @@ export function AppShell() {
               <p className="text-destructive text-sm">{catalog.error}</p>
               <button
                 type="button"
-                className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-md px-4 py-2 text-sm font-medium"
+                className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-full px-4 py-2 text-sm font-medium"
                 onClick={() => void retryDeviceRestore()}
               >
                 Retry restore
@@ -349,7 +355,7 @@ export function AppShell() {
 
   return (
     <div className="bg-background text-foreground flex min-h-screen flex-col">
-      <header className="border-border/80 bg-card/40 sticky top-0 z-10 border-b backdrop-blur-md">
+      <header className="border-border bg-card sticky top-0 z-10 border-b">
         <div className="mx-auto flex min-h-14 w-full max-w-none items-center gap-6 px-8 py-2 lg:px-10">
           <Link
             to="/"
@@ -457,31 +463,10 @@ export function AppShell() {
             ) : null}
             <button
               type="button"
-              disabled={!refreshReady}
-              onClick={() => {
-                setScreenKey((key) => key + 1);
-                setRefreshReady(false);
-              }}
-              className={cn(
-                "rounded-md px-2 py-1 text-xs font-medium transition-colors",
-                refreshReady
-                  ? "bg-primary text-primary-foreground hover:bg-primary/90"
-                  : "text-muted-foreground cursor-default opacity-40",
-              )}
-              title={
-                refreshReady
-                  ? "Reload this screen with the latest synced data"
-                  : "Refresh becomes available after a sync"
-              }
-            >
-              Refresh
-            </button>
-            <button
-              type="button"
               onClick={() => void syncNow()}
               disabled={sync.syncing}
               className={cn(
-                "rounded-md px-2 py-1 text-xs font-medium transition-colors",
+                "rounded-xl px-2.5 py-1 text-xs font-medium transition-colors",
                 sync.lastError
                   ? "text-destructive hover:bg-destructive/10"
                   : "text-muted-foreground hover:bg-muted",
@@ -494,11 +479,11 @@ export function AppShell() {
                   ? `Sync issue${sync.pending ? ` · ${sync.pending} queued` : ""}`
                   : sync.pending
                     ? `${sync.pending} queued`
-                    : "Synced"}
+                    : "Sync"}
             </button>
             <div className="flex flex-col items-end">
             <DropdownMenu>
-              <DropdownMenuTrigger className="text-muted-foreground hover:bg-muted hover:text-foreground rounded-md px-3 py-1.5 text-sm font-medium transition-colors">
+              <DropdownMenuTrigger className="text-muted-foreground hover:bg-muted hover:text-foreground rounded-xl px-3 py-1.5 text-sm font-medium transition-colors">
                 {user?.fullName ?? user?.username ?? "Account"}
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64">
@@ -536,10 +521,17 @@ export function AppShell() {
                 {catalog.message}
               </p>
             ) : sync.lastSyncedAt || lastFullSync ? (
-              <p className="text-muted-foreground px-3 text-xs">
+              <p className="text-muted-foreground flex items-center gap-1.5 px-3 text-xs">
+                <RefreshCw
+                  aria-hidden
+                  className={cn(
+                    "size-3 shrink-0",
+                    sync.syncing && "animate-spin",
+                  )}
+                />
                 {sync.lastSyncedAt
-                  ? `Last sync ${formatFullSyncAt(sync.lastSyncedAt)}`
-                  : `Last full sync ${formatFullSyncAt(lastFullSync!)}`}
+                  ? `Last sync ${formatLastSyncAt(sync.lastSyncedAt)}`
+                  : `Last full sync ${formatLastSyncAt(lastFullSync!)}`}
               </p>
             ) : null}
             </div>

@@ -20,6 +20,7 @@ import {
   sellingFromPurchaseMarginGst,
   sellingGreaterThanCostWithGst,
 } from "@renderer/lib/sku-pricing";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 const SALE_GT_PIECE_COST =
   "Sale price must be greater than cost + GST per piece";
@@ -49,6 +50,7 @@ export function UpdateVendorSkuPriceDialog({
   const [marginPercent, setMarginPercent] = useState("");
   const [sellingPrice, setSellingPrice] = useState(String(currentSellingPrice));
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const gstPercentText = String(gstPercent ?? 0);
 
   const unitsPer = unitsPerPurchaseUnit > 0 ? unitsPerPurchaseUnit : 1;

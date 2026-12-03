@@ -26,6 +26,7 @@ import {
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
 import { defaultRouteForUser } from "@renderer/lib/sales-access";
 import { useSession } from "@renderer/lib/session/context";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function SaleReturnPickerPage() {
   const navigate = useNavigate();
@@ -44,6 +45,7 @@ export function SaleReturnPickerPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -202,7 +204,7 @@ export function SaleReturnPickerPage() {
         <p className="text-muted-foreground text-sm">No posted sales found.</p>
       ) : (
         <div className="rounded-lg border">
-          <table className="w-full text-sm">
+          <table className="bb-table w-full text-sm">
             <thead>
               <tr className="border-b bg-muted/40 text-left">
                 <th className="px-4 py-2">Bill #</th>

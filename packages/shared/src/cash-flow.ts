@@ -60,6 +60,49 @@ export interface CashCollectionRow {
   amount: number;
 }
 
+export type DrawerSubmissionStatus = "pending" | "accepted" | "rejected";
+
+/** Submissions that reduce manager drawer balance. */
+export const DRAWER_SUBMISSION_MANAGER_STATUSES: DrawerSubmissionStatus[] = [
+  "pending",
+  "accepted",
+];
+
+/** Submissions credited to owner drawer. */
+export const DRAWER_SUBMISSION_OWNER_CREDIT_STATUS: DrawerSubmissionStatus =
+  "accepted";
+
+export interface PendingOwnerPaymentRow {
+  id: string;
+  submittedAt: string;
+  managerUserId: string;
+  managerName: string;
+  amount: number;
+  status: "pending";
+}
+
+export type CashMovementKind =
+  | "till_collection"
+  | "till_opening"
+  | "till_cash_injection"
+  | "drawer_funding"
+  | "drawer_submission";
+
+export interface CashMovementRow {
+  id: string;
+  at: string;
+  kind: CashMovementKind;
+  managerUserId: string;
+  managerName: string;
+  /** Cashier for till events; "Owner" for drawer funding/submission */
+  counterpartyName: string;
+  ownerSide: "in" | "out" | null;
+  managerSide: "in" | "out" | null;
+  amount: number;
+  /** Only for till_collection */
+  status?: TillCollectionStatus;
+}
+
 export interface CashExpenseRow {
   id: string;
   at: string;
@@ -90,6 +133,8 @@ export type DrawerPerson = {
 export interface RecordManagerDrawerOpeningRequest {
   managerUserId: string;
   amount: number;
+  /** Owner TOTP at time of fund (required for online API). */
+  approvalCode: string;
 }
 
 export function managerDrawerBalance(parts: {
@@ -125,8 +170,11 @@ export interface CashFlowReport {
   periodTo: string;
   cashierCashSales: CashierCashSaleRow[];
   collections: CashCollectionRow[];
+  cashMovements: CashMovementRow[];
   expenses: CashExpenseRow[];
   drawers: ManagerDrawerBalance[];
+  /** Open manager→owner submissions awaiting owner action. Not limited to report dates. */
+  pendingOwnerPayments: PendingOwnerPaymentRow[];
   /** Running owner drawer. Zero unless the viewer is the owner. Not limited to the report dates. */
   ownerCashBalance: number;
 }

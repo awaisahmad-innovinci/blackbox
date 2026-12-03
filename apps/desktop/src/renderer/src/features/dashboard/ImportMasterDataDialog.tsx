@@ -21,6 +21,7 @@ import {
   MasterDataImportApiError,
 } from "@renderer/lib/api/inventory-imports";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
+import { notify } from "@blackbox/ui/notify";
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const EXPECTED_FILES = new Set<string>(MASTER_DATA_IMPORT_FILES);
@@ -131,6 +132,7 @@ export function ImportMasterDataDialog({
     );
     setSelection(next);
     setMessage(hint);
+    if (hint) notify.error(hint);
   }
 
   async function upload() {
@@ -147,13 +149,19 @@ export function ImportMasterDataDialog({
       setMessage(
         "Saved online. The local database will update in the background.",
       );
+      notify.success(
+        "Saved online. The local database will update in the background.",
+      );
       setSucceeded(true);
     } catch (error: unknown) {
       if (error instanceof MasterDataImportApiError) {
         setErrors(error.errors);
         setMessage(error.message);
+        notify.error(error.message);
       } else {
-        setMessage(getApiErrorMessage(error, "Failed to import master data"));
+        const failed = getApiErrorMessage(error, "Failed to import master data");
+        setMessage(failed);
+        notify.error(failed);
       }
     } finally {
       setBusy(false);

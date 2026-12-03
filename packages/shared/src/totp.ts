@@ -15,6 +15,8 @@ export type TotpSupervisorCacheEntry = {
   secret: string;
   fullName: string;
   roleKey: SupervisorRoleKey;
+  /** May approve owner-only actions (e.g. fund manager drawer). */
+  ownerApprover: boolean;
 };
 
 export type TotpSupervisorCacheResponse = {

@@ -58,6 +58,7 @@ import {
   formatReturnableAvailable,
   returnLineTotalFromPcs,
 } from "./vendor-return-line";
+import { useNotifyError, useNotifySuccess } from "@blackbox/ui/notify";
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
@@ -81,8 +82,10 @@ export function VendorReturnFormPage() {
   const [scanOpen, setScanOpen] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState<VendorReturnDetail | null>(null);
+  useNotifySuccess(success ? "Vendor return saved." : null);
   const [vendorPickOpen, setVendorPickOpen] = useState(false);
   const [vendorPickCandidates, setVendorPickCandidates] = useState<
     VendorReturnScanCandidate[]
@@ -507,7 +510,7 @@ export function VendorReturnFormPage() {
         </div>
       ) : null}
 
-      <FormEnterNav className={FORM_GRID}>
+      <FormEnterNav className={`bb-panel ${FORM_GRID}`}>
         <div className="space-y-1.5">
           <Label>Vendor</Label>
           <select
@@ -553,7 +556,7 @@ export function VendorReturnFormPage() {
         </div>
       </FormEnterNav>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <div className="flex items-center justify-between gap-4">
           <h2 className="text-lg font-medium">Items</h2>
           <div className="flex flex-wrap gap-2">
@@ -578,7 +581,7 @@ export function VendorReturnFormPage() {
           </div>
         </div>
         <FormEnterNav className="border-border overflow-x-auto rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-3 py-2 font-medium">Product</th>
@@ -741,7 +744,7 @@ export function VendorReturnFormPage() {
         ) : null}
       </section>
 
-      <section className="grid max-w-sm gap-2 text-sm sm:ml-auto">
+      <section className="bb-panel grid max-w-sm gap-2 text-sm sm:ml-auto">
         <div className="flex justify-between gap-6 border-t pt-2 font-medium">
           <span>Total</span>
           <span className="tabular-nums">{formatMoney(subtotal)}</span>

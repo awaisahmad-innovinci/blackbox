@@ -22,6 +22,7 @@ import {
 } from "@renderer/lib/focus-form-select";
 import { afterDialogClosed } from "@renderer/lib/on-dialog-open-change";
 import { createTaxonomy, type TaxonomyKind } from "./create-taxonomy";
+import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 const titles: Record<TaxonomyKind, string> = {
   brand: "Create Brand",
@@ -45,6 +46,7 @@ export function AddTaxonomyDialog({
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -89,6 +91,7 @@ export function AddTaxonomyDialog({
       setName("");
       setDescription("");
       onCreated(row);
+      notify.success("Saved.");
       restoreFocus();
     } catch (err: unknown) {
       setSaving(false);

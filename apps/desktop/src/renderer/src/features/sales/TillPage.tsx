@@ -31,6 +31,7 @@ import {
 } from "@renderer/components/till-denomination-form";
 import { useSupervisorTotp } from "@renderer/components/supervisor-totp-provider";
 import { CollectCashDialog } from "@renderer/features/sales/CollectCashDialog";
+import { InjectTillCashDialog } from "@renderer/features/sales/InjectTillCashDialog";
 import { OpenTillDialog } from "@renderer/features/sales/OpenTillDialog";
 import { PosCardTerminalSettingsDialog } from "@renderer/features/sales/PosCardTerminalSettingsDialog";
 import { PosPrinterSettingsDialog } from "@renderer/features/sales/PosPrinterSettingsDialog";
@@ -52,6 +53,7 @@ import { requireManagerTillWithdrawApproval } from "@renderer/lib/manager-approv
 import { useSession } from "@renderer/lib/session/context";
 import { defaultRouteForUser } from "@renderer/lib/sales-access";
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 function statusLabel(status: TillSessionDetail["status"]): string {
   if (status === "PENDING_APPROVAL") return "Pending approval";
@@ -74,12 +76,14 @@ export function TillPage() {
   const [managerItems, setManagerItems] = useState<TillListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [busy, setBusy] = useState(false);
   const [fundOpen, setFundOpen] = useState(false);
   const [cashiers, setCashiers] = useState<DrawerPerson[]>([]);
   const [cashierId, setCashierId] = useState("");
   const [fundAmount, setFundAmount] = useState("");
   const [fundError, setFundError] = useState<string | null>(null);
+  useNotifyError(fundError);
   const [managerDialog, setManagerDialog] = useState<
     | { kind: "collect"; tillId: string }
     | { kind: "withdraw"; tillId: string }
@@ -88,6 +92,11 @@ export function TillPage() {
   >(null);
   const [managerForm, setManagerForm] = useState(createEmptyTillFormState());
   const [collectDialogOpen, setCollectDialogOpen] = useState(false);
+  const [injectDialog, setInjectDialog] = useState<{
+    tillId: string;
+    tillName: string;
+    currentCashBalance: number;
+  } | null>(null);
   const [printerSettingsOpen, setPrinterSettingsOpen] = useState(false);
   const [cardTerminalSettingsOpen, setCardTerminalSettingsOpen] = useState(false);
   const [openingDrawer, setOpeningDrawer] = useState(false);
@@ -443,37 +452,65 @@ export function TillPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">My till</h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            Cash drawer session and balance
+            Cash in this till
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {showDrawerControls ? (
             <>
-              <Button
+              {/* <Button
                 variant="outline"
                 disabled={openingDrawer}
                 onClick={() => void onOpenDrawer()}
-              >
-                {openingDrawer ? "Opening…" : "Open drawer"}
-              </Button>
-              <Button
+              > */}
+                {/* {openingDrawer ? "Opening…" : "Open drawer"}
+              </Button> */}
+              {/* <Button
                 variant="outline"
                 onClick={() => setPrinterSettingsOpen(true)}
               >
                 Printer settings
-              </Button>
-              <Button
+              </Button> */}
+              {/* <Button
                 variant="outline"
                 onClick={() => setCardTerminalSettingsOpen(true)}
               >
                 Card terminal
-              </Button>
+              </Button> */}
             </>
           ) : null}
           {canRefund ? (
             <Button variant="outline" onClick={() => navigate("/sales/refund-return")}>
-              Refund return
+              Cash Return
             </Button>
+          ) : null}
+          {!canManageTill &&
+          session &&
+          (session.status === "OPEN" || session.status === "CLOSED_LIMIT") ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setCollectDialogOpen(true)}
+              >
+                Withdraw cash
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() =>
+                  setInjectDialog({
+                    tillId: session.id,
+                    tillName: session.tillName,
+                    currentCashBalance: session.currentCashBalance,
+                  })
+                }
+              >
+                Add cash
+              </Button>
+            </>
           ) : null}
           <Button variant="outline" onClick={() => navigate("/sales/new")}>
             Back to sale
@@ -512,27 +549,16 @@ export function TillPage() {
             ) : null}
           </div>
 
-          {!canManageTill &&
-          (session.status === "OPEN" || session.status === "CLOSED_LIMIT") ? (
+          {!canManageTill && session.status === "OPEN" ? (
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 variant="outline"
                 disabled={busy}
-                onClick={() => setCollectDialogOpen(true)}
+                onClick={() => setCloseDialogOpen(true)}
               >
-                Withdraw cash
+                Close till
               </Button>
-              {session.status === "OPEN" ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => setCloseDialogOpen(true)}
-                >
-                  Close till
-                </Button>
-              ) : null}
             </div>
           ) : null}
 
@@ -616,7 +642,7 @@ export function TillPage() {
             </p>
           ) : (
             <div className="overflow-hidden rounded-lg border">
-              <table className="w-full text-left text-sm">
+              <table className="bb-table w-full text-left text-sm">
                 <thead className="bg-muted/40 text-muted-foreground">
                   <tr>
                     <th className="px-4 py-3 font-medium">Till</th>
@@ -646,20 +672,36 @@ export function TillPage() {
                             </Button>
                           ) : null}
                           {row.status === "OPEN" || row.status === "CLOSED_LIMIT" ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={busy}
-                              onClick={() => {
-                                setManagerDialog({
-                                  kind: "collect",
-                                  tillId: row.id,
-                                });
-                                setManagerForm(createEmptyTillFormState());
-                              }}
-                            >
-                              Collect cash
-                            </Button>
+                            <>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() => {
+                                  setManagerDialog({
+                                    kind: "collect",
+                                    tillId: row.id,
+                                  });
+                                  setManagerForm(createEmptyTillFormState());
+                                }}
+                              >
+                                Collect cash
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() =>
+                                  setInjectDialog({
+                                    tillId: row.id,
+                                    tillName: row.tillName,
+                                    currentCashBalance: row.currentCashBalance,
+                                  })
+                                }
+                              >
+                                Add cash
+                              </Button>
+                            </>
                           ) : null}
                           {row.status === "CLOSED_LIMIT" ? (
                             <Button
@@ -936,6 +978,21 @@ export function TillPage() {
           cashierName={user.fullName?.trim() || user.username}
           requireApproval={requireTillWithdrawApproval}
           onSuccess={(updated) => setSession(updated)}
+        />
+      ) : null}
+
+      {user && injectDialog ? (
+        <InjectTillCashDialog
+          open={injectDialog != null}
+          onOpenChange={(open) => {
+            if (!open) setInjectDialog(null);
+          }}
+          tillId={injectDialog.tillId}
+          tillName={injectDialog.tillName}
+          currentCashBalance={injectDialog.currentCashBalance}
+          managerId={user.id}
+          managerName={user.fullName?.trim() || user.username}
+          onSuccess={refresh}
         />
       ) : null}
 

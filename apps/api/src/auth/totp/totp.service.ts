@@ -21,6 +21,7 @@ import { UserTotp } from "../../db/entities/user-totp.entity";
 import { User } from "../../db/entities/user.entity";
 import { UserRole } from "../../db/entities/user-role.entity";
 import { decryptTotpSecret, encryptTotpSecret } from "./totp-crypto";
+import { PermissionsService } from "../../rbac/permissions.service";
 
 const SUPERVISOR_ROLE_KEYS = ["OWNER", "MANAGER"] as const;
 
@@ -36,6 +37,7 @@ export class TotpService {
     private readonly userRoles: Repository<UserRole>,
     @InjectRepository(Role)
     private readonly roles: Repository<Role>,
+    private readonly permissions: PermissionsService,
   ) {}
 
   private encryptionKey(): string {
@@ -243,11 +245,75 @@ export class TotpService {
       ]),
     );
 
+    const ownerApproverByUserId = new Map<string, boolean>();
+    await Promise.all(
+      supervisorUserIds.map(async (userId) => {
+        const perms = await this.permissions.getPermissionsForUser(
+          userId,
+          tenantId,
+        );
+        ownerApproverByUserId.set(userId, perms.includes("web.access"));
+      }),
+    );
+
     return rows.map((row) => ({
       userId: row.userId,
       secret: decryptTotpSecret(row.secretCiphertext, key),
       fullName: nameById.get(row.userId) ?? "Manager",
       roleKey: roleKeyByUserId.get(row.userId) ?? "OWNER",
+      ownerApprover: ownerApproverByUserId.get(row.userId) ?? false,
     }));
+  }
+
+  async verifyOwnerApprovalCode(
+    tenantId: string,
+    code: string,
+  ): Promise<{ userId: string; displayName: string }> {
+    const trimmed = code.trim();
+    if (!/^\d{6}$/.test(trimmed)) {
+      throw new BadRequestException("Enter a 6-digit code");
+    }
+
+    const entries = await this.listSupervisorSecretsForDevice(tenantId);
+    const ownerApprovers = entries.filter((row) => row.ownerApprover);
+    if (ownerApprovers.length === 0) {
+      throw new BadRequestException(
+        "No owner authentication codes are configured. Set up an authentication code for an Owner account.",
+      );
+    }
+
+    for (const row of ownerApprovers) {
+      const totp = new TOTP({
+        secret: Secret.fromBase32(row.secret),
+        algorithm: "SHA1",
+        digits: 6,
+        period: 30,
+      });
+      const delta = totp.validate({ token: trimmed, window: 1 });
+      if (delta !== null) {
+        return {
+          userId: row.userId,
+          displayName: row.fullName.trim() || "Owner",
+        };
+      }
+    }
+
+    for (const row of entries) {
+      if (row.ownerApprover) continue;
+      const totp = new TOTP({
+        secret: Secret.fromBase32(row.secret),
+        algorithm: "SHA1",
+        digits: 6,
+        period: 30,
+      });
+      const delta = totp.validate({ token: trimmed, window: 1 });
+      if (delta !== null) {
+        throw new BadRequestException(
+          "An owner authentication code is required.",
+        );
+      }
+    }
+
+    throw new BadRequestException("Invalid authentication code");
   }
 }

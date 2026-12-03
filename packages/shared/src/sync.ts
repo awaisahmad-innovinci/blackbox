@@ -68,6 +68,7 @@ export const SYNC_CASH_LEDGER_SECTIONS = [
   "cash_expenses",
   "till_sessions",
   "till_withdrawals",
+  "till_cash_injections",
 ] as const;
 
 export type SyncCashLedgerSection =
@@ -114,6 +115,7 @@ export type PurchasingEntityType =
   | "sale_return"
   | "till_session"
   | "till_withdrawal"
+  | "till_cash_injection"
   | "cash_expense"
   | "owner_cash_entry"
   | "manager_drawer_opening"
@@ -263,6 +265,7 @@ export function streamForEntity(entityType: SyncEntityType): SyncStream {
     entityType === "sale_return" ||
     entityType === "till_session" ||
     entityType === "till_withdrawal" ||
+    entityType === "till_cash_injection" ||
     entityType === "cash_expense" ||
     entityType === "owner_cash_entry" ||
     entityType === "manager_drawer_opening" ||

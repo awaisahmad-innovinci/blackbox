@@ -37,6 +37,7 @@ import {
   type TaxonomyCreatedDetail,
   useTaxonomyCreatedListener,
 } from "@renderer/lib/taxonomy-created-sync";
+import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 function emptyForm() {
   return {
@@ -61,6 +62,7 @@ export function AddProductDialog({
   const [categories, setCategories] = useState<Category[]>([]);
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [saving, setSaving] = useState(false);
   const [taxonomyDialog, setTaxonomyDialog] = useState<{
     kind: TaxonomyKind;
@@ -173,6 +175,7 @@ export function AddProductDialog({
         setSaving(false);
         setForm(emptyForm());
         onCreated(local, false);
+        notify.success("Product saved.");
         return;
       } catch (err: unknown) {
         setSaving(false);
@@ -217,6 +220,7 @@ export function AddProductDialog({
           setSaving(false);
           setForm(emptyForm());
           onCreated(local, false);
+          notify.success("Product saved.");
           return;
         } catch {
           /* fall through */
@@ -237,6 +241,7 @@ export function AddProductDialog({
     setSaving(false);
     setForm(emptyForm());
     onCreated(saved, cacheWarning);
+    if (!cacheWarning) notify.success("Product saved.");
   }
 
   return (

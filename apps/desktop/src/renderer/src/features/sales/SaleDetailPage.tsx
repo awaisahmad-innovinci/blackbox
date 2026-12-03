@@ -14,6 +14,7 @@ import { useSalesAccess } from "@renderer/lib/use-sales-access";
 import { defaultRouteForUser } from "@renderer/lib/sales-access";
 import { SaleThermalReceipt, type SaleReturnCreditReceipt } from "./sale-thermal-receipt";
 import { useSession } from "@renderer/lib/session/context";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function SaleDetailPage() {
   const { id = "" } = useParams();
@@ -28,6 +29,7 @@ export function SaleDetailPage() {
     useState<SaleReturnCreditReceipt | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [submittingFbr, setSubmittingFbr] = useState(false);
   const [discarding, setDiscarding] = useState(false);
 

@@ -39,6 +39,9 @@ export class RecordManagerDrawerOpeningDto {
   @IsNumber()
   @Min(0.0001)
   amount!: number;
+
+  @Matches(/^\d{6}$/)
+  approvalCode!: string;
 }
 
 export class RecordOwnerCashDto {

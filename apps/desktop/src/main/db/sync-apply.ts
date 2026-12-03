@@ -71,7 +71,11 @@ import {
 import { upsertInventoryOutReturnLocal } from "./inventory-out-returns-local";
 import { upsertSaleLocal } from "./sales-local";
 import { upsertSaleReturnLocal } from "./sale-returns-local";
-import { upsertTillSessionLocal, upsertTillWithdrawalLocal } from "./till-local";
+import {
+  applyTillCashInjectionFromSync,
+  upsertTillSessionLocal,
+  upsertTillWithdrawalLocal,
+} from "./till-local";
 import { upsertVendorReturnLocal } from "./vendor-returns-local";
 import { getPurchaseOrderLocal, getSaleLocal } from "./entity-get-local";
 import {
@@ -749,6 +753,19 @@ export function applyChange(change: SyncChangeDto): void {
       fundedByUserId: (p.fundedByUserId as string | null | undefined) ?? null,
       createdAt: str(p.createdAt, now),
       updatedAt: str(p.updatedAt, now),
+    });
+    return;
+  }
+  if (change.entityType === "till_cash_injection") {
+    applyTillCashInjectionFromSync({
+      id: change.entityId,
+      tillSessionId: str(p.tillSessionId),
+      fundedByUserId: str(p.fundedByUserId),
+      fundedByName: str(p.fundedByName),
+      injectedByUserId: str(p.injectedByUserId),
+      injectedByName: str(p.injectedByName),
+      amount: Number(p.amount ?? 0),
+      createdAt: str(p.createdAt, now),
     });
     return;
   }

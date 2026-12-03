@@ -8,6 +8,7 @@ import { ApiError, getApiErrorMessage } from "@renderer/lib/api/client";
 import { BrandLogo } from "@renderer/components/brand-logo";
 import { useAppVersion } from "@renderer/lib/app-version";
 import { useSession } from "@renderer/lib/session/context";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 const REINSTALL_HINT =
   " If you reinstalled the app, ask your admin to revoke the old device in web admin → Devices, then try again.";
@@ -18,6 +19,7 @@ export function SignInPage() {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [busy, setBusy] = useState(false);
 
   async function onSubmit(event: FormEvent) {
