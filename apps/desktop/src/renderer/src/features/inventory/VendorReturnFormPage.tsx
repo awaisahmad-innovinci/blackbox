@@ -510,7 +510,7 @@ export function VendorReturnFormPage() {
         </div>
       ) : null}
 
-      <FormEnterNav className={FORM_GRID}>
+      <FormEnterNav className={`bb-panel ${FORM_GRID}`}>
         <div className="space-y-1.5">
           <Label>Vendor</Label>
           <select
@@ -556,7 +556,7 @@ export function VendorReturnFormPage() {
         </div>
       </FormEnterNav>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <div className="flex items-center justify-between gap-4">
           <h2 className="text-lg font-medium">Items</h2>
           <div className="flex flex-wrap gap-2">
@@ -744,7 +744,7 @@ export function VendorReturnFormPage() {
         ) : null}
       </section>
 
-      <section className="grid max-w-sm gap-2 text-sm sm:ml-auto">
+      <section className="bb-panel grid max-w-sm gap-2 text-sm sm:ml-auto">
         <div className="flex justify-between gap-6 border-t pt-2 font-medium">
           <span>Total</span>
           <span className="tabular-nums">{formatMoney(subtotal)}</span>

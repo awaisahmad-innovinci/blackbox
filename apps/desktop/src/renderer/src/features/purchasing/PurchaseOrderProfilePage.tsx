@@ -204,7 +204,7 @@ export function PurchaseOrderProfilePage() {
           </div>
         </div>
 
-        <section className="space-y-3">
+        <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Overview</h2>
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
           <div>
@@ -233,7 +233,7 @@ export function PurchaseOrderProfilePage() {
         </dl>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <h2 className="text-lg font-medium">Items</h2>
         <div className="border-border overflow-hidden rounded-lg border">
           <table className="bb-table w-full text-left text-sm">
@@ -308,7 +308,7 @@ export function PurchaseOrderProfilePage() {
         vendorName={po.vendorName}
       />
 
-      <section className="grid max-w-sm gap-2 text-sm sm:ml-auto">
+      <section className="bb-panel grid max-w-sm gap-2 text-sm sm:ml-auto">
         <div className="flex justify-between gap-6 border-t pt-2 font-medium">
           <span>Total</span>
           <span className="tabular-nums">{formatMoney(po.total)}</span>

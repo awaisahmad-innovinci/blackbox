@@ -345,7 +345,7 @@ export function TaxonomyFormPage({
         </div>
       ) : null}
 
-      <FormEnterNav className="grid max-w-xl gap-4">
+      <FormEnterNav className="bb-panel grid max-w-xl gap-4">
         <div className="space-y-1.5">
           <Label htmlFor="name">Name *</Label>
           <Input

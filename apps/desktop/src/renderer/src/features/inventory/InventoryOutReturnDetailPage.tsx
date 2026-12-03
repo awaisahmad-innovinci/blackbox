@@ -66,7 +66,7 @@ export function InventoryOutReturnDetailPage() {
         </Button>
       </div>
 
-      <dl className="grid gap-3 text-sm sm:grid-cols-2">
+      <dl className="bb-panel grid gap-3 text-sm sm:grid-cols-2">
         <div>
           <dt className="text-muted-foreground">Warehouse</dt>
           <dd>{detail.warehouseName}</dd>
@@ -81,7 +81,7 @@ export function InventoryOutReturnDetailPage() {
         </div>
       </dl>
 
-      <div className="rounded-lg border">
+      <div className="bb-panel overflow-hidden p-0">
         <table className="bb-table w-full text-sm">
           <thead>
             <tr className="border-b bg-muted/40 text-left">

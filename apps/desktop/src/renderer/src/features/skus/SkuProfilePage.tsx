@@ -632,7 +632,7 @@ export function SkuProfilePage() {
         </div>
       </div>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Overview</h2>
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
           <div>
@@ -684,7 +684,7 @@ export function SkuProfilePage() {
         </dl>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-medium">Barcodes</h2>
           <Button
@@ -740,7 +740,7 @@ export function SkuProfilePage() {
         </div>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-medium">Inventory by warehouse</h2>
           {sku.trackInventory &&
@@ -795,7 +795,7 @@ export function SkuProfilePage() {
         </div>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <h2 className="text-lg font-medium">Suppliers</h2>
         <div className="border-border overflow-hidden rounded-lg border">
           <table className="bb-table w-full text-left text-sm">

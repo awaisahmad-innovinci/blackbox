@@ -523,7 +523,7 @@ export function PurchaseOrderFormPage() {
           vendor and warehouse, then add SKUs supplied by that vendor.
         </p>
 
-      <section className={FORM_GRID}>
+      <section className={`bb-panel ${FORM_GRID}`}>
         <div className="space-y-1.5">
           <Label htmlFor="po-order-date">Order date</Label>
           <Input
@@ -609,7 +609,7 @@ export function PurchaseOrderFormPage() {
         </div>
       </section>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-medium">Order items</h2>
           <div className="no-print flex flex-wrap gap-2">
@@ -779,7 +779,7 @@ export function PurchaseOrderFormPage() {
         />
       ) : null}
 
-      <section className="grid max-w-sm gap-2 text-sm sm:ml-auto">
+      <section className="bb-panel grid max-w-sm gap-2 text-sm sm:ml-auto">
         <div className="flex justify-between gap-6 border-t pt-2 font-medium">
           <span>Total</span>
           <span className="tabular-nums">{formatMoney(subtotal)}</span>

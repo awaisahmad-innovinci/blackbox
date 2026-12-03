@@ -325,7 +325,7 @@ export function ProductProfilePage() {
         </div>
       ) : null}
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Overview</h2>
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
           <div>
@@ -357,7 +357,7 @@ export function ProductProfilePage() {
         </dl>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <h2 className="text-lg font-medium">SKUs</h2>
         <div className="border-border overflow-hidden rounded-lg border">
           <table className="bb-table w-full text-left text-sm">
@@ -429,7 +429,7 @@ export function ProductProfilePage() {
         </div>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-medium">Suppliers</h2>
           <Button
@@ -501,7 +501,7 @@ export function ProductProfilePage() {
         </div>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <h2 className="text-lg font-medium">Inventory</h2>
         <div className="border-border overflow-hidden rounded-lg border">
           <table className="bb-table w-full text-left text-sm">
@@ -554,7 +554,7 @@ export function ProductProfilePage() {
         </div>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <h2 className="text-lg font-medium">Stock history</h2>
         <div className="border-border overflow-hidden rounded-lg border">
           <table className="bb-table w-full text-left text-sm">

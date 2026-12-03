@@ -350,7 +350,7 @@ export function VendorProfilePage() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <BackButton to="/vendors" />
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight uppercase">
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight">
             {vendor.name}
           </h1>
           <p className="text-muted-foreground mt-1 text-sm">{vendor.vendorCode}</p>
@@ -377,7 +377,7 @@ export function VendorProfilePage() {
         )}
       </div>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Overview</h2>
         <dl className="grid gap-3 sm:grid-cols-2 text-sm">
           <div>
@@ -399,7 +399,7 @@ export function VendorProfilePage() {
         </dl>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <h2 className="text-lg font-medium">Contacts</h2>
         <div className="grid gap-6 sm:grid-cols-2">
           {contactBlock(vendor, "PRIMARY", "Primary Contact")}
@@ -409,7 +409,7 @@ export function VendorProfilePage() {
         </div>
       </section>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Address</h2>
         <dl className="grid gap-3 sm:grid-cols-2 text-sm">
           <div className="sm:col-span-2">
@@ -437,7 +437,7 @@ export function VendorProfilePage() {
         </dl>
       </section>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Commercial Information</h2>
         <dl className="grid gap-3 sm:grid-cols-2 text-sm">
           <div>
@@ -467,7 +467,7 @@ export function VendorProfilePage() {
         </dl>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-lg font-medium">Ledger</h2>
@@ -589,7 +589,7 @@ export function VendorProfilePage() {
         </div>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-medium">Supplied SKUs</h2>
           <Button size="sm" onClick={() => setAddSkuOpen(true)}>
@@ -645,7 +645,7 @@ export function VendorProfilePage() {
         </div>
       </section>
 
-      <section className="space-y-2">
+      <section className="bb-panel space-y-2">
         <h2 className="text-lg font-medium">Purchase Orders</h2>
         <p className="text-muted-foreground text-sm">Coming in a later phase.</p>
       </section>

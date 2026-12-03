@@ -391,7 +391,7 @@ export function InventoryOutPage() {
           </div>
         </div>
 
-        <section className="space-y-3">
+        <section className="bb-panel space-y-3">
           <h2 className="text-lg font-medium">Overview</h2>
           <dl className="grid gap-3 text-sm sm:grid-cols-2">
             <div>
@@ -444,7 +444,7 @@ export function InventoryOutPage() {
         </div>
       ) : null}
 
-      <FormEnterNav className={FORM_GRID}>
+      <FormEnterNav className={`bb-panel ${FORM_GRID}`}>
         <div className="space-y-1.5">
           <Label htmlFor="warehouse">Warehouse</Label>
           <select
@@ -488,7 +488,7 @@ export function InventoryOutPage() {
         </div>
       </FormEnterNav>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-medium">Bill</h2>
           <div className="flex flex-wrap gap-2">
@@ -646,7 +646,7 @@ export function InventoryOutPage() {
           </table>
         </FormEnterNav>
 
-        <section className="ml-auto grid max-w-sm gap-2 text-sm">
+        <section className="bb-panel ml-auto grid max-w-sm gap-2 text-sm">
           <div className="flex justify-between gap-6">
             <span className="text-muted-foreground">Subtotal</span>
             <span className="tabular-nums">{formatMoney(subtotal)}</span>
@@ -729,7 +729,7 @@ function InventoryOutBillTable({
   total: number;
 }) {
   return (
-    <section className="space-y-3">
+    <section className="bb-panel space-y-3">
       <h2 className="text-lg font-medium">Bill</h2>
       <div className="border-border overflow-x-auto rounded-lg border">
         <table className="bb-table w-full text-left text-sm">
@@ -761,7 +761,7 @@ function InventoryOutBillTable({
           </tbody>
         </table>
       </div>
-      <section className="ml-auto grid max-w-sm gap-2 text-sm">
+      <section className="bb-panel ml-auto grid max-w-sm gap-2 text-sm">
         <div className="flex justify-between gap-6">
           <span className="text-muted-foreground">Subtotal</span>
           <span className="tabular-nums">{formatMoney(subtotal)}</span>

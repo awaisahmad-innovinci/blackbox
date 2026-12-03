@@ -340,7 +340,7 @@ export function InventoryOutReturnFormPage() {
         </p>
       </div>
 
-      <div className={FORM_GRID}>
+      <div className={`bb-panel ${FORM_GRID}`}>
         <div className="space-y-2">
           <Label htmlFor="warehouse">Warehouse</Label>
           <select
@@ -402,7 +402,7 @@ export function InventoryOutReturnFormPage() {
         </div>
       ) : null}
 
-      <div className="rounded-lg border">
+      <div className="bb-panel overflow-hidden p-0">
         <table className="bb-table w-full text-sm">
           <thead>
             <tr className="border-b bg-muted/40 text-left">

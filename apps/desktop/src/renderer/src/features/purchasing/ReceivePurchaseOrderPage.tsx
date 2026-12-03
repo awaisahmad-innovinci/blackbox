@@ -1021,7 +1021,7 @@ export function ReceivePurchaseOrderPage() {
         </p>
       </div>
 
-      <section className={FORM_GRID}>
+      <section className={`bb-panel ${FORM_GRID}`}>
         <div className="space-y-1.5">
           <Label>Purchase Order</Label>
           <Input value={header.poNumber} disabled />
@@ -1050,7 +1050,7 @@ export function ReceivePurchaseOrderPage() {
 
       <FormEnterNav className="space-y-6">
         {pendingReturns.length > 0 ? (
-          <section className="space-y-3">
+          <section className="bb-panel space-y-3">
             <div>
               <h2 className="text-lg font-medium">Pending returns</h2>
               <p className="text-muted-foreground text-sm">
@@ -1123,7 +1123,7 @@ export function ReceivePurchaseOrderPage() {
           </section>
         ) : null}
 
-        <section className="space-y-3">
+        <section className="bb-panel space-y-3">
           <h2 className="text-lg font-medium">Items</h2>
           <div className="border-border overflow-x-auto rounded-lg border">
             <table className="bb-table w-full text-left text-sm">
@@ -1287,7 +1287,7 @@ export function ReceivePurchaseOrderPage() {
         </section>
       </FormEnterNav>
 
-      <section className="grid max-w-sm gap-3 text-sm sm:ml-auto">
+      <section className="bb-panel grid max-w-sm gap-3 text-sm sm:ml-auto">
         <div className="flex justify-between gap-6">
           <span className="text-muted-foreground">Subtotal</span>
           <span className="tabular-nums">{formatMoney(subtotal)}</span>

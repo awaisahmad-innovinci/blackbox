@@ -187,7 +187,7 @@ export function VendorPaymentsPage() {
         </select>
       </ListFilterNav>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h2 className="text-lg font-medium">Vendor credit</h2>
           <p className="text-sm">
@@ -251,7 +251,7 @@ export function VendorPaymentsPage() {
         </div>
       </section>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Payments</h2>
       <div className="border-border overflow-hidden rounded-lg border">
         <table className="bb-table w-full text-left text-sm">

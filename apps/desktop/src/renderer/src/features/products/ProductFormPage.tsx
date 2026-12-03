@@ -299,7 +299,7 @@ export function ProductFormPage() {
       ) : null}
 
       <form ref={formRef} onSubmit={onSubmit} className="space-y-5">
-        <FormEnterNav className={FORM_GRID}>
+        <FormEnterNav className={`bb-panel ${FORM_GRID}`}>
           <div className={`space-y-1.5 ${FORM_FIELD_FULL}`}>
             <Label htmlFor="name">Name *</Label>
             <Input

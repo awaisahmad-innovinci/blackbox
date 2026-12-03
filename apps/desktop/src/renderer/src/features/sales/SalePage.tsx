@@ -27,6 +27,12 @@ import {
 } from "@renderer/components/form-enter-nav";
 import { ScanBarcodePanel } from "@renderer/components/scan-barcode-panel";
 import { Button } from "@blackbox/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@blackbox/ui/dropdown-menu";
 import { Input } from "@blackbox/ui/input";
 import { Label } from "@blackbox/ui/label";
 import {
@@ -2263,7 +2269,7 @@ export function SalePage() {
               className="h-11 text-base"
             />
             <p className="text-muted-foreground text-xs">
-              Rescanning the same SKU adds quantity. Ctrl+B focuses this field.
+              Scan the barcode. Post sale when the total looks right.
             </p>
           </div>
 
@@ -2277,35 +2283,39 @@ export function SalePage() {
             >
               Add item (F1)
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={
-                !warehouseId || itemOpen || focItemOpen || scanBusy || tillBlocked
-              }
-              onClick={() => setFocItemOpen(true)}
-            >
-              Add FOC (F2)
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={lines.length === 0}
-              onClick={() => setRemoveScanOpen(true)}
-            >
-              Remove item (F3)
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={lines.length === 0}
-              onClick={() => setAdjustScanOpen(true)}
-            >
-              Adjust qty (F4)
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="outline" size="sm">
+                  More
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuItem
+                  disabled={
+                    !warehouseId ||
+                    itemOpen ||
+                    focItemOpen ||
+                    scanBusy ||
+                    tillBlocked
+                  }
+                  onSelect={() => setFocItemOpen(true)}
+                >
+                  Add FOC (F2)
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={lines.length === 0}
+                  onSelect={() => setRemoveScanOpen(true)}
+                >
+                  Remove item (F3)
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={lines.length === 0}
+                  onSelect={() => setAdjustScanOpen(true)}
+                >
+                  Adjust qty (F4)
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button
               type="button"
               variant="outline"
