@@ -123,6 +123,22 @@ export function recordCashExpense(body: {
   return apiJson<CashExpenseRow>("/cash-flow/expenses", "POST", body);
 }
 
+export function acceptDrawerSubmission(id: string) {
+  return apiJson<{ id: string; amount: number }>(
+    `/cash-flow/drawer-submissions/${encodeURIComponent(id)}/accept`,
+    "POST",
+    {},
+  );
+}
+
+export function rejectDrawerSubmission(id: string) {
+  return apiJson<{ id: string; amount: number }>(
+    `/cash-flow/drawer-submissions/${encodeURIComponent(id)}/reject`,
+    "POST",
+    {},
+  );
+}
+
 export function listVendorCredits() {
   return apiFetch<VendorCreditLedger>("/vendors/credits");
 }

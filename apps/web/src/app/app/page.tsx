@@ -34,6 +34,8 @@ import {
   listUsers,
   recordCashExpense,
   recordOwnerCash,
+  acceptDrawerSubmission,
+  rejectDrawerSubmission,
   type DrawerManager,
   type TenantDto,
 } from "@/lib/admin-api";
@@ -310,6 +312,14 @@ function OwnerOverview({
   const [expenseNote, setExpenseNote] = useState("");
   const [expenseSaving, setExpenseSaving] = useState(false);
   const [expenseError, setExpenseError] = useState<string | null>(null);
+  const [resolvingSubmissionId, setResolvingSubmissionId] = useState<
+    string | null
+  >(null);
+  const [pendingPaymentError, setPendingPaymentError] = useState<string | null>(
+    null,
+  );
+
+  const pendingOwnerPayments = overview.pendingOwnerPayments ?? [];
 
   useEffect(() => {
     let cancelled = false;
@@ -463,6 +473,83 @@ function OwnerOverview({
           ) : null}
         </SectionCard>
       </div>
+      <SectionCard
+        title="Pending payments"
+        description="Cash managers submitted that is not in your drawer until you accept."
+      >
+        {pendingPaymentError ? (
+          <p className="text-destructive mb-2 text-sm" role="alert">
+            {pendingPaymentError}
+          </p>
+        ) : null}
+        {pendingOwnerPayments.length === 0 ? (
+          <p className="text-muted-foreground text-sm">No pending payments.</p>
+        ) : (
+          <ul className="divide-y text-sm">
+            {pendingOwnerPayments.map((row) => (
+              <li
+                key={row.id}
+                className="flex flex-wrap items-center justify-between gap-3 py-3"
+              >
+                <div>
+                  <p className="font-medium">{row.managerName}</p>
+                  <p className="text-muted-foreground text-xs">
+                    {new Date(row.submittedAt).toLocaleString()}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold tabular-nums">
+                    {money(row.amount)}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={resolvingSubmissionId === row.id}
+                    onClick={() => {
+                      setResolvingSubmissionId(row.id);
+                      setPendingPaymentError(null);
+                      void acceptDrawerSubmission(row.id)
+                        .then(() => onChanged())
+                        .catch((err: unknown) => {
+                          setPendingPaymentError(
+                            err instanceof Error
+                              ? err.message
+                              : "Could not accept the payment",
+                          );
+                        })
+                        .finally(() => setResolvingSubmissionId(null));
+                    }}
+                  >
+                    Accept
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={resolvingSubmissionId === row.id}
+                    onClick={() => {
+                      setResolvingSubmissionId(row.id);
+                      setPendingPaymentError(null);
+                      void rejectDrawerSubmission(row.id)
+                        .then(() => onChanged())
+                        .catch((err: unknown) => {
+                          setPendingPaymentError(
+                            err instanceof Error
+                              ? err.message
+                              : "Could not reject the payment",
+                          );
+                        })
+                        .finally(() => setResolvingSubmissionId(null));
+                    }}
+                  >
+                    Reject
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SectionCard>
       <SectionCard title="Cash in manager drawers">
         {overview.drawers.length === 0 ? (
           <p className="text-muted-foreground text-sm">

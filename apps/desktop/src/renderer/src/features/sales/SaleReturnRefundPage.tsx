@@ -177,7 +177,7 @@ export function SaleReturnRefundPage() {
     <div className="mx-auto max-w-lg space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Refund return</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Cash Return</h1>
           <p className="text-muted-foreground mt-1 text-sm">
             Scan or enter a pending return voucher and pay cash from your till.
           </p>

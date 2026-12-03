@@ -455,30 +455,30 @@ export function TillPage() {
         <div className="flex flex-wrap gap-2">
           {showDrawerControls ? (
             <>
-              <Button
+              {/* <Button
                 variant="outline"
                 disabled={openingDrawer}
                 onClick={() => void onOpenDrawer()}
-              >
-                {openingDrawer ? "Opening…" : "Open drawer"}
-              </Button>
-              <Button
+              > */}
+                {/* {openingDrawer ? "Opening…" : "Open drawer"}
+              </Button> */}
+              {/* <Button
                 variant="outline"
                 onClick={() => setPrinterSettingsOpen(true)}
               >
                 Printer settings
-              </Button>
-              <Button
+              </Button> */}
+              {/* <Button
                 variant="outline"
                 onClick={() => setCardTerminalSettingsOpen(true)}
               >
                 Card terminal
-              </Button>
+              </Button> */}
             </>
           ) : null}
           {canRefund ? (
             <Button variant="outline" onClick={() => navigate("/sales/refund-return")}>
-              Refund return
+              Cash Return
             </Button>
           ) : null}
           <Button variant="outline" onClick={() => navigate("/sales/new")}>

@@ -60,8 +60,31 @@ export interface CashCollectionRow {
   amount: number;
 }
 
+export type DrawerSubmissionStatus = "pending" | "accepted" | "rejected";
+
+/** Submissions that reduce manager drawer balance. */
+export const DRAWER_SUBMISSION_MANAGER_STATUSES: DrawerSubmissionStatus[] = [
+  "pending",
+  "accepted",
+];
+
+/** Submissions credited to owner drawer. */
+export const DRAWER_SUBMISSION_OWNER_CREDIT_STATUS: DrawerSubmissionStatus =
+  "accepted";
+
+export interface PendingOwnerPaymentRow {
+  id: string;
+  submittedAt: string;
+  managerUserId: string;
+  managerName: string;
+  amount: number;
+  status: "pending";
+}
+
 export type CashMovementKind =
   | "till_collection"
+  | "till_opening"
+  | "till_cash_injection"
   | "drawer_funding"
   | "drawer_submission";
 
@@ -71,7 +94,7 @@ export interface CashMovementRow {
   kind: CashMovementKind;
   managerUserId: string;
   managerName: string;
-  /** Cashier for collections; "Owner" for funding/submission context */
+  /** Cashier for till events; "Owner" for drawer funding/submission */
   counterpartyName: string;
   ownerSide: "in" | "out" | null;
   managerSide: "in" | "out" | null;
@@ -150,6 +173,8 @@ export interface CashFlowReport {
   cashMovements: CashMovementRow[];
   expenses: CashExpenseRow[];
   drawers: ManagerDrawerBalance[];
+  /** Open manager→owner submissions awaiting owner action. Not limited to report dates. */
+  pendingOwnerPayments: PendingOwnerPaymentRow[];
   /** Running owner drawer. Zero unless the viewer is the owner. Not limited to the report dates. */
   ownerCashBalance: number;
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Navigate } from "react-router-dom";
 import {
   businessPeriodBounds,
@@ -9,7 +9,9 @@ import {
   type CashExpenseCategory,
   type CashFlowReport,
   type CashMovementKind,
+  type CashMovementRow,
   type DrawerPerson,
+  type PendingOwnerPaymentRow,
   type TillCollectionStatus,
 } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
@@ -76,14 +78,46 @@ function cashMovementEventLabel(
     if (status === "full") return `${base} (Full)`;
     return base;
   }
+  if (kind === "till_opening") return "Open till";
+  if (kind === "till_cash_injection") return "Inject till cash";
   if (kind === "drawer_funding") return "Fund drawer";
-  return "Submit to owner";
+  if (kind === "drawer_submission") return "Submit to owner";
+  return kind;
 }
 
 function cashSideLabel(side: "in" | "out" | null): string {
   if (side === "in") return "In";
   if (side === "out") return "Out";
   return "—";
+}
+
+type CashMovementSideFilter = "" | "in" | "out" | "none";
+
+function movementPassesFilters(
+  row: CashMovementRow,
+  filters: {
+    managerId: string;
+    event: CashMovementKind | "";
+    ownerSide: CashMovementSideFilter;
+    managerSide: CashMovementSideFilter;
+  },
+  seeAll: boolean,
+): boolean {
+  if (filters.managerId && row.managerUserId !== filters.managerId) {
+    return false;
+  }
+  if (filters.event && row.kind !== filters.event) {
+    return false;
+  }
+  if (seeAll && filters.ownerSide) {
+    const actual = row.ownerSide ?? "none";
+    if (actual !== filters.ownerSide) return false;
+  }
+  if (filters.managerSide) {
+    const actual = row.managerSide ?? "none";
+    if (actual !== filters.managerSide) return false;
+  }
+  return true;
 }
 
 export function CashFlowPage() {
@@ -116,6 +150,20 @@ export function CashFlowPage() {
   const [submitting, setSubmitting] = useState(false);
   const [submitAmount, setSubmitAmount] = useState("");
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [resolvingSubmissionId, setResolvingSubmissionId] = useState<
+    string | null
+  >(null);
+  const [pendingPaymentError, setPendingPaymentError] = useState<string | null>(
+    null,
+  );
+  const [movementFilterManagerId, setMovementFilterManagerId] = useState("");
+  const [movementFilterEvent, setMovementFilterEvent] = useState<
+    CashMovementKind | ""
+  >("");
+  const [movementFilterOwnerSide, setMovementFilterOwnerSide] =
+    useState<CashMovementSideFilter>("");
+  const [movementFilterManagerSide, setMovementFilterManagerSide] =
+    useState<CashMovementSideFilter>("");
 
   const { from, to } = periodFor(preset, rangeFrom, rangeTo);
 
@@ -433,6 +481,7 @@ export function CashFlowPage() {
             managerName,
             amount: parsed,
             submittedAt: now,
+            status: "pending",
             createdAt: now,
             updatedAt: now,
           },
@@ -441,7 +490,7 @@ export function CashFlowPage() {
           {
             eventType: "drawer.submitted",
             actorUserId: user.id,
-            summary: `${managerName} submitted Rs ${formatMoney(parsed)} cash to the owner`,
+            summary: `${managerName} submitted Rs ${formatMoney(parsed)} cash to the owner (pending approval)`,
             metadata: { submissionId: id, amount: parsed },
           },
           { actorName: managerName },
@@ -464,7 +513,57 @@ export function CashFlowPage() {
     }
   }
 
+  async function resolvePendingPayment(
+    row: PendingOwnerPaymentRow,
+    status: "accepted" | "rejected",
+  ): Promise<void> {
+    if (!user || !seeAll) return;
+    setResolvingSubmissionId(row.id);
+    setPendingPaymentError(null);
+    const resolverName = user.fullName?.trim() || user.username;
+    try {
+      const bound = await isDeviceBound();
+      if (bound) {
+        const now = new Date().toISOString();
+        await commitLocalChange({
+          entityType: "manager_drawer_submission",
+          entityId: row.id,
+          operation: "UPSERT",
+          payload: {
+            managerUserId: row.managerUserId,
+            managerName: row.managerName,
+            amount: row.amount,
+            submittedAt: row.submittedAt,
+            status,
+            resolvedAt: now,
+            resolvedByUserId: user.id,
+            resolvedByName: resolverName,
+            updatedAt: now,
+          },
+        });
+      } else if (status === "accepted") {
+        await cashFlowApi.acceptSubmission(row.id);
+      } else {
+        await cashFlowApi.rejectSubmission(row.id);
+      }
+      await load();
+    } catch (err: unknown) {
+      setPendingPaymentError(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : status === "accepted"
+              ? "Could not accept the payment"
+              : "Could not reject the payment",
+      );
+    } finally {
+      setResolvingSubmissionId(null);
+    }
+  }
+
   const managerCanSubmit = canManageTill && !seeAll;
+  const pendingOwnerPayments = report?.pendingOwnerPayments ?? [];
 
   const ownerDisplayName =
     user?.fullName?.trim() || user?.username || "Owner";
@@ -491,6 +590,53 @@ export function CashFlowPage() {
     (seeAll ? (report?.ownerCashBalance ?? 0) : 0) +
     (report?.drawers ?? []).reduce((sum, drawer) => sum + drawer.balance, 0);
 
+  const cashMovementsAll = report?.cashMovements ?? [];
+  const filteredCashMovements = useMemo(() => {
+    return cashMovementsAll.filter((row) =>
+      movementPassesFilters(
+        row,
+        {
+          managerId: movementFilterManagerId,
+          event: movementFilterEvent,
+          ownerSide: movementFilterOwnerSide,
+          managerSide: movementFilterManagerSide,
+        },
+        seeAll,
+      ),
+    );
+  }, [
+    cashMovementsAll,
+    movementFilterManagerId,
+    movementFilterEvent,
+    movementFilterOwnerSide,
+    movementFilterManagerSide,
+    seeAll,
+  ]);
+
+  const movementManagerOptions = useMemo(() => {
+    const byId = new Map<string, string>();
+    for (const row of cashMovementsAll) {
+      if (!byId.has(row.managerUserId)) {
+        byId.set(row.managerUserId, row.managerName);
+      }
+    }
+    return [...byId.entries()]
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [cashMovementsAll]);
+
+  const cashMovementsEmptyMessage =
+    cashMovementsAll.length === 0
+      ? "No cash movements in this period."
+      : "No cash movements match these filters.";
+
+  function clearMovementFilters(): void {
+    setMovementFilterManagerId("");
+    setMovementFilterEvent("");
+    setMovementFilterOwnerSide("");
+    setMovementFilterManagerSide("");
+  }
+
   const cashierSales = report?.cashierCashSales ?? [];
   const cashierSalesTotals = cashierSales.reduce(
     (acc, row) => ({
@@ -508,7 +654,7 @@ export function CashFlowPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Cash flow</h1>
           <p className="text-muted-foreground mt-1 text-sm">
             {seeAll
-              ? "Every manager has a separate drawer. Opening float and collections increase it. Till floats, expenses, and cash submitted to the owner decrease it."
+              ? "Every manager has a separate drawer."
               : "Your drawer is the opening float plus cash you collected, minus till floats, expenses, and cash you submitted to the owner."}
           </p>
         </div>
@@ -617,6 +763,83 @@ export function CashFlowPage() {
             {submitError}
           </p>
         ) : null}
+        {managerCanSubmit ? (
+          <p className="text-muted-foreground text-xs">
+            Submitted cash stays in pending until the owner accepts it. Your drawer
+            balance reflects amounts awaiting approval.
+          </p>
+        ) : null}
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-lg font-medium">Pending payments</h2>
+        <p className="text-muted-foreground text-xs">
+          Cash managers have handed over that the owner has not accepted yet. All
+          time, not limited by the date filter above.
+        </p>
+        {pendingPaymentError ? (
+          <p className="text-destructive text-sm" role="alert">
+            {pendingPaymentError}
+          </p>
+        ) : null}
+        {loading ? (
+          <p className="text-muted-foreground text-sm">Loading…</p>
+        ) : pendingOwnerPayments.length === 0 ? (
+          <p className="text-muted-foreground text-sm">No pending payments.</p>
+        ) : (
+          <div className="overflow-x-auto rounded-md border">
+            <table className="w-full min-w-[32rem] text-sm">
+              <thead>
+                <tr className="text-muted-foreground border-b text-left text-xs">
+                  <th className="px-2 py-2 font-medium">Submitted</th>
+                  <th className="px-2 py-2 font-medium">Manager</th>
+                  <th className="px-2 py-2 text-right font-medium">Amount</th>
+                  <th className="px-2 py-2 font-medium">
+                    {seeAll ? "Action" : "Status"}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {pendingOwnerPayments.map((row) => (
+                  <tr key={row.id} className="border-b">
+                    <td className="px-2 py-2">{when(row.submittedAt)}</td>
+                    <td className="px-2 py-2">{row.managerName}</td>
+                    <td className="px-2 py-2 text-right tabular-nums">
+                      {money(row.amount)}
+                    </td>
+                    <td className="px-2 py-2">
+                      {seeAll ? (
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={resolvingSubmissionId === row.id}
+                            onClick={() => void resolvePendingPayment(row, "accepted")}
+                          >
+                            Accept
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={resolvingSubmissionId === row.id}
+                            onClick={() => void resolvePendingPayment(row, "rejected")}
+                          >
+                            Reject
+                          </Button>
+                        </div>
+                      ) : (
+                        <span className="text-muted-foreground text-xs">
+                          Awaiting owner
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       <section className="space-y-2">
@@ -653,9 +876,93 @@ export function CashFlowPage() {
           Till collections, owner funding managers, and manager handovers to the
           owner in this period.
         </p>
+        <div className="flex flex-wrap items-end gap-2">
+          {seeAll ? (
+            <label className="grid gap-1 text-sm">
+              Manager
+              <select
+                className="border-input bg-background h-9 rounded-md border px-2"
+                value={movementFilterManagerId}
+                onChange={(event) =>
+                  setMovementFilterManagerId(event.target.value)
+                }
+              >
+                <option value="">All</option>
+                {movementManagerOptions.map((option) => (
+                  <option key={option.id} value={option.id}>
+                    {option.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          <label className="grid gap-1 text-sm">
+            Event
+            <select
+              className="border-input bg-background h-9 rounded-md border px-2"
+              value={movementFilterEvent}
+              onChange={(event) =>
+                setMovementFilterEvent(
+                  event.target.value as CashMovementKind | "",
+                )
+              }
+            >
+              <option value="">All</option>
+              <option value="till_collection">Collect from till</option>
+              <option value="till_opening">Open till</option>
+              <option value="till_cash_injection">Inject till cash</option>
+              <option value="drawer_funding">Fund drawer</option>
+              <option value="drawer_submission">Submit to owner</option>
+            </select>
+          </label>
+          {seeAll ? (
+            <label className="grid gap-1 text-sm">
+              Owner
+              <select
+                className="border-input bg-background h-9 rounded-md border px-2"
+                value={movementFilterOwnerSide}
+                onChange={(event) =>
+                  setMovementFilterOwnerSide(
+                    event.target.value as CashMovementSideFilter,
+                  )
+                }
+              >
+                <option value="">All</option>
+                <option value="in">In</option>
+                <option value="out">Out</option>
+                <option value="none">—</option>
+              </select>
+            </label>
+          ) : null}
+          <label className="grid gap-1 text-sm">
+            {seeAll ? "Manager" : "Drawer"}
+            <select
+              className="border-input bg-background h-9 rounded-md border px-2"
+              value={movementFilterManagerSide}
+              onChange={(event) =>
+                setMovementFilterManagerSide(
+                  event.target.value as CashMovementSideFilter,
+                )
+              }
+            >
+              <option value="">All</option>
+              <option value="in">In</option>
+              <option value="out">Out</option>
+              <option value="none">—</option>
+            </select>
+          </label>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={clearMovementFilters}
+          >
+            Clear filters
+          </Button>
+        </div>
         <MoneyTable
           loading={loading}
-          empty="No cash movements in this period."
+          empty={cashMovementsEmptyMessage}
           columns={
             seeAll
               ? [
@@ -676,7 +983,7 @@ export function CashFlowPage() {
                   "Amount",
                 ]
           }
-          rows={(report?.cashMovements ?? []).map((row) => {
+          rows={filteredCashMovements.map((row) => {
             const base = [
               when(row.at),
               cashMovementEventLabel(row.kind, row.status),

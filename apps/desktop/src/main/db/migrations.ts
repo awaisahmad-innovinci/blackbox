@@ -1617,6 +1617,40 @@ where units_per_purchase_unit > 0;
     },
   },
   {
+    id: "053_drawer_submission_status",
+    sql: `-- columns added in after()`,
+    after: (db) => {
+      const cols = (
+        db.prepare("pragma table_info(manager_drawer_submissions)").all() as {
+          name: string;
+        }[]
+      ).map((c) => c.name);
+      if (!cols.includes("status")) {
+        db.exec(
+          `alter table manager_drawer_submissions add column status text not null default 'accepted'`,
+        );
+        db.exec(
+          `update manager_drawer_submissions set status = 'accepted' where status is null or trim(status) = ''`,
+        );
+      }
+      if (!cols.includes("resolved_at")) {
+        db.exec(
+          `alter table manager_drawer_submissions add column resolved_at text`,
+        );
+      }
+      if (!cols.includes("resolved_by_user_id")) {
+        db.exec(
+          `alter table manager_drawer_submissions add column resolved_by_user_id text`,
+        );
+      }
+      if (!cols.includes("resolved_by_name")) {
+        db.exec(
+          `alter table manager_drawer_submissions add column resolved_by_name text not null default ''`,
+        );
+      }
+    },
+  },
+  {
     id: "051_till_cash_injections",
     sql: `
       create table if not exists till_cash_injections (
