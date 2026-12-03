@@ -17,14 +17,14 @@ export type TaxonomyKind = "brand" | "category" | "vendor_group";
 export const NAV_DROPDOWN_MENUS: Record<NavDropdownId, NavDropdownItem[]> = {
   inventory: [
     { label: "Add Product", to: "/products/new" },
-    { label: "See Products", to: "/products" },
+    { label: "Products", to: "/products" },
     { label: "Brands", to: "/brands" },
     { label: "Categories", to: "/categories" },
     { label: "Inventory Out", to: "/inventory/out" },
     { label: "Out Returns", to: "/inventory/out-returns" },
     { label: "Vendor Returns", to: "/inventory/returns" },
     { label: "In / out report", to: "/inventory/reports" },
-    { label: "Upload Old Data", action: "upload-old-data" },
+    { label: "Import old data", action: "upload-old-data" },
   ],
   purchasing: [
     { label: "Create Purchase Order", to: "/purchase-orders/new" },
@@ -33,7 +33,7 @@ export const NAV_DROPDOWN_MENUS: Record<NavDropdownId, NavDropdownItem[]> = {
   ],
   vendors: [
     { label: "Add Vendor", to: "/vendors/new" },
-    { label: "See Vendors", to: "/vendors" },
+    { label: "Vendors", to: "/vendors" },
     { label: "Vendor Payments", to: "/vendors/payments" },
     { label: "Vendor Groups", to: "/vendor-groups" },
   ],

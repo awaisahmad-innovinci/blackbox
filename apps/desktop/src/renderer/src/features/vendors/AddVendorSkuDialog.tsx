@@ -22,6 +22,7 @@ import { handleDialogOpenChange } from "@renderer/lib/on-dialog-open-change";
 import { loadProducts, loadSkuProfile, loadSkuSearch } from "@renderer/lib/local-db/entity-source";
 import { barcodeScanInputProps, useBarcodeScanTarget } from "@renderer/lib/barcode-scan";
 import { createVendorSkuLink } from "./create-vendor-sku-link";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 type Tab = "link" | "create";
 
@@ -55,6 +56,7 @@ export function AddVendorSkuDialog({
   const [leadTimeDays, setLeadTimeDays] = useState("0");
   const [isPreferred, setIsPreferred] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [saving, setSaving] = useState(false);
   const skuQueryRef = useRef<HTMLInputElement>(null);
 

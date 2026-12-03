@@ -6,12 +6,14 @@ import { Button } from "@blackbox/ui/button";
 import { ListTableRow } from "@renderer/components/list-table-row";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { loadInventoryOutReturn } from "@renderer/lib/local-db/entity-source";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function InventoryOutReturnDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [detail, setDetail] = useState<InventoryOutReturnDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
 
   useEffect(() => {
     if (!id) return;
@@ -64,7 +66,7 @@ export function InventoryOutReturnDetailPage() {
         </Button>
       </div>
 
-      <dl className="grid gap-3 text-sm sm:grid-cols-2">
+      <dl className="bb-panel grid gap-3 text-sm sm:grid-cols-2">
         <div>
           <dt className="text-muted-foreground">Warehouse</dt>
           <dd>{detail.warehouseName}</dd>
@@ -79,8 +81,8 @@ export function InventoryOutReturnDetailPage() {
         </div>
       </dl>
 
-      <div className="rounded-lg border">
-        <table className="w-full text-sm">
+      <div className="bb-panel overflow-hidden p-0">
+        <table className="bb-table w-full text-sm">
           <thead>
             <tr className="border-b bg-muted/40 text-left">
               <th className="px-4 py-2">SKU</th>

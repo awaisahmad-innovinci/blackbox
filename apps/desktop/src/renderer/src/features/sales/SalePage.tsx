@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNotifyError } from "@blackbox/ui/notify";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import type {
   SaleDetail,
@@ -26,12 +27,17 @@ import {
 } from "@renderer/components/form-enter-nav";
 import { ScanBarcodePanel } from "@renderer/components/scan-barcode-panel";
 import { Button } from "@blackbox/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@blackbox/ui/dropdown-menu";
 import { Input } from "@blackbox/ui/input";
 import { Label } from "@blackbox/ui/label";
 import {
   KEYBOARD_HINT_ENTER,
   KEYBOARD_HINT_SAVE,
-  KEYBOARD_HINT_SCAN,
   KeyboardHints,
 } from "@renderer/components/keyboard-hints";
 import { useConfirm } from "@renderer/components/confirm-provider";
@@ -265,6 +271,8 @@ export function SalePage() {
   const [showCustomerField, setShowCustomerField] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const postErrorToast = useRef<string | null>(null);
+  useNotifyError(error, postErrorToast);
   const [saving, setSaving] = useState(false);
   const [holding, setHolding] = useState(false);
   const [loadingDraft, setLoadingDraft] = useState(true);
@@ -1600,14 +1608,19 @@ export function SalePage() {
       ? "Use Withdraw cash — a manager must authorize with an authentication code first."
       : "Use Withdraw cash to remove enough cash; the till reopens for sales when below the limit.";
 
+  function setPostError(message: string | null) {
+    postErrorToast.current = message;
+    setError(message);
+  }
+
   async function onConfirm() {
     setError(null);
     if (!warehouseId) {
-      setError(NO_WAREHOUSE_ERROR);
+      setPostError(NO_WAREHOUSE_ERROR);
       return;
     }
     if (!canPost) {
-      setError(
+      setPostError(
         amountDue === 0 && appliedReturn
           ? "Return credit covers the bill — confirm to pay cash back from till"
           : isSplitPayment
@@ -1619,7 +1632,7 @@ export function SalePage() {
       return;
     }
     if (tillBlocked) {
-      setError(
+      setPostError(
         tillSession?.status === "CLOSED_LIMIT"
           ? `Till cash limit reached. ${tillLimitWithdrawHint}`
           : tillSession?.status === "PENDING_APPROVAL"
@@ -1648,7 +1661,7 @@ export function SalePage() {
           });
         }
       } catch (err: unknown) {
-        setError(getApiErrorMessage(err, "Till is not ready for this sale"));
+        setPostError(getApiErrorMessage(err, "Till is not ready for this sale"));
         return;
       }
     }
@@ -1980,7 +1993,7 @@ export function SalePage() {
     } catch (err: unknown) {
       skipOpenSalePersistRef.current = false;
       salePostCompletedRef.current = false;
-      setError(getApiErrorMessage(err, "Failed to post sale"));
+      setPostError(getApiErrorMessage(err, "Failed to post sale"));
     } finally {
       setSaving(false);
     }
@@ -1991,41 +2004,39 @@ export function SalePage() {
     onSave: () => {
       if (!saving && canPost) void onConfirm();
     },
-    onScan: focusScanInput,
-    onAddItem: () => {
-      if (tillBlocked) return;
-      if (warehouseId && !itemOpen && !scanBusy) setItemOpen(true);
-    },
   });
 
   useEffect(() => {
     if (loadingDraft) return;
 
     function onKeyDown(event: KeyboardEvent): void {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "b"
+      ) {
+        event.preventDefault();
+        focusScanInput();
+        return;
+      }
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
         return;
       }
       if (event.key === "F1") {
         event.preventDefault();
-        if (lines.length > 0) setRemoveScanOpen(true);
+        if (
+          !tillBlocked &&
+          warehouseId &&
+          !itemOpen &&
+          !focItemOpen &&
+          !scanBusy
+        ) {
+          setItemOpen(true);
+        }
         return;
       }
-      if (event.key === "F8") {
-        event.preventDefault();
-        if (lines.length > 0) setAdjustScanOpen(true);
-        return;
-      }
-      if (event.key === "F6") {
-        event.preventDefault();
-        if (canHold && !holding) void onHoldBill();
-        return;
-      }
-      if (event.key === "F7") {
-        event.preventDefault();
-        navigate("/sales/held");
-        return;
-      }
-      if (event.key === "F10") {
+      if (event.key === "F2") {
         event.preventDefault();
         if (
           !tillBlocked &&
@@ -2038,36 +2049,57 @@ export function SalePage() {
         }
         return;
       }
-      if (event.key === "F4") {
+      if (event.key === "F3") {
         event.preventDefault();
-        if (isSplitPayment) {
-          splitCashAmountRef.current?.focus();
-          splitCashAmountRef.current?.select();
-        } else {
-          paymentAmountRef.current?.focus();
-          paymentAmountRef.current?.select();
-        }
+        if (lines.length > 0) setRemoveScanOpen(true);
         return;
       }
-      if (event.key === "F2") {
+      if (event.key === "F4") {
         event.preventDefault();
-        if (amountDue > 0) selectPaymentMode("split");
+        if (lines.length > 0) setAdjustScanOpen(true);
         return;
       }
       if (event.key === "F5") {
         event.preventDefault();
+        if (canHold && !holding) void onHoldBill();
+        return;
+      }
+      if (event.key === "F6") {
+        event.preventDefault();
+        navigate("/sales/held");
+        return;
+      }
+      if (event.key === "F7") {
+        event.preventDefault();
         if (amountDue > 0) selectPaymentMode("cash");
+        return;
+      }
+      if (event.key === "F8") {
+        event.preventDefault();
+        if (amountDue > 0) selectPaymentMode("card");
         return;
       }
       if (event.key === "F9") {
         event.preventDefault();
-        if (amountDue > 0) selectPaymentMode("card");
+        if (amountDue > 0) selectPaymentMode("split");
       }
     }
 
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [loadingDraft, canHold, holding, navigate, payment, billTotal, lines.length, amountDue, isSplitPayment, warehouseId, itemOpen, focItemOpen, scanBusy, tillBlocked]);
+  }, [
+    loadingDraft,
+    canHold,
+    holding,
+    navigate,
+    lines.length,
+    amountDue,
+    warehouseId,
+    itemOpen,
+    focItemOpen,
+    scanBusy,
+    tillBlocked,
+  ]);
 
   if (loadingDraft) {
     return <p className="text-muted-foreground text-sm">Loading held bill…</p>;
@@ -2156,6 +2188,12 @@ export function SalePage() {
         </div>
       </div>
 
+      {error ? (
+        <p className="text-destructive text-sm" role="alert">
+          {error}
+        </p>
+      ) : null}
+
       {tillBlocked ? (
         <div
           role="alert"
@@ -2201,12 +2239,6 @@ export function SalePage() {
         </div>
       ) : null}
 
-      {error ? (
-        <p className="text-destructive text-sm" role="alert">
-          {error}
-        </p>
-      ) : null}
-
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[3fr_2fr]">
         <div className="flex min-h-0 flex-col gap-3">
           <div className="space-y-2">
@@ -2237,7 +2269,7 @@ export function SalePage() {
               className="h-11 text-base"
             />
             <p className="text-muted-foreground text-xs">
-              Rescanning the same SKU adds quantity. F2 focuses this field.
+              Scan the barcode. Post sale when the total looks right.
             </p>
           </div>
 
@@ -2249,37 +2281,41 @@ export function SalePage() {
               disabled={!warehouseId || itemOpen || scanBusy || tillBlocked}
               onClick={() => setItemOpen(true)}
             >
-              Add item (F3)
+              Add item (F1)
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={
-                !warehouseId || itemOpen || focItemOpen || scanBusy || tillBlocked
-              }
-              onClick={() => setFocItemOpen(true)}
-            >
-              Add FOC (F10)
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={lines.length === 0}
-              onClick={() => setRemoveScanOpen(true)}
-            >
-              Remove item (F1)
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={lines.length === 0}
-              onClick={() => setAdjustScanOpen(true)}
-            >
-              Adjust qty (F8)
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="outline" size="sm">
+                  More
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuItem
+                  disabled={
+                    !warehouseId ||
+                    itemOpen ||
+                    focItemOpen ||
+                    scanBusy ||
+                    tillBlocked
+                  }
+                  onSelect={() => setFocItemOpen(true)}
+                >
+                  Add FOC (F2)
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={lines.length === 0}
+                  onSelect={() => setRemoveScanOpen(true)}
+                >
+                  Remove item (F3)
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={lines.length === 0}
+                  onSelect={() => setAdjustScanOpen(true)}
+                >
+                  Adjust qty (F4)
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button
               type="button"
               variant="outline"
@@ -2287,7 +2323,7 @@ export function SalePage() {
               disabled={!canHold || holding}
               onClick={() => void onHoldBill()}
             >
-              {holding ? "Holding…" : "Hold (F6)"}
+              {holding ? "Holding…" : "Hold (F5)"}
             </Button>
             <Button
               type="button"
@@ -2295,7 +2331,7 @@ export function SalePage() {
               size="sm"
               onClick={() => navigate("/sales/held")}
             >
-              Held bills (F7)
+              Held bills (F6)
             </Button>
             <Button
               type="button"
@@ -2320,7 +2356,7 @@ export function SalePage() {
           ) : null}
 
           <div className="border-border min-h-0 flex-1 overflow-auto rounded-lg border">
-            <table className="w-full text-left text-sm">
+            <table className="bb-table w-full text-left text-sm">
               <thead className="bg-muted/40 text-muted-foreground sticky top-0 z-10">
                 <tr>
                   <th className="px-3 py-2 font-medium">Product</th>
@@ -2382,7 +2418,9 @@ export function SalePage() {
                       </td>
                       <td className="px-3 py-2 tabular-nums">
                         <div className="flex items-center gap-2">
-                          <span>{line.quantity.toLocaleString()}</span>
+                          <span className="font-semibold">
+                            {line.quantity.toLocaleString()}
+                          </span>
                           {line.quantity > 0 ? (
                             <Button
                               type="button"
@@ -2572,7 +2610,7 @@ export function SalePage() {
                         size="sm"
                         onClick={() => selectPaymentMode("cash")}
                       >
-                        Cash (F5)
+                        Cash (F7)
                       </Button>
                       <Button
                         type="button"
@@ -2582,7 +2620,7 @@ export function SalePage() {
                         size="sm"
                         onClick={() => selectPaymentMode("card")}
                       >
-                        Card (F9)
+                        Card (F8)
                       </Button>
                       <Button
                         type="button"
@@ -2592,7 +2630,7 @@ export function SalePage() {
                         size="sm"
                         onClick={() => selectPaymentMode("split")}
                       >
-                        Split (F2)
+                        Split (F9)
                       </Button>
                     </div>
                   </div>
@@ -2758,9 +2796,9 @@ export function SalePage() {
 
       <KeyboardHints
         hints={[
-          KEYBOARD_HINT_SCAN,
+          "Ctrl+B scan",
           KEYBOARD_HINT_SAVE,
-          "F1 remove · F8 adjust qty · F4 tender · F5 cash · F2 split · F9 card · F6 hold · F7 held bills",
+          "F1 add · F2 FOC · F3 remove · F4 adjust qty · F5 hold · F6 held · F7 cash · F8 card · F9 split · F10 post",
           KEYBOARD_HINT_ENTER,
         ]}
       />

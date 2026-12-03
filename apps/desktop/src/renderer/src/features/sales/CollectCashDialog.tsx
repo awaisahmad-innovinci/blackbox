@@ -15,6 +15,7 @@ import { Label } from "@blackbox/ui/label";
 import { useSupervisorTotp } from "@renderer/components/supervisor-totp-provider";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { collectCashByAmountFromTill } from "@renderer/lib/local-db/till-source";
+import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 type Step = "authorize" | "receive";
 
@@ -43,6 +44,7 @@ export function CollectCashDialog({
   >();
   const [receivedAmount, setReceivedAmount] = useState("");
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -86,6 +88,7 @@ export function CollectCashDialog({
       });
       onSuccess(updated);
       onOpenChange(false);
+      notify.success("Cash taken out.");
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to withdraw cash"));
     } finally {

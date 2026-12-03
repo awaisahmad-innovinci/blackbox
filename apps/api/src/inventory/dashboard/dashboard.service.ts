@@ -226,6 +226,7 @@ export class DashboardService {
       cashierTills,
       drawers,
       cashSubmissionsToday,
+      pendingOwnerPayments,
       productCount,
       lowStockCount,
       pendingPurchaseOrderCount,
@@ -261,6 +262,7 @@ export class DashboardService {
       this.listCashierTills(tenantId),
       this.cashFlow.drawerBalances(tenantId, userId, "", true),
       this.cashFlow.submissionsByManager(tenantId),
+      this.cashFlow.pendingOwnerPayments(tenantId, userId, true),
       this.products.count({ where: { tenantId } }),
       this.stock
         .createQueryBuilder("s")
@@ -301,6 +303,7 @@ export class DashboardService {
       ),
       cashSubmissionsToday,
       ownerCashBalance: await this.cashFlow.ownerCashBalance(tenantId, userId),
+      pendingOwnerPayments,
       productCount,
       lowStockCount,
       pendingPurchaseOrderCount,

@@ -113,6 +113,7 @@ import {
   assertTillCanPostSaleLocal,
   collectCashByAmountLocal,
   collectCashLocal,
+  injectCashLocal,
   closeTillLocal,
   getCurrentTillLocal,
   getLatestTillSessionLocal,
@@ -726,6 +727,20 @@ function registerIpc(): void {
         collectedByName?: string;
       },
     ) => collectCashByAmountLocal(input),
+  );
+  ipcMain.handle(
+    "localDb:injectCashTill",
+    (
+      _event,
+      input: {
+        id: string;
+        managerId: string;
+        managerName: string;
+        fundedByUserId: string;
+        fundedByName: string;
+        amount: number;
+      },
+    ) => injectCashLocal(input),
   );
   ipcMain.handle(
     "localDb:closeTill",
@@ -1357,7 +1372,7 @@ function registerIpc(): void {
 
   ipcMain.handle(
     "totp:verifySupervisorCode",
-    (_event, code: string, options?: { managerOnly?: boolean }) =>
+    (_event, code: string, options?: { managerOnly?: boolean; ownerOnly?: boolean }) =>
       verifySupervisorTotpCode(code, options),
   );
   ipcMain.handle(
@@ -1369,9 +1384,15 @@ function registerIpc(): void {
         secretBase32: string;
         displayName: string;
         roleKey: string;
+        ownerApprover: boolean;
       }>,
     ) => {
-      replaceSupervisorTotpLocal(entries);
+      replaceSupervisorTotpLocal(
+        entries.map((entry) => ({
+          ...entry,
+          ownerApprover: entry.ownerApprover === true,
+        })),
+      );
       return { ok: true as const };
     },
   );

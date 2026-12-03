@@ -239,7 +239,8 @@ export class FbrService {
         sroScheduleNo: "",
         fedPayable: 0,
         discount: 0,
-        saleType: FBR_STANDARD_SALE_TYPE,
+        saleType:
+          line.productSku?.saleType?.trim() || FBR_STANDARD_SALE_TYPE,
         sroItemSerialNo: "",
       };
     });

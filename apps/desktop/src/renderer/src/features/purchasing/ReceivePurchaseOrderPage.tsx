@@ -54,6 +54,7 @@ import { allocateReceiptNumber } from "@renderer/lib/document-numbers";
 import { useSession } from "@renderer/lib/session/context";
 import { canPayVendorOnGoodsReceipt } from "@renderer/lib/sales-access";
 import { UpdateVendorSkuPriceDialog } from "./UpdateVendorSkuPriceDialog";
+import { useNotifyError, useNotifySuccess } from "@blackbox/ui/notify";
 
 type DraftLine = ReceivingLineDraft & {
   receiveQuantity: number;
@@ -326,10 +327,12 @@ export function ReceivePurchaseOrderPage() {
   const [discount, setDiscount] = useState("0");
   const [paidInput, setPaidInput] = useState("");
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [success, setSuccess] = useState<GoodsReceiptDetail | null>(null);
+  useNotifySuccess(success ? "Goods receipt saved." : null);
 
   const [priceEdit, setPriceEdit] = useState<{
     productLabel: string;
@@ -349,6 +352,12 @@ export function ReceivePurchaseOrderPage() {
   >({});
   const firstReceiveQtyRef = useRef<HTMLInputElement>(null);
   const firstSettlementRef = useRef<HTMLSelectElement>(null);
+  const submitErrorRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!error || !header) return;
+    submitErrorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [error, header]);
 
   useEffect(() => {
     if (!id) return;
@@ -1012,16 +1021,7 @@ export function ReceivePurchaseOrderPage() {
         </p>
       </div>
 
-      {error ? (
-        <div
-          role="alert"
-          className="border-destructive/40 bg-destructive/5 text-destructive rounded-lg border px-4 py-3 text-sm"
-        >
-          {error}
-        </div>
-      ) : null}
-
-      <section className={FORM_GRID}>
+      <section className={`bb-panel ${FORM_GRID}`}>
         <div className="space-y-1.5">
           <Label>Purchase Order</Label>
           <Input value={header.poNumber} disabled />
@@ -1050,7 +1050,7 @@ export function ReceivePurchaseOrderPage() {
 
       <FormEnterNav className="space-y-6">
         {pendingReturns.length > 0 ? (
-          <section className="space-y-3">
+          <section className="bb-panel space-y-3">
             <div>
               <h2 className="text-lg font-medium">Pending returns</h2>
               <p className="text-muted-foreground text-sm">
@@ -1059,7 +1059,7 @@ export function ReceivePurchaseOrderPage() {
               </p>
             </div>
             <div className="border-border overflow-x-auto rounded-lg border">
-              <table className="w-full text-left text-sm">
+              <table className="bb-table w-full text-left text-sm">
                 <thead className="bg-muted/50 text-muted-foreground">
                   <tr>
                     <th className="px-3 py-2 font-medium">Return</th>
@@ -1123,10 +1123,10 @@ export function ReceivePurchaseOrderPage() {
           </section>
         ) : null}
 
-        <section className="space-y-3">
+        <section className="bb-panel space-y-3">
           <h2 className="text-lg font-medium">Items</h2>
           <div className="border-border overflow-x-auto rounded-lg border">
-            <table className="w-full text-left text-sm">
+            <table className="bb-table w-full text-left text-sm">
               <thead className="bg-muted/50 text-muted-foreground">
                 <tr>
                   <th className="px-3 py-2 font-medium">Product</th>
@@ -1287,7 +1287,7 @@ export function ReceivePurchaseOrderPage() {
         </section>
       </FormEnterNav>
 
-      <section className="grid max-w-sm gap-3 text-sm sm:ml-auto">
+      <section className="bb-panel grid max-w-sm gap-3 text-sm sm:ml-auto">
         <div className="flex justify-between gap-6">
           <span className="text-muted-foreground">Subtotal</span>
           <span className="tabular-nums">{formatMoney(subtotal)}</span>
@@ -1403,6 +1403,16 @@ export function ReceivePurchaseOrderPage() {
           </div>
         ) : null}
       </section>
+
+      {error ? (
+        <div
+          ref={submitErrorRef}
+          role="alert"
+          className="border-destructive/40 bg-destructive/5 text-destructive rounded-lg border px-4 py-3 text-sm"
+        >
+          {error}
+        </div>
+      ) : null}
 
       <div className="flex flex-wrap gap-3">
         <Button

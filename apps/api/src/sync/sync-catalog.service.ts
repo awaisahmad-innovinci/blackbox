@@ -383,6 +383,7 @@ export class SyncCatalogService {
         costPrice: num(sku.costPrice),
         gstPercent: num(sku.gstPercent),
         hsCode: sku.hsCode,
+        saleType: sku.saleType,
         sellingPrice: num(sku.sellingPrice),
         sellingPricePerPurchaseUnit: numOrNull(sku.sellingPricePerPurchaseUnit),
         saleDiscountPercent: num(sku.saleDiscountPercent),

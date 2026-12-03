@@ -34,6 +34,18 @@ export class ManagerDrawerSubmission {
   @Column({ name: "submitted_at", type: "timestamptz" })
   submittedAt!: Date;
 
+  @Column({ type: "text", default: "pending" })
+  status!: string;
+
+  @Column({ name: "resolved_at", type: "timestamptz", nullable: true })
+  resolvedAt!: Date | null;
+
+  @Column({ name: "resolved_by_user_id", type: "uuid", nullable: true })
+  resolvedByUserId!: string | null;
+
+  @Column({ name: "resolved_by_name", type: "text", default: "" })
+  resolvedByName!: string;
+
   @CreateDateColumn({ name: "created_at", type: "timestamptz" })
   createdAt!: Date;
 

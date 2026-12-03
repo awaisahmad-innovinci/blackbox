@@ -287,6 +287,7 @@ export class SkusService {
     sku.gstPercent = String(dto.gstPercent ?? 0);
     const nextHsCode = normalizeHsCode(dto.hsCode);
     if (nextHsCode) sku.hsCode = nextHsCode;
+    if (dto.saleType) sku.saleType = dto.saleType;
     sku.sellingPrice = String(dto.sellingPrice);
     sku.sellingPricePerPurchaseUnit =
       dto.sellingPricePerPurchaseUnit == null
@@ -483,6 +484,7 @@ export class SkusService {
       costPrice: toNum(sku.costPrice),
       gstPercent: toNum(sku.gstPercent),
       hsCode: sku.hsCode,
+      saleType: sku.saleType,
       sellingPrice: toNum(sku.sellingPrice),
       sellingPricePerPurchaseUnit: toNumOrNull(sku.sellingPricePerPurchaseUnit),
       saleDiscountPercent: toNum(sku.saleDiscountPercent),

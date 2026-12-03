@@ -2,6 +2,12 @@
 @source "../../../../../packages/ui/src/**/*.{ts,tsx}";
 @source "./**/*.{ts,tsx}";
 
+@layer components {
+  .bb-panel {
+    @apply rounded-2xl border border-border/80 bg-card p-6 shadow-[0_12px_32px_-18px_oklch(0.28_0.03_50/0.16)];
+  }
+}
+
 @media print {
   @page {
     size: A4;
@@ -213,6 +219,14 @@
 
   [data-print-document]:not(:has([data-thermal-receipt])) .overflow-hidden {
     overflow: visible !important;
+  }
+
+  .bb-panel {
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    padding: 0 !important;
   }
 
   header,

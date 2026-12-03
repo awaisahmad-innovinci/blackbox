@@ -26,7 +26,6 @@ import { loadVendorLedger, loadVendorProfile } from "@renderer/lib/local-db/enti
 import { commitLocalChange, isDeviceBound } from "@renderer/lib/local-db/local-write";
 import { logActivityEvent } from "@renderer/lib/api/activity-logs";
 import { syncNow } from "@renderer/lib/sync/sync-status";
-import { useConfirm } from "@renderer/components/confirm-provider";
 import {
   canAccessVendorsModule,
   canRecordVendorPayment,
@@ -39,6 +38,7 @@ import {
   VendorPaymentReceipt,
   type VendorPaymentReceiptData,
 } from "./VendorPaymentReceipt";
+import { useNotifyError, useNotifyFeedback } from "@blackbox/ui/notify";
 
 function contactBlock(
   detail: VendorDetail,
@@ -59,7 +59,6 @@ function contactBlock(
 export function VendorProfilePage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const confirm = useConfirm();
   const location = useLocation();
   const flash = (location.state as { flash?: string; vendor?: VendorDetail } | null)
     ?.flash;
@@ -82,7 +81,9 @@ export function VendorProfilePage() {
     useState<VendorPaymentReceiptData | null>(null);
   const [skus, setSkus] = useState<VendorSku[]>([]);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [message, setMessage] = useState<string | null>(flash ?? null);
+  useNotifyFeedback(message);
   const [addSkuOpen, setAddSkuOpen] = useState(false);
   const [createProductOpen, setCreateProductOpen] = useState(false);
   const [createSkuProduct, setCreateSkuProduct] =
@@ -266,45 +267,6 @@ export function VendorProfilePage() {
     void load();
   }, [load]);
 
-  async function onDelete() {
-    if (!id || !vendor) return;
-    const ok = await confirm({
-      title: "Delete vendor?",
-      description: `${vendor.name} will be hidden from lists and pickers. Past purchase orders and payments keep it, and you can restore it from the Deleted filter.`,
-      confirmLabel: "Delete",
-    });
-    if (!ok) return;
-    setError(null);
-    try {
-      if (await isDeviceBound()) {
-        const now = new Date().toISOString();
-        await commitLocalChange({
-          entityType: "vendor",
-          entityId: id,
-          operation: "DELETE",
-          payload: {
-            ...vendor,
-            status: "inactive",
-            deletedAt: now,
-            updatedAt: now,
-          } as unknown as Record<string, unknown>,
-        });
-        void syncNow();
-        navigate("/vendors");
-        return;
-      }
-      const updated = await vendorsApi.delete(id);
-      try {
-        await window.blackbox?.localDb?.upsertVendor(updated);
-      } catch {
-        /* optional cache */
-      }
-      navigate("/vendors");
-    } catch (err: unknown) {
-      setError(getApiErrorMessage(err, "Failed to delete vendor"));
-    }
-  }
-
   async function onRestore() {
     if (!id || !vendor) return;
     setError(null);
@@ -388,7 +350,7 @@ export function VendorProfilePage() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <BackButton to="/vendors" />
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight uppercase">
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight">
             {vendor.name}
           </h1>
           <p className="text-muted-foreground mt-1 text-sm">{vendor.vendorCode}</p>
@@ -411,14 +373,11 @@ export function VendorProfilePage() {
             >
               Edit
             </Button>
-            <Button variant="destructive" onClick={() => void onDelete()}>
-              Delete
-            </Button>
           </div>
         )}
       </div>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Overview</h2>
         <dl className="grid gap-3 sm:grid-cols-2 text-sm">
           <div>
@@ -440,7 +399,7 @@ export function VendorProfilePage() {
         </dl>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <h2 className="text-lg font-medium">Contacts</h2>
         <div className="grid gap-6 sm:grid-cols-2">
           {contactBlock(vendor, "PRIMARY", "Primary Contact")}
@@ -450,7 +409,7 @@ export function VendorProfilePage() {
         </div>
       </section>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Address</h2>
         <dl className="grid gap-3 sm:grid-cols-2 text-sm">
           <div className="sm:col-span-2">
@@ -478,7 +437,7 @@ export function VendorProfilePage() {
         </dl>
       </section>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Commercial Information</h2>
         <dl className="grid gap-3 sm:grid-cols-2 text-sm">
           <div>
@@ -508,7 +467,7 @@ export function VendorProfilePage() {
         </dl>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-lg font-medium">Ledger</h2>
@@ -578,7 +537,7 @@ export function VendorProfilePage() {
           ) : null}
         </div>
         <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">When</th>
@@ -630,7 +589,7 @@ export function VendorProfilePage() {
         </div>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-medium">Supplied SKUs</h2>
           <Button size="sm" onClick={() => setAddSkuOpen(true)}>
@@ -638,7 +597,7 @@ export function VendorProfilePage() {
           </Button>
         </div>
         <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Product</th>
@@ -686,7 +645,7 @@ export function VendorProfilePage() {
         </div>
       </section>
 
-      <section className="space-y-2">
+      <section className="bb-panel space-y-2">
         <h2 className="text-lg font-medium">Purchase Orders</h2>
         <p className="text-muted-foreground text-sm">Coming in a later phase.</p>
       </section>

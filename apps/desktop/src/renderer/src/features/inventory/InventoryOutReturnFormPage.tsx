@@ -36,6 +36,7 @@ import {
   type DraftOutReturnLine,
 } from "./AddInventoryOutReturnItemDialog";
 import { draftLinesFromInventoryOut } from "./out-return-prefill";
+import { useNotifyError, useNotifySuccess } from "@blackbox/ui/notify";
 
 type DraftLine = DraftOutReturnLine;
 
@@ -62,7 +63,9 @@ export function InventoryOutReturnFormPage() {
   const [scanBusy, setScanBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [success, setSuccess] = useState<InventoryOutReturnDetail | null>(null);
+  useNotifySuccess(success ? "Stock returned in." : null);
   const [prefillApplied, setPrefillApplied] = useState(false);
 
   useEffect(() => {
@@ -337,7 +340,7 @@ export function InventoryOutReturnFormPage() {
         </p>
       </div>
 
-      <div className={FORM_GRID}>
+      <div className={`bb-panel ${FORM_GRID}`}>
         <div className="space-y-2">
           <Label htmlFor="warehouse">Warehouse</Label>
           <select
@@ -399,8 +402,8 @@ export function InventoryOutReturnFormPage() {
         </div>
       ) : null}
 
-      <div className="rounded-lg border">
-        <table className="w-full text-sm">
+      <div className="bb-panel overflow-hidden p-0">
+        <table className="bb-table w-full text-sm">
           <thead>
             <tr className="border-b bg-muted/40 text-left">
               <th className="px-4 py-2">SKU</th>

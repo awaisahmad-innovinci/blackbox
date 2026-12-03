@@ -3,6 +3,7 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Param,
   Post,
   Query,
   UseGuards,
@@ -76,6 +77,24 @@ export class CashFlowController {
     @Body() body: RecordManagerDrawerSubmissionDto,
   ): Promise<{ id: string; amount: number }> {
     return this.cashFlow.recordSubmission(user, body.amount);
+  }
+
+  @Post("drawer-submissions/:id/accept")
+  @RequirePermissions("web.access")
+  acceptSubmission(
+    @CurrentUser() user: TenantContext,
+    @Param("id") id: string,
+  ): Promise<{ id: string; amount: number }> {
+    return this.cashFlow.acceptSubmission(user, id);
+  }
+
+  @Post("drawer-submissions/:id/reject")
+  @RequirePermissions("web.access")
+  rejectSubmission(
+    @CurrentUser() user: TenantContext,
+    @Param("id") id: string,
+  ): Promise<{ id: string; amount: number }> {
+    return this.cashFlow.rejectSubmission(user, id);
   }
 
   private assertCanView(user: TenantContext): void {

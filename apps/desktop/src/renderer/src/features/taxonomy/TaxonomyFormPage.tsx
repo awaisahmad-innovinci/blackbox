@@ -26,6 +26,7 @@ import { usePageKeyboard } from "@renderer/lib/use-page-keyboard";
 import { useConfirm } from "@renderer/components/confirm-provider";
 import type { Brand, Category, VendorGroup } from "@blackbox/shared";
 import type { TaxonomyRow } from "./TaxonomyListPage";
+import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 async function upsertTaxonomyCache(
   kind: "brand" | "category" | "vendor_group",
@@ -91,6 +92,7 @@ export function TaxonomyFormPage({
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
 
   usePageKeyboard({
     onSave: () => void onSave(),
@@ -151,6 +153,7 @@ export function TaxonomyFormPage({
           payload: { id: rowId, ...body },
         });
         void syncNow();
+        notify.success("Saved.");
         navigate(basePath);
         return;
       }
@@ -159,6 +162,7 @@ export function TaxonomyFormPage({
       if (syncEntityType) {
         await upsertTaxonomyCache(syncEntityType, saved);
       }
+      notify.success("Saved.");
       navigate(basePath);
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, `Failed to save ${entityLabel}`));
@@ -180,6 +184,7 @@ export function TaxonomyFormPage({
           payload: { id, name: normalizeStoredText(name), description: normalizeOptionalStoredText(description), status: "inactive" },
         });
         void syncNow();
+        notify.success("Saved.");
         navigate(basePath);
         return;
       }
@@ -187,6 +192,7 @@ export function TaxonomyFormPage({
       if (syncEntityType) {
         await upsertTaxonomyCache(syncEntityType, saved);
       }
+      notify.success("Saved.");
       navigate(basePath);
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, `Failed to deactivate ${entityLabel}`));
@@ -213,6 +219,7 @@ export function TaxonomyFormPage({
           payload: { id, ...body },
         });
         void syncNow();
+        notify.success("Saved.");
         navigate(basePath);
         return;
       }
@@ -220,6 +227,7 @@ export function TaxonomyFormPage({
       if (syncEntityType) {
         await upsertTaxonomyCache(syncEntityType, saved);
       }
+      notify.success("Saved.");
       navigate(basePath);
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, `Failed to activate ${entityLabel}`));
@@ -253,6 +261,7 @@ export function TaxonomyFormPage({
           },
         });
         void syncNow();
+        notify.success("Saved.");
         navigate(basePath);
         return;
       }
@@ -260,6 +269,7 @@ export function TaxonomyFormPage({
       if (syncEntityType) {
         await upsertTaxonomyCache(syncEntityType, saved);
       }
+      notify.success("Saved.");
       navigate(basePath);
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, `Failed to delete ${entityLabel}`));
@@ -335,7 +345,7 @@ export function TaxonomyFormPage({
         </div>
       ) : null}
 
-      <FormEnterNav className="grid max-w-xl gap-4">
+      <FormEnterNav className="bb-panel grid max-w-xl gap-4">
         <div className="space-y-1.5">
           <Label htmlFor="name">Name *</Label>
           <Input

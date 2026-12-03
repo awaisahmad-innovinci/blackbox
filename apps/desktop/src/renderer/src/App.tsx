@@ -1,3 +1,4 @@
+import { Toaster } from "@blackbox/ui/toaster";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ConfirmProvider } from "./components/confirm-provider";
 import { SupervisorTotpProvider } from "./components/supervisor-totp-provider";
@@ -59,6 +60,7 @@ export default function App() {
       <ConfirmProvider>
         <SupervisorTotpProvider>
           <AuthenticatedApp />
+          <Toaster />
         </SupervisorTotpProvider>
       </ConfirmProvider>
     </SessionProvider>

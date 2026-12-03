@@ -35,6 +35,7 @@ import {
   setPlatformToken,
   setTenantActive,
 } from "@/lib/api";
+import { useNotifyError, useNotifyFeedback } from "@blackbox/ui/notify";
 
 type IssuedCredentials = {
   name: string;
@@ -68,24 +69,29 @@ export function TenantManagement() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loginError, setLoginError] = useState<string | null>(null);
+  useNotifyError(loginError);
   const [loggingIn, setLoggingIn] = useState(false);
 
   const [tenants, setTenants] = useState<PlatformTenantSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
+  useNotifyError(listError);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [savingPasswordId, setSavingPasswordId] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [ownerPassword, setOwnerPassword] = useState("");
   const [passwordAttempted, setPasswordAttempted] = useState(false);
   const [passwordSaveError, setPasswordSaveError] = useState<string | null>(null);
+  useNotifyError(passwordSaveError);
 
   const [createFields, setCreateFields] = useState<CreateFields>(emptyCreate);
   const [createAttempted, setCreateAttempted] = useState(false);
   const [creating, setCreating] = useState(false);
   const [sendingCode, setSendingCode] = useState(false);
   const [codeNotice, setCodeNotice] = useState<string | null>(null);
+  useNotifyFeedback(codeNotice);
   const [createError, setCreateError] = useState<string | null>(null);
+  useNotifyError(createError);
   const [issued, setIssued] = useState<IssuedCredentials | null>(null);
 
   const load = useCallback(async (accessToken: string) => {
@@ -644,7 +650,7 @@ export function TenantManagement() {
                 <p className="text-muted-foreground text-sm">No tenants yet.</p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm">
+                  <table className="bb-table w-full text-left text-sm">
                     <thead className="text-muted-foreground border-b text-xs">
                       <tr>
                         <th className="py-2 pr-3 font-medium">Business</th>

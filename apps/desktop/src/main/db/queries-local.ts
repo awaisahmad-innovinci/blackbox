@@ -668,7 +668,7 @@ export function getCashierDashboardSummaryLocal(
 
   const session = db
     .prepare(
-      `select opening_balance, current_cash_balance, opened_at
+      `select id, opening_balance, current_cash_balance, opened_at
        from till_sessions
        where tenant_id = @tenantId
          and user_id = @userId
@@ -679,6 +679,7 @@ export function getCashierDashboardSummaryLocal(
     )
     .get({ tenantId, userId }) as
     | {
+        id: string;
         opening_balance: number;
         current_cash_balance: number;
         opened_at: string;
@@ -696,10 +697,19 @@ export function getCashierDashboardSummaryLocal(
       heldBillsCount,
       refundTotalAmount: 0,
       openingBalanceAmount: 0,
+      cashInjectedAmount: 0,
       cashWithdrawnAmount,
       cashInHandAmount: 0,
     };
   }
+
+  const injectedRow = db
+    .prepare(
+      `select coalesce(sum(amount), 0) as amount
+       from till_cash_injections
+       where tenant_id = @tenantId and till_session_id = @tillSessionId`,
+    )
+    .get({ tenantId, tillSessionId: session.id }) as { amount: number };
 
   const saleFilters = `
     s.tenant_id = @tenantId
@@ -768,6 +778,7 @@ export function getCashierDashboardSummaryLocal(
     heldBillsCount,
     refundTotalAmount: roundMoney(Number(refundRow.amount)),
     openingBalanceAmount: roundMoney(Number(session.opening_balance)),
+    cashInjectedAmount: roundMoney(Number(injectedRow.amount)),
     cashWithdrawnAmount,
     cashInHandAmount: roundMoney(Number(session.current_cash_balance)),
   };

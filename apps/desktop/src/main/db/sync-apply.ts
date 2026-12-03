@@ -71,7 +71,11 @@ import {
 import { upsertInventoryOutReturnLocal } from "./inventory-out-returns-local";
 import { upsertSaleLocal } from "./sales-local";
 import { upsertSaleReturnLocal } from "./sale-returns-local";
-import { upsertTillSessionLocal, upsertTillWithdrawalLocal } from "./till-local";
+import {
+  applyTillCashInjectionFromSync,
+  upsertTillSessionLocal,
+  upsertTillWithdrawalLocal,
+} from "./till-local";
 import { upsertVendorReturnLocal } from "./vendor-returns-local";
 import { getPurchaseOrderLocal, getSaleLocal } from "./entity-get-local";
 import {
@@ -223,6 +227,10 @@ export function applyChange(change: SyncChangeDto): void {
       costPrice: Number(p.costPrice ?? 0),
       gstPercent: Number(p.gstPercent ?? 0),
       hsCode: (p.hsCode as string | null | undefined) ?? null,
+      saleType:
+        typeof p.saleType === "string" && p.saleType.trim()
+          ? p.saleType.trim()
+          : "Goods at standard rate (default)",
       sellingPrice: Number(p.sellingPrice ?? 0),
       sellingPricePerPurchaseUnit:
         p.sellingPricePerPurchaseUnit == null
@@ -452,6 +460,28 @@ export function applyChange(change: SyncChangeDto): void {
     return;
   }
   if (change.entityType === "manager_drawer_submission") {
+    // #region agent log
+    fetch("http://127.0.0.1:7686/ingest/ab68d8f7-59f7-4472-9baa-3354161bb732", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Debug-Session-Id": "8e6c15",
+      },
+      body: JSON.stringify({
+        sessionId: "8e6c15",
+        runId: "pre-fix",
+        hypothesisId: "B",
+        location: "sync-apply.ts:manager_drawer_submission",
+        message: "pull apply is writing a manager drawer submission",
+        data: {
+          changeId: change.changeId,
+          payloadKeys: Object.keys(p),
+          passesStatus: false,
+        },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
     const nowIso = now;
     const amount = Number(p.amount ?? 0);
     if (change.changeId === "local") {
@@ -469,6 +499,14 @@ export function applyChange(change: SyncChangeDto): void {
       submittedAt: str(p.submittedAt, nowIso),
       createdAt: str(p.createdAt, nowIso),
       updatedAt: str(p.updatedAt, nowIso),
+      status: typeof p.status === "string" ? p.status : undefined,
+      resolvedAt:
+        p.resolvedAt == null || p.resolvedAt === "" ? null : str(p.resolvedAt),
+      resolvedByUserId:
+        p.resolvedByUserId == null || p.resolvedByUserId === ""
+          ? null
+          : str(p.resolvedByUserId),
+      resolvedByName: str(p.resolvedByName),
     });
     return;
   }
@@ -745,6 +783,19 @@ export function applyChange(change: SyncChangeDto): void {
       fundedByUserId: (p.fundedByUserId as string | null | undefined) ?? null,
       createdAt: str(p.createdAt, now),
       updatedAt: str(p.updatedAt, now),
+    });
+    return;
+  }
+  if (change.entityType === "till_cash_injection") {
+    applyTillCashInjectionFromSync({
+      id: change.entityId,
+      tillSessionId: str(p.tillSessionId),
+      fundedByUserId: str(p.fundedByUserId),
+      fundedByName: str(p.fundedByName),
+      injectedByUserId: str(p.injectedByUserId),
+      injectedByName: str(p.injectedByName),
+      amount: Number(p.amount ?? 0),
+      createdAt: str(p.createdAt, now),
     });
     return;
   }

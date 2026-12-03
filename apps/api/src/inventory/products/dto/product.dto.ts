@@ -16,6 +16,7 @@ import {
   ENTITY_STATUSES,
   ENTITY_STATUS_FILTERS,
   type EntityStatusFilter,
+  FBR_SALE_TYPES,
   HS_CODE_MESSAGE,
   HS_CODE_PATTERN,
   PRODUCT_TYPES,
@@ -135,6 +136,10 @@ export class CreateProductSkuDto {
     message: HS_CODE_MESSAGE,
   })
   hsCode?: string | null;
+
+  @IsOptional()
+  @IsIn(FBR_SALE_TYPES)
+  saleType?: (typeof FBR_SALE_TYPES)[number];
 
   @Type(() => Number)
   @IsNumber()

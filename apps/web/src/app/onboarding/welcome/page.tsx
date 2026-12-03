@@ -15,12 +15,14 @@ import { useAuth } from "@/components/auth-provider";
 import { getCurrentTenant } from "@/lib/admin-api";
 import { toUserFacingError } from "@/lib/api-error";
 import { FormError } from "@/components/section-card";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export default function OnboardingWelcomePage() {
   const { user } = useAuth();
   const router = useRouter();
   const [businessName, setBusinessName] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [booting, setBooting] = useState(true);
 
   useEffect(() => {

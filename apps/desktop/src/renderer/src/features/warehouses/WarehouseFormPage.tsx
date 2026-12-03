@@ -20,6 +20,7 @@ import {
   FormEnterNav,
   formSelectPickerProps,
 } from "@renderer/components/form-enter-nav";
+import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 export function WarehouseFormPage() {
   const { id } = useParams<{ id: string }>();
@@ -37,6 +38,7 @@ export function WarehouseFormPage() {
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
 
   useEffect(() => {
     if (!id) return;
@@ -99,6 +101,7 @@ export function WarehouseFormPage() {
           payload: { id: rowId, ...body },
         });
         void syncNow();
+        notify.success("Warehouse saved.");
         navigate("/warehouses");
         return;
       }
@@ -111,6 +114,7 @@ export function WarehouseFormPage() {
       } catch {
         /* optional cache */
       }
+      notify.success("Warehouse saved.");
       navigate("/warehouses");
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to save warehouse"));
@@ -138,6 +142,7 @@ export function WarehouseFormPage() {
           },
         });
         void syncNow();
+        notify.success("Warehouse saved.");
         navigate("/warehouses");
         return;
       }
@@ -147,6 +152,7 @@ export function WarehouseFormPage() {
       } catch {
         /* optional cache */
       }
+      notify.success("Warehouse saved.");
       navigate("/warehouses");
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to deactivate warehouse"));
@@ -174,6 +180,7 @@ export function WarehouseFormPage() {
           payload: { id, ...body },
         });
         void syncNow();
+        notify.success("Warehouse saved.");
         navigate("/warehouses");
         return;
       }
@@ -183,6 +190,7 @@ export function WarehouseFormPage() {
       } catch {
         /* optional cache */
       }
+      notify.success("Warehouse saved.");
       navigate("/warehouses");
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to activate warehouse"));
@@ -217,6 +225,7 @@ export function WarehouseFormPage() {
           },
         });
         void syncNow();
+        notify.success("Warehouse saved.");
         navigate("/warehouses");
         return;
       }
@@ -226,6 +235,7 @@ export function WarehouseFormPage() {
       } catch {
         /* optional cache */
       }
+      notify.success("Warehouse saved.");
       navigate("/warehouses");
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to delete warehouse"));

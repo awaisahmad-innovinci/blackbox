@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { useNotifyError } from "@blackbox/ui/notify";
+import { Loader2, RefreshCw } from "lucide-react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@blackbox/ui/lib/utils";
 import { handleEnterNavKeyDown } from "@blackbox/ui/lib/form-keyboard";
@@ -16,6 +17,7 @@ import {
   useCatalogSync,
 } from "@renderer/lib/sync/catalog-sync";
 import { LAST_FULL_PULL_AT_KEY } from "@renderer/lib/local-db/pull";
+import { LAST_CASH_LEDGER_PULL_AT_KEY } from "@renderer/lib/local-db/cash-ledger-pull";
 import {
   getSyncStatus,
   syncNow,
@@ -59,9 +61,16 @@ const DEVICE_LABEL: Record<string, string> = {
   revoked: "Device revoked",
 };
 
-function formatFullSyncAt(iso: string): string {
+function formatLastSyncAt(iso: string): string {
   try {
-    return new Date(iso).toLocaleString();
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return iso;
+    const now = new Date();
+    const sameDay =
+      date.getFullYear() === now.getFullYear() &&
+      date.getMonth() === now.getMonth() &&
+      date.getDate() === now.getDate();
+    return sameDay ? date.toLocaleTimeString() : date.toLocaleString();
   } catch {
     return iso;
   }
@@ -79,9 +88,9 @@ function signOutButtonLabel(
 
 function navItemClass(active: boolean): string {
   return cn(
-    "inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+    "inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
     active
-      ? "bg-primary/10 text-primary"
+      ? "bg-accent text-primary"
       : "text-muted-foreground hover:bg-muted hover:text-foreground",
   );
 }
@@ -99,10 +108,13 @@ export function AppShell() {
     signingOut,
     signOut,
     retryDeviceRestore,
+    retryInitialDeviceSync,
+    initialBootstrapIncomplete,
   } = useSession();
   const sync = useSyncStatus();
   const appVersion = useAppVersion();
   const catalog = useCatalogSync();
+  useNotifyError(catalog.error);
   const seenDataVersion = useRef(sync.dataVersion);
   const loginRefresh = useRef<{
     armed: boolean;
@@ -111,7 +123,6 @@ export function AppShell() {
   } | null>(null);
   const [screenKey, setScreenKey] = useState(0);
   const [loginGate, setLoginGate] = useState(true);
-  const [refreshReady, setRefreshReady] = useState(false);
   const [lastFullSync, setLastFullSync] = useState<string | null>(null);
   const { requestLogout, logoutDialogs } = useTillGuardedLogout();
   const permissions = user?.permissions ?? [];
@@ -141,13 +152,12 @@ export function AppShell() {
 
   useEffect(() => {
     releaseStuckModalState({ retry: true });
-    setRefreshReady(false);
   }, [location.pathname]);
 
   useEffect(() => {
     if (sync.dataVersion === seenDataVersion.current) return;
     seenDataVersion.current = sync.dataVersion;
-    setRefreshReady(true);
+    setScreenKey((key) => key + 1);
   }, [sync.dataVersion]);
 
   useEffect(() => {
@@ -166,19 +176,52 @@ export function AppShell() {
   useEffect(() => {
     const pending = loginRefresh.current;
     if (!pending?.armed) return;
-    if (sync.syncing) {
-      pending.sawSyncing = true;
-      return;
-    }
-    if (!pending.sawSyncing) return;
-    pending.armed = false;
-    if (sync.lastSyncedAt && sync.lastSyncedAt !== pending.baseline) {
-      seenDataVersion.current = sync.dataVersion;
-      setScreenKey((key) => key + 1);
-      setRefreshReady(false);
-    }
-    setLoginGate(false);
-  }, [sync.syncing, sync.lastSyncedAt, sync.dataVersion]);
+    if (deviceRestoring || deviceLocked || catalog.active) return;
+
+    void (async () => {
+      const browserOffline =
+        typeof navigator !== "undefined" && navigator.onLine === false;
+      let bootstrapReady = true;
+      if (
+        deviceState === "trusted" &&
+        !offline &&
+        !browserOffline &&
+        window.blackbox?.localDb?.getSyncMeta
+      ) {
+        const [pull, cash] = await Promise.all([
+          window.blackbox.localDb.getSyncMeta(LAST_FULL_PULL_AT_KEY),
+          window.blackbox.localDb.getSyncMeta(LAST_CASH_LEDGER_PULL_AT_KEY),
+        ]);
+        bootstrapReady = Boolean(pull && cash);
+      }
+      if (!bootstrapReady) return;
+
+      if (sync.syncing) {
+        pending.sawSyncing = true;
+        return;
+      }
+      if (!pending.sawSyncing) {
+        pending.armed = false;
+        setLoginGate(false);
+        return;
+      }
+      pending.armed = false;
+      if (sync.lastSyncedAt && sync.lastSyncedAt !== pending.baseline) {
+        seenDataVersion.current = sync.dataVersion;
+        setScreenKey((key) => key + 1);
+      }
+      setLoginGate(false);
+    })();
+  }, [
+    sync.syncing,
+    sync.lastSyncedAt,
+    sync.dataVersion,
+    deviceRestoring,
+    deviceLocked,
+    catalog.active,
+    deviceState,
+    offline,
+  ]);
 
   useEffect(() => {
     if (!loginGate) return;
@@ -311,20 +354,26 @@ export function AppShell() {
         <main className="mx-auto flex w-full max-w-lg flex-1 flex-col justify-center px-6 py-16">
           <h1 className="text-2xl font-semibold tracking-tight">
             {deviceRestoring
-              ? "Restoring this device"
+              ? deviceState === "trusted" && initialBootstrapIncomplete
+                ? "Syncing your data"
+                : "Restoring this device"
               : deviceState === "pending"
                 ? "Device awaiting approval"
                 : catalog.error
-                  ? "Restore did not finish"
+                  ? initialBootstrapIncomplete
+                    ? "Initial sync did not finish"
+                    : "Restore did not finish"
                   : "Device not trusted"}
           </h1>
           <p className="text-muted-foreground mt-3 text-sm leading-6">
             {deviceRestoring
-              ? "This device is trusted again. Its previous local data was erased, and a fresh copy is downloading from the cloud."
+              ? deviceState === "trusted" && initialBootstrapIncomplete
+                ? "This device was just trusted. Catalog, cash ledger, and till data are downloading from the cloud before you can work here."
+                : "This device is trusted again. Its previous local data was erased, and a fresh copy is downloading from the cloud."
               : deviceState === "pending"
                 ? "An owner must trust this device in admin before you can work here. This app checks every few seconds and unlocks automatically when the device is trusted."
                 : deviceState === "trusted"
-                  ? "This device is trusted again. The download did not finish, and it will try again shortly."
+                  ? "The download did not finish. Retry when you have a stable connection."
                   : "This device was marked untrusted. Its local data has been erased, and sales or other work stay unavailable until an owner trusts it again."}
           </p>
           {deviceRestoring && catalog.message ? (
@@ -335,10 +384,14 @@ export function AppShell() {
               <p className="text-destructive text-sm">{catalog.error}</p>
               <button
                 type="button"
-                className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-md px-4 py-2 text-sm font-medium"
-                onClick={() => void retryDeviceRestore()}
+                className="bg-primary text-primary-foreground hover:bg-primary/90 rounded-full px-4 py-2 text-sm font-medium"
+                onClick={() =>
+                  void (initialBootstrapIncomplete
+                    ? retryInitialDeviceSync()
+                    : retryDeviceRestore())
+                }
               >
-                Retry restore
+                {initialBootstrapIncomplete ? "Retry sync" : "Retry restore"}
               </button>
             </div>
           ) : null}
@@ -349,7 +402,7 @@ export function AppShell() {
 
   return (
     <div className="bg-background text-foreground flex min-h-screen flex-col">
-      <header className="border-border/80 bg-card/40 sticky top-0 z-10 border-b backdrop-blur-md">
+      <header className="border-border bg-card sticky top-0 z-10 border-b">
         <div className="mx-auto flex min-h-14 w-full max-w-none items-center gap-6 px-8 py-2 lg:px-10">
           <Link
             to="/"
@@ -450,38 +503,12 @@ export function AppShell() {
           </nav>
 
           <div className="ml-auto flex items-center gap-3">
-            {appVersion ? (
-              <span className="text-muted-foreground text-xs tabular-nums">
-                v{appVersion}
-              </span>
-            ) : null}
-            <button
-              type="button"
-              disabled={!refreshReady}
-              onClick={() => {
-                setScreenKey((key) => key + 1);
-                setRefreshReady(false);
-              }}
-              className={cn(
-                "rounded-md px-2 py-1 text-xs font-medium transition-colors",
-                refreshReady
-                  ? "bg-primary text-primary-foreground hover:bg-primary/90"
-                  : "text-muted-foreground cursor-default opacity-40",
-              )}
-              title={
-                refreshReady
-                  ? "Reload this screen with the latest synced data"
-                  : "Refresh becomes available after a sync"
-              }
-            >
-              Refresh
-            </button>
-            <button
+            {/* <button
               type="button"
               onClick={() => void syncNow()}
               disabled={sync.syncing}
               className={cn(
-                "rounded-md px-2 py-1 text-xs font-medium transition-colors",
+                "rounded-xl px-2.5 py-1 text-xs font-medium transition-colors",
                 sync.lastError
                   ? "text-destructive hover:bg-destructive/10"
                   : "text-muted-foreground hover:bg-muted",
@@ -494,11 +521,11 @@ export function AppShell() {
                   ? `Sync issue${sync.pending ? ` · ${sync.pending} queued` : ""}`
                   : sync.pending
                     ? `${sync.pending} queued`
-                    : "Synced"}
-            </button>
+                    : "Sync"}
+            </button> */}
             <div className="flex flex-col items-end">
             <DropdownMenu>
-              <DropdownMenuTrigger className="text-muted-foreground hover:bg-muted hover:text-foreground rounded-md px-3 py-1.5 text-sm font-medium transition-colors">
+              <DropdownMenuTrigger className="text-muted-foreground hover:bg-muted hover:text-foreground rounded-xl px-3 py-1.5 text-sm font-medium transition-colors">
                 {user?.fullName ?? user?.username ?? "Account"}
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64">
@@ -508,6 +535,11 @@ export function AppShell() {
                     {DEVICE_LABEL[deviceState] ?? DEVICE_LABEL.unknown}
                     {offline ? " · working offline" : ""}
                   </p>
+                  {appVersion ? (
+                    <p className="text-muted-foreground mt-1 tabular-nums">
+                      v{appVersion}
+                    </p>
+                  ) : null}
                 </div>
                 <DropdownMenuSeparator />
                 {supervisorCapable && !offline ? (
@@ -523,8 +555,19 @@ export function AppShell() {
                     <DropdownMenuSeparator />
                   </>
                 ) : null}
-                <DropdownMenuItem onSelect={() => void syncNow()}>
-                  Sync now
+                <DropdownMenuItem
+                  disabled={sync.syncing}
+                  variant={sync.lastError ? "destructive" : "default"}
+                  title={sync.lastError ?? "Sync pending changes now"}
+                  onSelect={() => void syncNow()}
+                >
+                  {sync.syncing
+                    ? "Syncing…"
+                    : sync.lastError
+                      ? `Sync issue${sync.pending ? ` · ${sync.pending} queued` : ""}`
+                      : sync.pending
+                        ? `${sync.pending} queued`
+                        : "Sync now"}
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => void requestLogout()}>
                   Sign out
@@ -536,10 +579,17 @@ export function AppShell() {
                 {catalog.message}
               </p>
             ) : sync.lastSyncedAt || lastFullSync ? (
-              <p className="text-muted-foreground px-3 text-xs">
+              <p className="text-muted-foreground flex items-center gap-1.5 px-3 text-xs">
+                <RefreshCw
+                  aria-hidden
+                  className={cn(
+                    "size-3 shrink-0",
+                    sync.syncing && "animate-spin",
+                  )}
+                />
                 {sync.lastSyncedAt
-                  ? `Last sync ${formatFullSyncAt(sync.lastSyncedAt)}`
-                  : `Last full sync ${formatFullSyncAt(lastFullSync!)}`}
+                  ? `Last sync ${formatLastSyncAt(sync.lastSyncedAt)}`
+                  : `Last full sync ${formatLastSyncAt(lastFullSync!)}`}
               </p>
             ) : null}
             </div>

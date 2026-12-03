@@ -26,6 +26,7 @@ import {
   type DeviceDto,
 } from "@/lib/admin-api";
 import { toUserFacingError } from "@/lib/api-error";
+import { useNotifyError, useNotifySuccess } from "@blackbox/ui/notify";
 
 export default function DeviceDetailPage() {
   const params = useParams<{ id: string }>();
@@ -34,7 +35,9 @@ export default function DeviceDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  useNotifySuccess(success);
   const [formError, setFormError] = useState<string | null>(null);
+  useNotifyError(formError);
   const [busy, setBusy] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [trustConfirmOpen, setTrustConfirmOpen] = useState(false);

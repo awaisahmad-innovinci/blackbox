@@ -7,7 +7,10 @@ import {
   runMasterDataImportPull,
   SyncPullError,
 } from "@renderer/lib/local-db/pull";
-import { runCashLedgerBootstrap } from "@renderer/lib/local-db/cash-ledger-pull";
+import {
+  LAST_CASH_LEDGER_PULL_AT_KEY,
+  runCashLedgerBootstrap,
+} from "@renderer/lib/local-db/cash-ledger-pull";
 import { bumpDataVersion } from "./sync-status";
 
 export type CatalogSyncState = {
@@ -32,6 +35,12 @@ function enqueue(job: () => Promise<void>): void {
   tail = tail.then(job, job);
 }
 
+function enqueueReturning<T>(job: () => Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    tail = tail.then(() => job()).then(resolve, reject);
+  });
+}
+
 function setState(patch: Partial<CatalogSyncState>): void {
   state = { ...state, ...patch };
   for (const listener of listeners) listener();
@@ -44,6 +53,110 @@ function subscribe(listener: () => void): () => void {
 
 export function useCatalogSync(): CatalogSyncState {
   return useSyncExternalStore(subscribe, () => state, () => state);
+}
+
+async function readBootstrapMeta(): Promise<{
+  lastPull: string | null;
+  lastCashLedger: string | null;
+}> {
+  const localDb = window.blackbox?.localDb;
+  if (!localDb?.getSyncMeta) {
+    return { lastPull: null, lastCashLedger: null };
+  }
+  const [lastPull, lastCashLedger] = await Promise.all([
+    localDb.getSyncMeta(LAST_FULL_PULL_AT_KEY),
+    localDb.getSyncMeta(LAST_CASH_LEDGER_PULL_AT_KEY),
+  ]);
+  return { lastPull, lastCashLedger };
+}
+
+async function isBootstrapComplete(): Promise<boolean> {
+  const { lastPull, lastCashLedger } = await readBootstrapMeta();
+  return Boolean(lastPull && lastCashLedger);
+}
+
+async function runFullBootstrapWithCashLedger(
+  onProgress?: (message: string) => void,
+  options?: { resume?: boolean },
+): Promise<void> {
+  const localDb = window.blackbox?.localDb;
+  await localDb?.setSyncMeta?.(CATALOG_PULL_ACTIVE_KEY, "1");
+  try {
+    await runFullPull(
+      (progress) => onProgress?.(progress.message),
+      { fullBootstrap: true, resume: options?.resume === true },
+    );
+    await runCashLedgerBootstrap((progress) => onProgress?.(progress.message));
+    await localDb?.markTillSyncBackfillComplete?.();
+  } finally {
+    await localDb?.setSyncMeta?.(CATALOG_PULL_ACTIVE_KEY, "0");
+  }
+}
+
+async function runCashLedgerOnlySync(): Promise<void> {
+  const localDb = window.blackbox?.localDb;
+  if (!localDb?.setSyncMeta) return;
+
+  setState({ active: true, error: null, message: "Syncing cash ledger…" });
+  await localDb.setSyncMeta(CATALOG_PULL_ACTIVE_KEY, "1");
+  try {
+    await runCashLedgerBootstrap((progress) => {
+      setState({ active: true, error: null, message: progress.message });
+    });
+    bumpDataVersion();
+    setState({
+      active: false,
+      error: null,
+      message: null,
+      finishedAt: Date.now(),
+    });
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error ? err.message : "Cash ledger sync failed";
+    setState({ active: false, error: message, message: null });
+    throw err;
+  } finally {
+    await localDb.setSyncMeta(CATALOG_PULL_ACTIVE_KEY, "0");
+  }
+}
+
+/**
+ * Blocking full catalog + cash-ledger bootstrap when an admin first trusts
+ * this device (same data as post-revoke restore, without wiping SQLite).
+ */
+export function awaitFirstTrustBootstrap(): Promise<void> {
+  return enqueueReturning(async () => {
+    if (await isBootstrapComplete()) return;
+
+    const { lastPull, lastCashLedger } = await readBootstrapMeta();
+    if (lastPull && !lastCashLedger) {
+      await runCashLedgerOnlySync();
+      return;
+    }
+
+    setState({
+      active: true,
+      error: null,
+      message: "Syncing your data…",
+    });
+    try {
+      await runFullBootstrapWithCashLedger((message) => {
+        setState({ active: true, error: null, message });
+      });
+      bumpDataVersion();
+      setState({
+        active: false,
+        error: null,
+        message: null,
+        finishedAt: Date.now(),
+      });
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Initial sync failed";
+      setState({ active: false, error: message, message: null });
+      throw err instanceof Error ? err : new Error(message);
+    }
+  });
 }
 
 /**
@@ -73,19 +186,9 @@ export function startForcedFullSync(): Promise<void> {
         message: "Restoring this device…",
       });
       try {
-        const localDb = window.blackbox?.localDb;
-        await localDb?.setSyncMeta?.(CATALOG_PULL_ACTIVE_KEY, "1");
-        await runFullPull(
-          (progress) => {
-            setState({ active: true, error: null, message: progress.message });
-          },
-          { fullBootstrap: true },
-        );
-        await runCashLedgerBootstrap((progress) => {
-          setState({ active: true, error: null, message: progress.message });
+        await runFullBootstrapWithCashLedger((message) => {
+          setState({ active: true, error: null, message });
         });
-        await localDb?.markTillSyncBackfillComplete?.();
-        await localDb?.setSyncMeta?.(CATALOG_PULL_ACTIVE_KEY, "0");
         bumpDataVersion();
         setState({
           active: false,
@@ -159,7 +262,9 @@ async function runCatalogSync(): Promise<void> {
 
   const active = await localDb.getSyncMeta(CATALOG_PULL_ACTIVE_KEY);
   const lastPull = await localDb.getSyncMeta(LAST_FULL_PULL_AT_KEY);
+  const lastCashLedger = await localDb.getSyncMeta(LAST_CASH_LEDGER_PULL_AT_KEY);
   const interrupted = active === "1";
+  const missingCashLedger = Boolean(lastPull && !lastCashLedger);
 
   let behind = false;
   if (!interrupted) {
@@ -174,10 +279,30 @@ async function runCatalogSync(): Promise<void> {
     }
   }
 
-  // #region agent log
-  fetch("http://127.0.0.1:7686/ingest/ab68d8f7-59f7-4472-9baa-3354161bb732",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"abae79"},body:JSON.stringify({sessionId:"abae79",runId:"run1",hypothesisId:"A-B",location:"catalog-sync.ts:runCatalogSync",message:"catalog gate",data:{interrupted,needsFullResync,behind,hasLastPull:Boolean(lastPull),lastPull},timestamp:Date.now()})}).catch(()=>{});
-  // #endregion
-  if (!interrupted && lastPull && !needsFullResync && !behind) return;
+  if (
+    !interrupted &&
+    lastPull &&
+    !needsFullResync &&
+    !behind &&
+    !missingCashLedger
+  ) {
+    return;
+  }
+
+  if (
+    missingCashLedger &&
+    lastPull &&
+    !needsFullResync &&
+    !behind &&
+    !interrupted
+  ) {
+    try {
+      await runCashLedgerOnlySync();
+    } catch {
+      /* error state already set */
+    }
+    return;
+  }
 
   const fullBootstrap = interrupted || needsFullResync || !lastPull;
   setState({ active: true, error: null, message: "Updating catalog…" });
@@ -196,6 +321,7 @@ async function runCatalogSync(): Promise<void> {
       await runCashLedgerBootstrap((progress) => {
         setState({ active: true, error: null, message: progress.message });
       });
+      await localDb.markTillSyncBackfillComplete?.();
     }
     await localDb.setSyncMeta(CATALOG_PULL_ACTIVE_KEY, "0");
     bumpDataVersion();
@@ -207,9 +333,6 @@ async function runCatalogSync(): Promise<void> {
     });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Catalog sync failed";
-    // #region agent log
-    fetch("http://127.0.0.1:7686/ingest/ab68d8f7-59f7-4472-9baa-3354161bb732",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"abae79"},body:JSON.stringify({sessionId:"abae79",runId:"run1",hypothesisId:"B",location:"catalog-sync.ts:catch",message:"catalog sync failed",data:{message},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     setState({ active: false, error: message, message: null });
   }
 }

@@ -72,6 +72,7 @@ import {
   ManagerDrawerOpening,
   ManagerDrawerSubmission,
   TillSession,
+  TillCashInjection,
   TillWithdrawal,
   VendorGroup,
   VendorReturn,
@@ -874,6 +875,9 @@ export class SyncService {
             p.hsCode == null || String(p.hsCode).trim() === ""
               ? (row.hsCode ?? null)
               : String(p.hsCode).trim(),
+          saleType: String(
+            p.saleType?.toString().trim() || row.saleType || "Goods at standard rate (default)",
+          ),
           sellingPrice: String(p.sellingPrice ?? row.sellingPrice ?? 0),
           sellingPricePerPurchaseUnit:
             p.sellingPricePerPurchaseUnit == null
@@ -1063,6 +1067,10 @@ export class SyncService {
         await this.upsertTillWithdrawal(manager, tenantId, change.entityId, p);
         break;
       }
+      case "till_cash_injection": {
+        await this.upsertTillCashInjection(manager, tenantId, change.entityId, p);
+        break;
+      }
       case "inventory_out": {
         await this.upsertInventoryOut(manager, tenantId, change.entityId, p);
         await rebuildInventoryOutBalanceFromDocuments(manager, tenantId);
@@ -1174,6 +1182,56 @@ export class SyncService {
       fundedByUserId: optionalId(p.fundedByUserId),
     });
     await manager.save(row);
+  }
+
+  private async upsertTillCashInjection(
+    manager: EntityManager,
+    tenantId: string,
+    entityId: string,
+    p: Record<string, unknown>,
+  ): Promise<void> {
+    const tillSessionId = String(p.tillSessionId ?? "").trim();
+    const fundedByUserId = String(p.fundedByUserId ?? "").trim();
+    const injectedByUserId = String(p.injectedByUserId ?? "").trim();
+    if (!tillSessionId || !fundedByUserId || !injectedByUserId) {
+      throw new Error("till cash injection is missing required fields");
+    }
+    const amount = Number(p.amount ?? 0);
+    if (!(amount > 0)) {
+      throw new Error("till cash injection amount must be positive");
+    }
+    const existing = await manager.findOne(TillCashInjection, {
+      where: { id: entityId, tenantId },
+    });
+    const row =
+      existing ?? manager.create(TillCashInjection, { id: entityId, tenantId });
+    Object.assign(row, {
+      tillSessionId,
+      fundedByUserId,
+      fundedByName: String(p.fundedByName ?? ""),
+      injectedByUserId,
+      injectedByName: String(p.injectedByName ?? ""),
+      amount: String(amount),
+    });
+    await manager.save(row);
+    if (!existing) {
+      const session = await manager.findOne(TillSession, {
+        where: { id: tillSessionId, tenantId },
+      });
+      if (session) {
+        const current = Number(session.currentCashBalance ?? 0);
+        const next = Math.round((current + amount) * 10000) / 10000;
+        session.currentCashBalance = String(next);
+        await manager.save(session);
+      }
+    }
+    const createdAt = p.createdAt ? new Date(String(p.createdAt)) : null;
+    if (createdAt && !Number.isNaN(createdAt.getTime())) {
+      await manager.query(
+        `update till_cash_injections set created_at = $1 where id = $2 and tenant_id = $3`,
+        [createdAt.toISOString(), entityId, tenantId],
+      );
+    }
   }
 
   private async upsertTillWithdrawal(

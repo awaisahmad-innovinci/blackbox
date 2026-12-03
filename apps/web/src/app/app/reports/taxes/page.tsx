@@ -19,9 +19,10 @@ import { RequirePermission } from "@/components/require-permission";
 import { listVendors, type VendorListItemDto } from "@/lib/admin-api";
 import { downloadTextFile } from "@/lib/download-file";
 import { getTaxReportSummary } from "@/lib/tax-reports";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 const FILTER_SELECT_CLASS =
-  "border-input bg-background h-9 rounded-md border px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50";
+  "border-input bg-card h-9 rounded-xl border px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50";
 
 const TAX_KIND_LABELS: Record<TaxReportKind, string> = {
   all: "All taxes",
@@ -43,6 +44,7 @@ export default function TaxReportsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [periodError, setPeriodError] = useState<string | null>(null);
+  useNotifyError(periodError);
   const [downloading, setDownloading] = useState(false);
 
   const resolvedRange = useMemo(
@@ -334,7 +336,7 @@ export default function TaxReportsPage() {
 
             {report.paidToVendors.byVendor.length > 0 ? (
               <div className="border-border overflow-auto rounded-lg border">
-                <table className="w-full text-left text-sm">
+                <table className="bb-table w-full text-left text-sm">
                   <thead className="bg-muted/40 text-muted-foreground">
                     <tr>
                       <th className="px-3 py-2 font-medium">Vendor</th>
@@ -377,7 +379,7 @@ export default function TaxReportsPage() {
 
             {report.paidToVendors.byMonth.length > 1 ? (
               <div className="border-border overflow-auto rounded-lg border">
-                <table className="w-full text-left text-sm">
+                <table className="bb-table w-full text-left text-sm">
                   <thead className="bg-muted/40 text-muted-foreground">
                     <tr>
                       <th className="px-3 py-2 font-medium">Month</th>

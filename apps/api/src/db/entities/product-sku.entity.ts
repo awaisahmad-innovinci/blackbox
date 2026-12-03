@@ -38,6 +38,13 @@ export class ProductSku {
   @Column({ name: "hs_code", type: "text", nullable: true })
   hsCode!: string | null;
 
+  @Column({
+    name: "sale_type",
+    type: "text",
+    default: "Goods at standard rate (default)",
+  })
+  saleType!: string;
+
   @Column({ name: "variant_name", type: "text", default: "" })
   variantName!: string;
 

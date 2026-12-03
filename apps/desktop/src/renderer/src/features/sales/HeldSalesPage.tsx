@@ -13,6 +13,7 @@ import { readOpenSaleId } from "@renderer/lib/open-sale";
 import { defaultRouteForUser } from "@renderer/lib/sales-access";
 import { useSession } from "@renderer/lib/session/context";
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function HeldSalesPage() {
   const navigate = useNavigate();
@@ -24,6 +25,7 @@ export function HeldSalesPage() {
   const [items, setItems] = useState<SaleListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [discardingId, setDiscardingId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -116,7 +118,7 @@ export function HeldSalesPage() {
         <p className="text-muted-foreground text-sm">No held bills on this device.</p>
       ) : (
         <div className="border-border overflow-x-auto rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/40 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Hold #</th>

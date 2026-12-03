@@ -15,6 +15,7 @@ import {
   replaceLeadingZeroOnKeyDown,
   selectZeroNumericOnFocus,
 } from "@renderer/lib/select-zero-numeric-on-focus";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export type AdjustSaleQtyLine = {
   productSkuId: string;
@@ -46,6 +47,7 @@ export function AdjustSaleQtyDialog({
 }: AdjustSaleQtyDialogProps) {
   const [newQtyRaw, setNewQtyRaw] = useState("");
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -100,7 +102,7 @@ export function AdjustSaleQtyDialog({
                 })}
               </p>
               <p className="text-muted-foreground text-xs">{line.sku}</p>
-              <p className="text-muted-foreground mt-2 text-xs">
+              <p className="text-black mt-2 text-sm font-bold">
                 Current qty: {line.quantity.toLocaleString()}
               </p>
             </div>

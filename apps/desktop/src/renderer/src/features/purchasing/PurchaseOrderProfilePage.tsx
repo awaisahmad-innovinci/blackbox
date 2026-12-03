@@ -20,6 +20,7 @@ import {
 } from "@renderer/lib/local-db/local-write";
 import { syncNow } from "@renderer/lib/sync/sync-status";
 import { PendingVendorReturnsSection } from "./PendingVendorReturnsSection";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function PurchaseOrderProfilePage() {
   const { id } = useParams<{ id: string }>();
@@ -28,6 +29,7 @@ export function PurchaseOrderProfilePage() {
   const seeded = (location.state as { po?: PurchaseOrderDetail } | null)?.po;
   const [po, setPo] = useState<PurchaseOrderDetail | null>(seeded ?? null);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [busy, setBusy] = useState(false);
   const [submitConfirmOpen, setSubmitConfirmOpen] = useState(false);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
@@ -202,7 +204,7 @@ export function PurchaseOrderProfilePage() {
           </div>
         </div>
 
-        <section className="space-y-3">
+        <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Overview</h2>
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
           <div>
@@ -231,10 +233,10 @@ export function PurchaseOrderProfilePage() {
         </dl>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <h2 className="text-lg font-medium">Items</h2>
         <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Product</th>
@@ -306,7 +308,7 @@ export function PurchaseOrderProfilePage() {
         vendorName={po.vendorName}
       />
 
-      <section className="grid max-w-sm gap-2 text-sm sm:ml-auto">
+      <section className="bb-panel grid max-w-sm gap-2 text-sm sm:ml-auto">
         <div className="flex justify-between gap-6 border-t pt-2 font-medium">
           <span>Total</span>
           <span className="tabular-nums">{formatMoney(po.total)}</span>

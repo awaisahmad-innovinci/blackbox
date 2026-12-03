@@ -23,6 +23,7 @@ import { SupplierPriceCells } from "@renderer/features/inventory/supplier-price-
 import { useConfirm } from "@renderer/components/confirm-provider";
 import { AddProductSkuDialog } from "./AddProductSkuDialog";
 import { AddProductSupplierDialog } from "./AddProductSupplierDialog";
+import { notify, useNotifyError, useNotifyFeedback } from "@blackbox/ui/notify";
 
 export function ProductProfilePage() {
   const { id } = useParams<{ id: string }>();
@@ -38,7 +39,9 @@ export function ProductProfilePage() {
   const [inventory, setInventory] = useState<WarehouseStockRow[]>([]);
   const [movements, setMovements] = useState<StockMovementRow[]>([]);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [notice, setNotice] = useState<string | null>(null);
+  useNotifyFeedback(notice);
   const [skuOpen, setSkuOpen] = useState(false);
   const [editingSku, setEditingSku] = useState<ProductSkuDetail | null>(null);
   const [supplierPromptRequired, setSupplierPromptRequired] = useState(false);
@@ -164,60 +167,6 @@ export function ProductProfilePage() {
       }
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to activate"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function onDelete() {
-    if (!id || !product) return;
-    const ok = await confirm({
-      title: "Delete product?",
-      description: `${product.name} and its SKUs will be hidden from lists, pickers, and the sale screen. Past sales and documents keep them, and you can restore the product from the Deleted filter.`,
-      confirmLabel: "Delete",
-    });
-    if (!ok) return;
-    setBusy(true);
-    setError(null);
-    try {
-      if (await isDeviceBound()) {
-        const now = new Date().toISOString();
-        await commitLocalChange({
-          entityType: "product",
-          entityId: id,
-          operation: "DELETE",
-          payload: {
-            ...product,
-            status: "inactive",
-            deletedAt: now,
-            updatedAt: now,
-          } as unknown as Record<string, unknown>,
-        });
-        for (const sku of skus.filter((row) => !row.deletedAt)) {
-          await commitLocalChange({
-            entityType: "product_sku",
-            entityId: sku.id,
-            operation: "DELETE",
-            payload: {
-              ...sku,
-              status: "inactive",
-              deletedAt: now,
-            } as unknown as Record<string, unknown>,
-          });
-        }
-        void syncNow();
-        navigate("/products");
-        return;
-      }
-      const updated = await productsApi.delete(id);
-      try {
-        await window.blackbox?.localDb?.upsertProduct(updated);
-      } catch {
-        /* optional cache */
-      }
-      navigate("/products");
-    } catch (err: unknown) {
-      setError(getApiErrorMessage(err, "Failed to delete"));
     } finally {
       setBusy(false);
     }
@@ -358,13 +307,6 @@ export function ProductProfilePage() {
               Activate
             </Button>
           )}
-          <Button
-            variant="destructive"
-            disabled={busy}
-            onClick={() => void onDelete()}
-          >
-            Delete
-          </Button>
         </div>
         )}
       </div>
@@ -383,7 +325,7 @@ export function ProductProfilePage() {
         </div>
       ) : null}
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Overview</h2>
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
           <div>
@@ -415,10 +357,10 @@ export function ProductProfilePage() {
         </dl>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <h2 className="text-lg font-medium">SKUs</h2>
         <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Variant</th>
@@ -487,7 +429,7 @@ export function ProductProfilePage() {
         </div>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-medium">Suppliers</h2>
           <Button
@@ -503,7 +445,7 @@ export function ProductProfilePage() {
           </Button>
         </div>
         <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Vendor</th>
@@ -559,10 +501,10 @@ export function ProductProfilePage() {
         </div>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <h2 className="text-lg font-medium">Inventory</h2>
         <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Warehouse</th>
@@ -612,10 +554,10 @@ export function ProductProfilePage() {
         </div>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <h2 className="text-lg font-medium">Stock history</h2>
         <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">When</th>
@@ -729,6 +671,7 @@ export function ProductProfilePage() {
             setNotice("Supplier link saved; local cache update failed.");
           } else {
             setNotice(null);
+            notify.success("Supplier linked.");
           }
           void reload();
         }}

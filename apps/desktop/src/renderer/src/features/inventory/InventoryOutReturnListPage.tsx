@@ -25,6 +25,7 @@ import {
   ListPagination,
   useResetPageOnFilterChange,
 } from "@renderer/components/list-pagination";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function InventoryOutReturnListPage() {
   const navigate = useNavigate();
@@ -37,6 +38,7 @@ export function InventoryOutReturnListPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useBarcodeScanTarget({
@@ -139,7 +141,7 @@ export function InventoryOutReturnListPage() {
       ) : null}
 
       <div className="rounded-lg border">
-        <table className="w-full text-sm">
+        <table className="bb-table w-full text-sm">
           <thead>
             <tr className="border-b bg-muted/40 text-left">
               <th className="px-4 py-2 font-medium">Return #</th>

@@ -103,10 +103,15 @@ export function recordOwnerCash(amount: number) {
   });
 }
 
-export function fundManagerDrawer(managerUserId: string, amount: number) {
+export function fundManagerDrawer(
+  managerUserId: string,
+  amount: number,
+  approvalCode: string,
+) {
   return apiJson<{ id: string }>("/cash-flow/drawer-openings", "POST", {
     managerUserId,
     amount,
+    approvalCode,
   });
 }
 
@@ -116,6 +121,22 @@ export function recordCashExpense(body: {
   note?: string;
 }) {
   return apiJson<CashExpenseRow>("/cash-flow/expenses", "POST", body);
+}
+
+export function acceptDrawerSubmission(id: string) {
+  return apiJson<{ id: string; amount: number }>(
+    `/cash-flow/drawer-submissions/${encodeURIComponent(id)}/accept`,
+    "POST",
+    {},
+  );
+}
+
+export function rejectDrawerSubmission(id: string) {
+  return apiJson<{ id: string; amount: number }>(
+    `/cash-flow/drawer-submissions/${encodeURIComponent(id)}/reject`,
+    "POST",
+    {},
+  );
 }
 
 export function listVendorCredits() {
