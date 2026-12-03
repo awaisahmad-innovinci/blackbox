@@ -460,6 +460,28 @@ export function applyChange(change: SyncChangeDto): void {
     return;
   }
   if (change.entityType === "manager_drawer_submission") {
+    // #region agent log
+    fetch("http://127.0.0.1:7686/ingest/ab68d8f7-59f7-4472-9baa-3354161bb732", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Debug-Session-Id": "8e6c15",
+      },
+      body: JSON.stringify({
+        sessionId: "8e6c15",
+        runId: "pre-fix",
+        hypothesisId: "B",
+        location: "sync-apply.ts:manager_drawer_submission",
+        message: "pull apply is writing a manager drawer submission",
+        data: {
+          changeId: change.changeId,
+          payloadKeys: Object.keys(p),
+          passesStatus: false,
+        },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
     const nowIso = now;
     const amount = Number(p.amount ?? 0);
     if (change.changeId === "local") {

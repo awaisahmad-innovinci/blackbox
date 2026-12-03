@@ -456,12 +456,7 @@ export function AppShell() {
           </nav>
 
           <div className="ml-auto flex items-center gap-3">
-            {appVersion ? (
-              <span className="text-muted-foreground text-xs tabular-nums">
-                v{appVersion}
-              </span>
-            ) : null}
-            <button
+            {/* <button
               type="button"
               onClick={() => void syncNow()}
               disabled={sync.syncing}
@@ -480,7 +475,7 @@ export function AppShell() {
                   : sync.pending
                     ? `${sync.pending} queued`
                     : "Sync"}
-            </button>
+            </button> */}
             <div className="flex flex-col items-end">
             <DropdownMenu>
               <DropdownMenuTrigger className="text-muted-foreground hover:bg-muted hover:text-foreground rounded-xl px-3 py-1.5 text-sm font-medium transition-colors">
@@ -493,6 +488,11 @@ export function AppShell() {
                     {DEVICE_LABEL[deviceState] ?? DEVICE_LABEL.unknown}
                     {offline ? " · working offline" : ""}
                   </p>
+                  {appVersion ? (
+                    <p className="text-muted-foreground mt-1 tabular-nums">
+                      v{appVersion}
+                    </p>
+                  ) : null}
                 </div>
                 <DropdownMenuSeparator />
                 {supervisorCapable && !offline ? (
@@ -508,8 +508,19 @@ export function AppShell() {
                     <DropdownMenuSeparator />
                   </>
                 ) : null}
-                <DropdownMenuItem onSelect={() => void syncNow()}>
-                  Sync now
+                <DropdownMenuItem
+                  disabled={sync.syncing}
+                  variant={sync.lastError ? "destructive" : "default"}
+                  title={sync.lastError ?? "Sync pending changes now"}
+                  onSelect={() => void syncNow()}
+                >
+                  {sync.syncing
+                    ? "Syncing…"
+                    : sync.lastError
+                      ? `Sync issue${sync.pending ? ` · ${sync.pending} queued` : ""}`
+                      : sync.pending
+                        ? `${sync.pending} queued`
+                        : "Sync now"}
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => void requestLogout()}>
                   Sign out

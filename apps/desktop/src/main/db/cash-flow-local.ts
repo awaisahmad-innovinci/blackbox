@@ -762,6 +762,41 @@ export function upsertManagerDrawerSubmissionLocal(input: {
 }): void {
   const db = getLocalDb();
   const now = new Date().toISOString();
+  // #region agent log
+  try {
+    const columns = db
+      .prepare("pragma table_info(manager_drawer_submissions)")
+      .all() as { name: string }[];
+    const applied = db
+      .prepare(
+        "select id from schema_migrations where id like '%drawer_submission%'",
+      )
+      .all() as { id: string }[];
+    fetch("http://127.0.0.1:7686/ingest/ab68d8f7-59f7-4472-9baa-3354161bb732", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Debug-Session-Id": "8e6c15",
+      },
+      body: JSON.stringify({
+        sessionId: "8e6c15",
+        runId: "pre-fix",
+        hypothesisId: "A",
+        location: "cash-flow-local.ts:upsertManagerDrawerSubmissionLocal",
+        message: "local manager_drawer_submissions schema before insert",
+        data: {
+          columns: columns.map((column) => column.name),
+          hasStatus: columns.some((column) => column.name === "status"),
+          drawerSubmissionMigrations: applied.map((row) => row.id),
+          insertNamesStatus: true,
+        },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+  } catch {
+    /* schema probe must not hide the original sqlite error */
+  }
+  // #endregion
   db.prepare(
     `
     insert into manager_drawer_submissions (
