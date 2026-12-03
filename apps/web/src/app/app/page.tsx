@@ -362,9 +362,19 @@ function OwnerOverview({
       hint: "Card payments on posted sales",
     },
     {
+      label: "Credit payments",
+      value: money(overview.creditPayments),
+      hint: "Credit on posted sales",
+    },
+    {
       label: "Refunds",
       value: money(overview.refundTotal),
       hint: `${overview.refundCount} completed ${overview.refundCount === 1 ? "refund" : "refunds"} today, all cashiers`,
+    },
+    {
+      label: "Cash handed over today",
+      value: money(overview.cashSubmittedToday),
+      hint: "Cash managers handed to the owner today",
     },
   ];
   const inventoryCards = [
@@ -403,8 +413,7 @@ function OwnerOverview({
           </div>
         ))}
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <SectionCard title="Cash in cashier tills">
+      <SectionCard title="Cash in cashier tills">
           {overview.cashierTills.length === 0 ? (
             <p className="text-muted-foreground text-sm">
               No cash in cashier tills.
@@ -435,53 +444,6 @@ function OwnerOverview({
             </ul>
           )}
         </SectionCard>
-        <SectionCard
-          title="Cash collected"
-          description="Cash on hand. It stays until the owner spends it on expenses or manager drawers."
-        >
-          <p className="font-display text-3xl font-semibold tracking-tight tabular-nums">
-            {money(overview.ownerCashBalance)}
-          </p>
-          <form
-            className="mt-4 flex items-center gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const amount = Number(cashAmount);
-              if (!(amount > 0) || cashSaving) return;
-              setCashSaving(true);
-              setCashError(null);
-              void recordOwnerCash(amount)
-                .then(() => onChanged())
-                .then(() => {
-                  setCashAmount("");
-                  notify.success("Cash added.");
-                })
-                .catch((err: unknown) => {
-                  setCashError(
-                    err instanceof Error ? err.message : "Could not add the cash",
-                  );
-                })
-                .finally(() => setCashSaving(false));
-            }}
-          >
-            <Input
-              inputMode="decimal"
-              placeholder="Amount"
-              value={cashAmount}
-              onChange={(event) => setCashAmount(event.target.value)}
-              aria-label="Cash to add"
-            />
-            <Button type="submit" disabled={cashSaving || !(Number(cashAmount) > 0)}>
-              {cashSaving ? "Adding…" : "Add"}
-            </Button>
-          </form>
-          {cashError ? (
-            <p className="text-destructive mt-2 text-sm" role="alert">
-              {cashError}
-            </p>
-          ) : null}
-        </SectionCard>
-      </div>
       <SectionCard
         title="Pending payments"
         description="Cash managers submitted that is not in your drawer until you accept."
@@ -560,6 +522,52 @@ function OwnerOverview({
             ))}
           </ul>
         )}
+      </SectionCard>
+      <SectionCard
+        title="Cash collected"
+        description="Cash on hand. It stays until the owner spends it on expenses or manager drawers."
+      >
+        <p className="font-display text-3xl font-semibold tracking-tight tabular-nums">
+          {money(overview.ownerCashBalance)}
+        </p>
+        <form
+          className="mt-4 flex items-center gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const amount = Number(cashAmount);
+            if (!(amount > 0) || cashSaving) return;
+            setCashSaving(true);
+            setCashError(null);
+            void recordOwnerCash(amount)
+              .then(() => onChanged())
+              .then(() => {
+                setCashAmount("");
+                notify.success("Cash added.");
+              })
+              .catch((err: unknown) => {
+                setCashError(
+                  err instanceof Error ? err.message : "Could not add the cash",
+                );
+              })
+              .finally(() => setCashSaving(false));
+          }}
+        >
+          <Input
+            inputMode="decimal"
+            placeholder="Amount"
+            value={cashAmount}
+            onChange={(event) => setCashAmount(event.target.value)}
+            aria-label="Cash to add"
+          />
+          <Button type="submit" disabled={cashSaving || !(Number(cashAmount) > 0)}>
+            {cashSaving ? "Adding…" : "Add"}
+          </Button>
+        </form>
+        {cashError ? (
+          <p className="text-destructive mt-2 text-sm" role="alert">
+            {cashError}
+          </p>
+        ) : null}
       </SectionCard>
       <SectionCard title="Cash in manager drawers">
         {overview.drawers.length === 0 ? (

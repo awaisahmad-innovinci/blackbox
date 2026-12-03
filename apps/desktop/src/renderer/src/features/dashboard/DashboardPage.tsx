@@ -13,10 +13,7 @@ import { dashboardApi } from "@renderer/lib/api/dashboard";
 import { ApiError } from "@renderer/lib/api/client";
 import { useCatalogSync } from "@renderer/lib/sync/catalog-sync";
 import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
-import {
-  resolveDataSourceMode,
-  type DataSourceMode,
-} from "@renderer/lib/local-db/data-source";
+import { resolveDataSourceMode } from "@renderer/lib/local-db/data-source";
 import { useSession } from "@renderer/lib/session/context";
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
 import {
@@ -30,39 +27,17 @@ type LocalDbStatus = Awaited<
   ReturnType<NonNullable<NonNullable<Window["blackbox"]>["localDb"]>["getStatus"]>
 >;
 
-const MANAGER_CARDS: {
-  key: "tillCashCollectedAmount" | "customerReturnCount" | "drawerBalance";
-  label: string;
-  hint: string;
-  format: "money" | "count";
-}[] = [
-  {
-    key: "tillCashCollectedAmount",
-    label: "Till cash collected (today)",
-    hint: "Cash you collected from tills today",
-    format: "money",
-  },
-  {
-    key: "customerReturnCount",
-    label: "Returns issued (today)",
-    hint: "Pending and completed return vouchers today",
-    format: "count",
-  },
-  {
-    key: "drawerBalance",
-    label: "Drawer balance",
-    hint: "Cash in hand",
-    format: "money",
-  },
-];
-
 const CARDS: {
   key: keyof DashboardSummary;
   label: string;
   hint: string;
 }[] = [
   { key: "totalProducts", label: "Products", hint: "Catalog products" },
-  { key: "totalSkus", label: "SKUs", hint: "Sizes and packs you can sell" },
+  {
+    key: "lowStockItems",
+    label: "Low stock",
+    hint: "At or below reorder",
+  },
   {
     key: "pendingPurchaseOrders",
     label: "Open purchase orders",
@@ -117,12 +92,35 @@ function MetricCell({
   );
 }
 
-const CASHIER_CARDS: {
+type CashierCard = {
   key: keyof CashierDashboardSummary;
   label: string;
   hint: string;
   format: "money" | "count";
-}[] = [
+};
+
+const CASHIER_PRIMARY_CARDS: CashierCard[] = [
+  {
+    key: "cashInHandAmount",
+    label: "Cash in hand",
+    hint: "Cash in the open till",
+    format: "money",
+  },
+  {
+    key: "totalSalesAmount",
+    label: "Total sales",
+    hint: "Posted sales on the open till",
+    format: "money",
+  },
+  {
+    key: "heldBillsCount",
+    label: "Held bills",
+    hint: "Your held bills on this device",
+    format: "count",
+  },
+];
+
+const CASHIER_DETAIL_CARDS: CashierCard[] = [
   {
     key: "openingBalanceAmount",
     label: "Opening balance",
@@ -133,12 +131,6 @@ const CASHIER_CARDS: {
     key: "cashInjectedAmount",
     label: "Cash added",
     hint: "Extra cash a manager put in this till.",
-    format: "money",
-  },
-  {
-    key: "totalSalesAmount",
-    label: "Total sales",
-    hint: "Posted sales on the open till",
     format: "money",
   },
   {
@@ -154,12 +146,6 @@ const CASHIER_CARDS: {
     format: "money",
   },
   {
-    key: "heldBillsCount",
-    label: "Held bills",
-    hint: "Your held bills on this device",
-    format: "count",
-  },
-  {
     key: "refundTotalAmount",
     label: "Refunds paid",
     hint: "Cash refunds on the open till",
@@ -169,12 +155,6 @@ const CASHIER_CARDS: {
     key: "cashWithdrawnAmount",
     label: "Cash taken out today",
     hint: "Cash a manager took out of your till today.",
-    format: "money",
-  },
-  {
-    key: "cashInHandAmount",
-    label: "Cash in hand",
-    hint: "Cash in the open till",
     format: "money",
   },
 ];
@@ -192,12 +172,10 @@ export function DashboardPage() {
     useState<CashierDashboardSummary | null>(null);
   const [managerSummary, setManagerSummary] =
     useState<ManagerDashboardSummary | null>(null);
-  const [ownerOverview, setOwnerOverview] =
-    useState<OwnerBusinessOverview | null>(null);
+  const [, setOwnerOverview] = useState<OwnerBusinessOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   useNotifyError(error);
   const [loading, setLoading] = useState(true);
-  const [dataSource, setDataSource] = useState<DataSourceMode>("api");
   const [localDbStatus, setLocalDbStatus] = useState<LocalDbStatus | null>(
     null,
   );
@@ -209,7 +187,6 @@ export function DashboardPage() {
     setError(null);
     try {
       const mode = await resolveDataSourceMode();
-      setDataSource(mode);
       const localDb = window.blackbox?.localDb;
       let localDbConnected = false;
       if (localDb?.getStatus) {
@@ -392,25 +369,11 @@ export function DashboardPage() {
                   ? "Today's till and refund summary."
                   : "Inventory overview."}
           </p>
-          {/* {cashierOnly ? (
+          {cashierOnly && cashierSummary ? (
             <p className="text-muted-foreground mt-1 text-xs">
-              {cashierSummary
-                ? new Date(`${cashierSummary.date}T12:00:00`).toLocaleDateString()
-                : null}
-              {cashierSummary ? " · " : ""}
-              {localDbStatus?.connected
-                ? "Showing local sales data"
-                : "Local database unavailable — totals may be incomplete"}
+              {new Date(`${cashierSummary.date}T12:00:00`).toLocaleDateString()}
             </p>
-          ) : showManagerDashboard && managerSummary ? (
-            <p className="text-muted-foreground mt-1 text-xs">
-              {new Date(`${managerSummary.date}T12:00:00`).toLocaleDateString()}
-            </p>
-          ) : !cashierOnly ? (
-            <p className="text-muted-foreground mt-1 text-xs">
-              {dataSource === "local" ? "Showing local data" : "Showing API data"}
-            </p>
-          ) : null} */}
+          ) : null}
         </div>
         <div className="shrink-0">
           <DashboardHeaderActions />
@@ -455,27 +418,37 @@ export function DashboardPage() {
       ) : null}
 
       {cashierOnly ? (
-        <MetricStrip className="sm:grid-cols-2 lg:grid-cols-3">
-          {CASHIER_CARDS.map((card) => (
-            <MetricCell
-              key={card.key}
-              label={card.label}
-              hint={card.hint}
-              loading={loading}
-              value={
-                card.format === "money"
-                  ? `Rs ${formatMoney(Number(cashierSummary?.[card.key] ?? 0))}`
-                  : (cashierSummary?.[card.key] ?? "—")
-              }
-            />
+        <div className="space-y-4">
+          {[
+            { cards: CASHIER_PRIMARY_CARDS, className: "sm:grid-cols-3" },
+            {
+              cards: CASHIER_DETAIL_CARDS,
+              className: "sm:grid-cols-2 lg:grid-cols-3",
+            },
+          ].map((row) => (
+            <MetricStrip key={row.cards[0]?.key} className={row.className}>
+              {row.cards.map((card) => (
+                <MetricCell
+                  key={card.key}
+                  label={card.label}
+                  hint={card.hint}
+                  loading={loading}
+                  value={
+                    card.format === "money"
+                      ? `Rs ${formatMoney(Number(cashierSummary?.[card.key] ?? 0))}`
+                      : (cashierSummary?.[card.key] ?? "—")
+                  }
+                />
+              ))}
+            </MetricStrip>
           ))}
-        </MetricStrip>
+        </div>
       ) : (
         <div className="space-y-8">
           {showManagerDashboard ? (
             <div className="space-y-4">
               {isOwner ? (
-                <div className="grid gap-4 md:grid-cols-3">
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                 <Card className="gap-3 py-5">
                   <CardHeader className="px-5 pb-0">
                     <CardTitle className="text-sm font-medium">
@@ -563,58 +536,55 @@ export function DashboardPage() {
                     )}
                   </CardContent>
                 </Card>
+                <Card className="gap-3 py-5">
+                  <CardHeader className="px-5 pb-0">
+                    <CardTitle className="text-sm font-medium">
+                      Cash handed over today
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="px-5">
+                    {loading ? (
+                      <Skeleton className="h-8 w-full" />
+                    ) : (
+                      <>
+                        <p className="text-3xl font-semibold tracking-tight tabular-nums">
+                          Rs {formatMoney(managerSummary?.cashSubmittedToday ?? 0)}
+                        </p>
+                        <p className="text-muted-foreground mt-1 text-xs">
+                          Cash managers handed to the owner today.
+                        </p>
+                      </>
+                    )}
+                  </CardContent>
+                </Card>
                 </div>
-              ) : null}
-              <MetricStrip className="sm:grid-cols-2 xl:grid-cols-4">
-                <MetricCell
-                  label="Sales"
-                  loading={loading}
-                  value={`Rs ${formatMoney(managerSummary?.salesTotal ?? 0)}`}
-                  hint={
-                    (managerSummary?.salesCount ?? 0) === 1
-                      ? "1 completed sale today, all cashiers"
-                      : `${managerSummary?.salesCount ?? 0} completed sales today, all cashiers`
-                  }
-                />
-                <MetricCell
-                  label="Cash payments"
-                  loading={loading}
-                  value={`Rs ${formatMoney(managerSummary?.cashPayments ?? 0)}`}
-                  hint="Cash customers paid today"
-                />
-                <MetricCell
-                  label="Card payments"
-                  loading={loading}
-                  value={`Rs ${formatMoney(managerSummary?.cardPayments ?? 0)}`}
-                  hint="Card payments on posted sales"
-                />
-                <MetricCell
-                  label="Refunds"
-                  loading={loading}
-                  value={`Rs ${formatMoney(managerSummary?.refundTotal ?? 0)}`}
-                  hint={
-                    (managerSummary?.refundCount ?? 0) === 1
-                      ? "1 completed refund today, all cashiers"
-                      : `${managerSummary?.refundCount ?? 0} completed refunds today, all cashiers`
-                  }
-                />
-              </MetricStrip>
-              {isOwner ? null : (
-              <MetricStrip className="sm:grid-cols-2 lg:grid-cols-3">
-                {MANAGER_CARDS.map((card) => (
+              ) : (
+                <MetricStrip className="sm:grid-cols-2 xl:grid-cols-4">
                   <MetricCell
-                    key={card.key}
-                    label={card.label}
-                    hint={card.hint}
+                    label="Drawer balance"
                     loading={loading}
-                    value={
-                      card.format === "money"
-                        ? `Rs ${formatMoney(Number(managerSummary?.[card.key] ?? 0))}`
-                        : (managerSummary?.[card.key] ?? "—")
-                    }
+                    value={`Rs ${formatMoney(managerSummary?.drawerBalance ?? 0)}`}
+                    hint="Cash in hand"
                   />
-                ))}
-              </MetricStrip>
+                  <MetricCell
+                    label="Cash still in tills"
+                    loading={loading}
+                    value={`Rs ${formatMoney(uncollectedTillTotal)}`}
+                    hint="Not collected into a drawer yet"
+                  />
+                  <MetricCell
+                    label="Till cash collected (today)"
+                    loading={loading}
+                    value={`Rs ${formatMoney(managerSummary?.tillCashCollectedAmount ?? 0)}`}
+                    hint="Cash you collected from tills today"
+                  />
+                  <MetricCell
+                    label="Cash handed to the owner today"
+                    loading={loading}
+                    value={`Rs ${formatMoney(managerSummary?.cashSubmittedToday ?? 0)}`}
+                    hint="Cash you handed to the owner today"
+                  />
+                </MetricStrip>
               )}
               {isOwner ? null : (
               <Card className="gap-3 py-5">
@@ -660,6 +630,54 @@ export function DashboardPage() {
                 </CardContent>
               </Card>
               )}
+              <MetricStrip
+                className={
+                  isOwner
+                    ? "sm:grid-cols-2 xl:grid-cols-4"
+                    : "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
+                }
+              >
+                <MetricCell
+                  label="Sales"
+                  loading={loading}
+                  value={`Rs ${formatMoney(managerSummary?.salesTotal ?? 0)}`}
+                  hint={
+                    (managerSummary?.salesCount ?? 0) === 1
+                      ? "1 completed sale today, all cashiers"
+                      : `${managerSummary?.salesCount ?? 0} completed sales today, all cashiers`
+                  }
+                />
+                <MetricCell
+                  label="Cash payments"
+                  loading={loading}
+                  value={`Rs ${formatMoney(managerSummary?.cashPayments ?? 0)}`}
+                  hint="Cash customers paid today"
+                />
+                <MetricCell
+                  label="Card payments"
+                  loading={loading}
+                  value={`Rs ${formatMoney(managerSummary?.cardPayments ?? 0)}`}
+                  hint="Card payments on posted sales"
+                />
+                <MetricCell
+                  label="Refunds"
+                  loading={loading}
+                  value={`Rs ${formatMoney(managerSummary?.refundTotal ?? 0)}`}
+                  hint={
+                    (managerSummary?.refundCount ?? 0) === 1
+                      ? "1 completed refund today, all cashiers"
+                      : `${managerSummary?.refundCount ?? 0} completed refunds today, all cashiers`
+                  }
+                />
+                {isOwner ? null : (
+                  <MetricCell
+                    label="Returns issued (today)"
+                    loading={loading}
+                    value={managerSummary?.customerReturnCount ?? "—"}
+                    hint="Pending and completed return vouchers today"
+                  />
+                )}
+              </MetricStrip>
             </div>
           ) : null}
 
