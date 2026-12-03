@@ -53,6 +53,7 @@ import {
   type DraftPoLine,
 } from "./AddPurchaseOrderItemDialog";
 import { PendingVendorReturnsSection } from "./PendingVendorReturnsSection";
+import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
@@ -84,6 +85,7 @@ export function PurchaseOrderFormPage() {
   const [scanOpen, setScanOpen] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [saving, setSaving] = useState(false);
   const [submitConfirmOpen, setSubmitConfirmOpen] = useState(false);
   const [loading, setLoading] = useState(isEdit);
@@ -439,6 +441,7 @@ export function PurchaseOrderFormPage() {
         }
         void syncNow();
         setSaving(false);
+        notify.success("Purchase order saved.");
         navigate(`/purchase-orders/${localId}`, {
           state: { po: saved },
           replace: true,
@@ -460,6 +463,7 @@ export function PurchaseOrderFormPage() {
       /* optional cache */
     }
     setSaving(false);
+    notify.success("Purchase order saved.");
     navigate(`/purchase-orders/${saved.id}`, {
       state: { po: saved },
       replace: true,
@@ -636,7 +640,7 @@ export function PurchaseOrderFormPage() {
           </p>
         ) : null}
         <FormEnterNav className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-3 py-2 font-medium">Product</th>

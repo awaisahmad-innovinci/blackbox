@@ -37,6 +37,7 @@ import {
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
 import { defaultRouteForUser } from "@renderer/lib/sales-access";
 import { useSession } from "@renderer/lib/session/context";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 function SaleBillBadge({ status }: { status?: FbrInvoiceStatus | null }) {
   if (status === "excluded") {
@@ -88,6 +89,7 @@ export function SalesListPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const searchRef = useRef<HTMLInputElement>(null);
   const showBillMode = user?.fbrEnabled === true;
   const columnCount = showBillMode ? 8 : 7;
@@ -348,7 +350,7 @@ export function SalesListPage() {
       ) : null}
 
       <div className="border-border overflow-hidden rounded-lg border">
-        <table className="w-full text-left text-sm">
+        <table className="bb-table w-full text-left text-sm">
           <thead className="bg-muted/40 text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Number</th>

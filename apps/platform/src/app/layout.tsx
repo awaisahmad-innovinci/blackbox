@@ -1,3 +1,4 @@
+import { Toaster } from "@blackbox/ui/toaster";
 import type { Metadata } from "next";
 import "./globals.css";
 
@@ -23,7 +24,10 @@ export default function RootLayout({
         } as React.CSSProperties
       }
     >
-      <body className="min-h-screen font-sans antialiased">{children}</body>
+      <body className="min-h-screen font-sans antialiased">
+        {children}
+        <Toaster />
+      </body>
     </html>
   );
 }

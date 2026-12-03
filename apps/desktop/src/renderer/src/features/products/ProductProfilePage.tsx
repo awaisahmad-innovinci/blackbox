@@ -23,6 +23,7 @@ import { SupplierPriceCells } from "@renderer/features/inventory/supplier-price-
 import { useConfirm } from "@renderer/components/confirm-provider";
 import { AddProductSkuDialog } from "./AddProductSkuDialog";
 import { AddProductSupplierDialog } from "./AddProductSupplierDialog";
+import { notify, useNotifyError, useNotifyFeedback } from "@blackbox/ui/notify";
 
 export function ProductProfilePage() {
   const { id } = useParams<{ id: string }>();
@@ -38,7 +39,9 @@ export function ProductProfilePage() {
   const [inventory, setInventory] = useState<WarehouseStockRow[]>([]);
   const [movements, setMovements] = useState<StockMovementRow[]>([]);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [notice, setNotice] = useState<string | null>(null);
+  useNotifyFeedback(notice);
   const [skuOpen, setSkuOpen] = useState(false);
   const [editingSku, setEditingSku] = useState<ProductSkuDetail | null>(null);
   const [supplierPromptRequired, setSupplierPromptRequired] = useState(false);
@@ -357,7 +360,7 @@ export function ProductProfilePage() {
       <section className="space-y-4">
         <h2 className="text-lg font-medium">SKUs</h2>
         <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Variant</th>
@@ -442,7 +445,7 @@ export function ProductProfilePage() {
           </Button>
         </div>
         <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Vendor</th>
@@ -501,7 +504,7 @@ export function ProductProfilePage() {
       <section className="space-y-4">
         <h2 className="text-lg font-medium">Inventory</h2>
         <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Warehouse</th>
@@ -554,7 +557,7 @@ export function ProductProfilePage() {
       <section className="space-y-4">
         <h2 className="text-lg font-medium">Stock history</h2>
         <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">When</th>
@@ -668,6 +671,7 @@ export function ProductProfilePage() {
             setNotice("Supplier link saved; local cache update failed.");
           } else {
             setNotice(null);
+            notify.success("Supplier linked.");
           }
           void reload();
         }}

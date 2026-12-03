@@ -15,6 +15,7 @@ import { loadActivityLogs } from "@renderer/lib/local-db/activity-log-source";
 import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
 import { useNavigate } from "react-router-dom";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 function formatWhen(iso: string): string {
   return new Date(iso).toLocaleString();
@@ -29,6 +30,7 @@ export function ActivityLogPage() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [eventType, setEventType] = useState<ActivityLogEventType | "">("");
@@ -130,7 +132,7 @@ export function ActivityLogPage() {
         <p className="text-muted-foreground text-sm">No activity recorded.</p>
       ) : (
         <div className="overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/40 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">When</th>

@@ -29,6 +29,7 @@ import {
   paginateClientSlice,
   useResetPageOnFilterChange,
 } from "@renderer/components/list-pagination";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function WarehousesListPage() {
   const navigate = useNavigate();
@@ -43,6 +44,7 @@ export function WarehousesListPage() {
   const [dataSource, setDataSource] = useState<DataSourceMode>("api");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useBarcodeScanTarget({
@@ -152,7 +154,7 @@ export function WarehousesListPage() {
       ) : null}
 
       <div className="border-border overflow-hidden rounded-lg border">
-        <table className="w-full text-left text-sm">
+        <table className="bb-table w-full text-left text-sm">
           <thead className="bg-muted/50 text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Name</th>

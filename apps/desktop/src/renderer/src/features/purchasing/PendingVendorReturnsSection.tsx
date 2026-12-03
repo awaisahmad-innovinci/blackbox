@@ -50,7 +50,7 @@ export function PendingVendorReturnsSection({
         </p>
       </div>
       <div className="border-border overflow-x-auto rounded-lg border">
-        <table className="w-full text-left text-sm">
+        <table className="bb-table w-full text-left text-sm">
           <thead className="bg-muted/50 text-muted-foreground">
             <tr>
               <th className="px-3 py-2 font-medium">Return</th>

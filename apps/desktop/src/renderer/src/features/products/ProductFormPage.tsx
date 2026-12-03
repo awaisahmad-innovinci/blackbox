@@ -37,6 +37,7 @@ import {
   type TaxonomyCreatedDetail,
   useTaxonomyCreatedListener,
 } from "@renderer/lib/taxonomy-created-sync";
+import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 export function ProductFormPage() {
   const { id } = useParams<{ id: string }>();
@@ -52,6 +53,7 @@ export function ProductFormPage() {
   const [description, setDescription] = useState("");
   const [status, setStatus] = useState<EntityStatus>("active");
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(isEdit);
   const [taxonomyDialog, setTaxonomyDialog] = useState<{
@@ -191,6 +193,7 @@ export function ProductFormPage() {
         });
         void syncNow();
         setSaving(false);
+        notify.success("Product saved.");
         navigate(`/products/${localId}`, {
           state: { product: local },
           replace: true,
@@ -238,6 +241,7 @@ export function ProductFormPage() {
           });
           void syncNow();
           setSaving(false);
+          notify.success("Product saved.");
           navigate(`/products/${localId}`, {
             state: { product: local },
             replace: true,
@@ -260,6 +264,7 @@ export function ProductFormPage() {
     }
 
     setSaving(false);
+    notify.success("Product saved.");
     navigate(`/products/${saved.id}`, {
       state: {
         product: saved,

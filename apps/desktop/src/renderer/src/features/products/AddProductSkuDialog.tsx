@@ -61,6 +61,7 @@ import {
   sellingGreaterThanCostWithGst,
 } from "@renderer/lib/sku-pricing";
 import { createVendorSkuLink } from "@renderer/features/vendors/create-vendor-sku-link";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 const emptyForm = {
   variantName: "",
@@ -139,6 +140,7 @@ export function AddProductSkuDialog({
   const [units, setUnits] = useState<UnitListItem[]>([]);
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [duplicateLookup, setDuplicateLookup] =
     useState<SkuBarcodeLookupResult | null>(null);
   const [duplicateMessage, setDuplicateMessage] = useState<string | null>(

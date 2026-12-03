@@ -50,6 +50,7 @@ import {
   type TaxonomyCreatedDetail,
   useTaxonomyCreatedListener,
 } from "@renderer/lib/taxonomy-created-sync";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 type ContactForm = {
   name: string;
@@ -216,6 +217,7 @@ export function VendorFormPage() {
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [createTaxonomyKind, setCreateTaxonomyKind] =
     useState<TaxonomyKind | null>(null);

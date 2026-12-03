@@ -17,6 +17,7 @@ import {
   totpApi,
 } from "@renderer/lib/api/totp";
 import { afterDialogClosed } from "@renderer/lib/on-dialog-open-change";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 type Props = {
   open: boolean;
@@ -36,6 +37,7 @@ export function TotpEnrollDialog({
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [confirming, setConfirming] = useState(false);
 
   useEffect(() => {

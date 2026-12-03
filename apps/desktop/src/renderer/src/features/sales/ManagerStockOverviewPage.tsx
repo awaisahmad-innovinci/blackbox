@@ -27,6 +27,7 @@ import {
 import { defaultRouteForUser } from "@renderer/lib/sales-access";
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
 import { useSession } from "@renderer/lib/session/context";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 function formatQty(value: number): string {
   return value.toLocaleString(undefined, {
@@ -79,6 +80,7 @@ export function ManagerStockOverviewPage() {
   const [pageSize, setPageSize] = useState(DEFAULT_LIST_PAGE_SIZE);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const floorQtyAtMost = useMemo(
@@ -247,7 +249,7 @@ export function ManagerStockOverviewPage() {
       ) : null}
 
       <div className="border-border overflow-hidden rounded-lg border">
-        <table className="w-full text-left text-sm">
+        <table className="bb-table w-full text-left text-sm">
           <thead className="bg-muted/40 text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Product</th>

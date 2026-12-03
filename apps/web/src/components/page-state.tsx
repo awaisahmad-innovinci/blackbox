@@ -6,6 +6,7 @@ import { Alert, AlertDescription, AlertTitle } from "@blackbox/ui/alert";
 import { Button } from "@blackbox/ui/button";
 import { Skeleton } from "@blackbox/ui/skeleton";
 import { ApiError, toUserFacingError } from "@/lib/api-error";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function PageError({
   error,
@@ -14,6 +15,8 @@ export function PageError({
   error: unknown;
   onRetry?: () => void;
 }) {
+  const message = toUserFacingError(error);
+  useNotifyError(message);
   const status = error instanceof ApiError ? error.status : undefined;
   const title =
     status === 403
@@ -29,7 +32,7 @@ export function PageError({
       <AlertCircle className="size-4" />
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <span>{toUserFacingError(error)}</span>
+        <span>{message}</span>
         {onRetry ? (
           <Button
             type="button"

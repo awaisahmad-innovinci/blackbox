@@ -38,6 +38,7 @@ import {
   VendorPaymentReceipt,
   type VendorPaymentReceiptData,
 } from "./VendorPaymentReceipt";
+import { useNotifyError, useNotifyFeedback } from "@blackbox/ui/notify";
 
 function contactBlock(
   detail: VendorDetail,
@@ -80,7 +81,9 @@ export function VendorProfilePage() {
     useState<VendorPaymentReceiptData | null>(null);
   const [skus, setSkus] = useState<VendorSku[]>([]);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [message, setMessage] = useState<string | null>(flash ?? null);
+  useNotifyFeedback(message);
   const [addSkuOpen, setAddSkuOpen] = useState(false);
   const [createProductOpen, setCreateProductOpen] = useState(false);
   const [createSkuProduct, setCreateSkuProduct] =
@@ -534,7 +537,7 @@ export function VendorProfilePage() {
           ) : null}
         </div>
         <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">When</th>
@@ -594,7 +597,7 @@ export function VendorProfilePage() {
           </Button>
         </div>
         <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Product</th>

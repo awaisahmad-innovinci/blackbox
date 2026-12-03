@@ -38,9 +38,9 @@
   --sidebar-accent-foreground: oklch(0.28 0.05 220);
   --sidebar-border: oklch(0.9 0.01 240);
   --sidebar-ring: oklch(0.55 0.09 210);
-  --surface-elevated: oklch(1 0 0);
-  --table: oklch(0.94 0.012 240);
-  --table-header: oklch(0.905 0.014 240);
+  --surface-elevated: oklch(0.995 0.003 240);
+  --table: oklch(0.955 0.01 240);
+  --table-header: oklch(0.86 0.02 232);
 }
 
 .dark {
@@ -78,6 +78,8 @@
   --sidebar-border: oklch(0.28 0.02 250);
   --sidebar-ring: oklch(0.65 0.08 210);
   --surface-elevated: oklch(0.22 0.02 250);
+  --table: oklch(0.23 0.02 250);
+  --table-header: oklch(0.3 0.028 235);
 }
 
 @theme inline {
@@ -178,5 +180,41 @@
     main
     :is(.rounded-lg, .rounded-md).border:has(> .overflow-x-auto > table) {
     background-color: var(--table);
+  }
+
+  .bb-table {
+    border-collapse: collapse;
+    background-color: var(--card);
+  }
+
+  .bb-table thead,
+  .bb-table thead th {
+    background-color: var(--table-header) !important;
+    color: var(--foreground);
+  }
+
+  .bb-table thead th {
+    font-weight: 600;
+  }
+
+  .bb-table tbody tr:nth-child(even) {
+    background-color: color-mix(in oklch, var(--table) 78%, var(--card));
+  }
+
+  .bb-table tbody tr:hover {
+    background-color: color-mix(in oklch, var(--accent) 70%, var(--card));
+  }
+}
+
+@media print {
+  .bb-table,
+  .bb-table thead,
+  .bb-table thead th,
+  .bb-table tbody tr:nth-child(even) {
+    background-color: transparent !important;
+  }
+
+  [data-slot="toaster"] {
+    display: none !important;
   }
 }

@@ -46,6 +46,7 @@ import {
   personNameError,
   usernameError,
 } from "@blackbox/shared";
+import { useNotifyError, useNotifySuccess } from "@blackbox/ui/notify";
 
 function firstSystemRole(roleList: RoleDto[], roleIds: string[]): string[] {
   const systemIds = new Set(
@@ -64,7 +65,9 @@ export default function UserDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  useNotifySuccess(success);
   const [formError, setFormError] = useState<string | null>(null);
+  useNotifyError(formError);
   const [busy, setBusy] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [activateConfirmOpen, setActivateConfirmOpen] = useState(false);

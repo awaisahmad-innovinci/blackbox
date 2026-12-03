@@ -27,7 +27,7 @@ export function DashboardHeaderActions() {
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" size="sm" asChild>
           <Link to="/cash-flow">
-            {isOwner ? "Fund drawers" : "Cash flow"}
+            {isOwner ? "Give cash" : "Cash flow"}
           </Link>
         </Button>
         {canAccessStockOverview ? (

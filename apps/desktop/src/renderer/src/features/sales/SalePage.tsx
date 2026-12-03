@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNotifyError } from "@blackbox/ui/notify";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import type {
   SaleDetail,
@@ -264,6 +265,8 @@ export function SalePage() {
   const [showCustomerField, setShowCustomerField] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const postErrorToast = useRef<string | null>(null);
+  useNotifyError(error, postErrorToast);
   const [saving, setSaving] = useState(false);
   const [holding, setHolding] = useState(false);
   const [loadingDraft, setLoadingDraft] = useState(true);
@@ -1599,14 +1602,19 @@ export function SalePage() {
       ? "Use Withdraw cash — a manager must authorize with an authentication code first."
       : "Use Withdraw cash to remove enough cash; the till reopens for sales when below the limit.";
 
+  function setPostError(message: string | null) {
+    postErrorToast.current = message;
+    setError(message);
+  }
+
   async function onConfirm() {
     setError(null);
     if (!warehouseId) {
-      setError(NO_WAREHOUSE_ERROR);
+      setPostError(NO_WAREHOUSE_ERROR);
       return;
     }
     if (!canPost) {
-      setError(
+      setPostError(
         amountDue === 0 && appliedReturn
           ? "Return credit covers the bill — confirm to pay cash back from till"
           : isSplitPayment
@@ -1618,7 +1626,7 @@ export function SalePage() {
       return;
     }
     if (tillBlocked) {
-      setError(
+      setPostError(
         tillSession?.status === "CLOSED_LIMIT"
           ? `Till cash limit reached. ${tillLimitWithdrawHint}`
           : tillSession?.status === "PENDING_APPROVAL"
@@ -1647,7 +1655,7 @@ export function SalePage() {
           });
         }
       } catch (err: unknown) {
-        setError(getApiErrorMessage(err, "Till is not ready for this sale"));
+        setPostError(getApiErrorMessage(err, "Till is not ready for this sale"));
         return;
       }
     }
@@ -1979,7 +1987,7 @@ export function SalePage() {
     } catch (err: unknown) {
       skipOpenSalePersistRef.current = false;
       salePostCompletedRef.current = false;
-      setError(getApiErrorMessage(err, "Failed to post sale"));
+      setPostError(getApiErrorMessage(err, "Failed to post sale"));
     } finally {
       setSaving(false);
     }
@@ -2174,6 +2182,12 @@ export function SalePage() {
         </div>
       </div>
 
+      {error ? (
+        <p className="text-destructive text-sm" role="alert">
+          {error}
+        </p>
+      ) : null}
+
       {tillBlocked ? (
         <div
           role="alert"
@@ -2219,12 +2233,6 @@ export function SalePage() {
         </div>
       ) : null}
 
-      {error ? (
-        <p className="text-destructive text-sm" role="alert">
-          {error}
-        </p>
-      ) : null}
-
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[3fr_2fr]">
         <div className="flex min-h-0 flex-col gap-3">
           <div className="space-y-2">
@@ -2242,7 +2250,7 @@ export function SalePage() {
                   ? "Open your till first"
                   : scanBusy
                     ? "Looking up barcode…"
-                    : "Scan barcode"
+                    : "Scan barcode or search product / SKU…"
               }
               value={scanDraft}
               onChange={(event) => setScanDraft(event.target.value)}
@@ -2338,7 +2346,7 @@ export function SalePage() {
           ) : null}
 
           <div className="border-border min-h-0 flex-1 overflow-auto rounded-lg border">
-            <table className="w-full text-left text-sm">
+            <table className="bb-table w-full text-left text-sm">
               <thead className="bg-muted/40 text-muted-foreground sticky top-0 z-10">
                 <tr>
                   <th className="px-3 py-2 font-medium">Product</th>
@@ -2400,7 +2408,9 @@ export function SalePage() {
                       </td>
                       <td className="px-3 py-2 tabular-nums">
                         <div className="flex items-center gap-2">
-                          <span>{line.quantity.toLocaleString()}</span>
+                          <span className="font-semibold">
+                            {line.quantity.toLocaleString()}
+                          </span>
                           {line.quantity > 0 ? (
                             <Button
                               type="button"

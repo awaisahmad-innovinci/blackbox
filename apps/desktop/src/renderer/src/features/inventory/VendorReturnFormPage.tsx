@@ -58,6 +58,7 @@ import {
   formatReturnableAvailable,
   returnLineTotalFromPcs,
 } from "./vendor-return-line";
+import { useNotifyError, useNotifySuccess } from "@blackbox/ui/notify";
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
@@ -81,8 +82,10 @@ export function VendorReturnFormPage() {
   const [scanOpen, setScanOpen] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState<VendorReturnDetail | null>(null);
+  useNotifySuccess(success ? "Vendor return saved." : null);
   const [vendorPickOpen, setVendorPickOpen] = useState(false);
   const [vendorPickCandidates, setVendorPickCandidates] = useState<
     VendorReturnScanCandidate[]
@@ -578,7 +581,7 @@ export function VendorReturnFormPage() {
           </div>
         </div>
         <FormEnterNav className="border-border overflow-x-auto rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-3 py-2 font-medium">Product</th>

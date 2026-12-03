@@ -12,6 +12,7 @@ import { PrintButton } from "@renderer/components/print-button";
 import { PrintDocument } from "@renderer/components/print-document";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { loadVendorReturn } from "@renderer/lib/local-db/entity-source";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function VendorReturnDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -21,6 +22,7 @@ export function VendorReturnDetailPage() {
     ?.detail;
   const [detail, setDetail] = useState<VendorReturnDetail | null>(seeded ?? null);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
 
   useEffect(() => {
     if (!id) return;
@@ -99,7 +101,7 @@ export function VendorReturnDetailPage() {
       <section className="space-y-3">
         <h2 className="text-lg font-medium">Items</h2>
         <div className="border-border overflow-x-auto rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Product</th>

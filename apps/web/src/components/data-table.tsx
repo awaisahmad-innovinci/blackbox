@@ -28,7 +28,7 @@ export function Table({
 }: React.ComponentProps<"table">) {
   return (
     <table
-      className={cn("w-full min-w-[640px] text-left text-sm", className)}
+      className={cn("bb-table w-full min-w-[640px] text-left text-sm", className)}
       {...props}
     />
   );

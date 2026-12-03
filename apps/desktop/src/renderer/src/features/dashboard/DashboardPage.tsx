@@ -24,6 +24,7 @@ import {
   KeyboardHints,
 } from "@renderer/components/keyboard-hints";
 import { DashboardHeaderActions } from "@renderer/components/dashboard-header-actions";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 type LocalDbStatus = Awaited<
   ReturnType<NonNullable<NonNullable<Window["blackbox"]>["localDb"]>["getStatus"]>
@@ -61,17 +62,16 @@ const CARDS: {
   hint: string;
 }[] = [
   { key: "totalProducts", label: "Products", hint: "Catalog products" },
-  { key: "totalSkus", label: "SKUs", hint: "Sellable variants" },
-  { key: "lowStockItems", label: "Low stock", hint: "At or below reorder" },
+  { key: "totalSkus", label: "SKUs", hint: "Sizes and packs you can sell" },
   {
     key: "pendingPurchaseOrders",
-    label: "Pending POs",
-    hint: "Draft / submitted / partial",
+    label: "Open purchase orders",
+    hint: "Not fully received yet",
   },
   {
     key: "recentReceipts",
-    label: "Completed purchase vouchers",
-    hint: "Completed in last 30 days",
+    label: "Purchase vouchers",
+    hint: "Finished in the last 30 days",
   },
 ];
 
@@ -89,8 +89,8 @@ const CASHIER_CARDS: {
   },
   {
     key: "cashInjectedAmount",
-    label: "Cash injected",
-    hint: "Manager cash added this till session. Zero after the till is closed.",
+    label: "Cash added",
+    hint: "Extra cash a manager put in this till.",
     format: "money",
   },
   {
@@ -125,8 +125,8 @@ const CASHIER_CARDS: {
   },
   {
     key: "cashWithdrawnAmount",
-    label: "Cash withdrawn (today)",
-    hint: "Cash collected from your tills today. It stays until the day ends.",
+    label: "Cash taken out today",
+    hint: "Cash a manager took out of your till today.",
     format: "money",
   },
   {
@@ -153,6 +153,7 @@ export function DashboardPage() {
   const [ownerOverview, setOwnerOverview] =
     useState<OwnerBusinessOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [loading, setLoading] = useState(true);
   const [dataSource, setDataSource] = useState<DataSourceMode>("api");
   const [localDbStatus, setLocalDbStatus] = useState<LocalDbStatus | null>(
@@ -342,7 +343,7 @@ export function DashboardPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
           <p className="text-muted-foreground mt-1 text-sm">
             {cashierOnly
-              ? "Today's sales summary."
+              ? "This open till."
               : showManagerDashboard && showInventoryDashboard
                 ? "Today's till summary and inventory overview."
                 : showManagerDashboard
@@ -441,6 +442,97 @@ export function DashboardPage() {
         <div className="space-y-8">
           {showManagerDashboard ? (
             <div className="space-y-4">
+              {isOwner ? (
+                <div className="grid gap-4 md:grid-cols-3">
+                <Card className="gap-3 py-5">
+                  <CardHeader className="px-5 pb-0">
+                    <CardTitle className="text-sm font-medium">
+                      Owner Drawer Balance
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="px-5">
+                    {loading ? (
+                      <Skeleton className="h-8 w-full" />
+                    ) : (
+                      <>
+                        <p className="text-3xl font-semibold tracking-tight tabular-nums">
+                          Rs {formatMoney(managerSummary?.ownerCashBalance ?? 0)}
+                        </p>
+                        <p className="text-muted-foreground mt-1 text-xs">
+                          Cash on hand. It stays until you spend it.
+                        </p>
+                      </>
+                    )}
+                  </CardContent>
+                </Card>
+                <Card className="gap-3 py-5">
+                  <CardHeader className="px-5 pb-0">
+                    <CardTitle className="text-sm font-medium">
+                      Cash in cashier tills
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="px-5">
+                    {loading ? (
+                      <Skeleton className="h-8 w-full" />
+                    ) : cashierTills.length === 0 ? (
+                      <p className="text-muted-foreground text-sm">
+                        No cash in cashier tills.
+                      </p>
+                    ) : (
+                      <ul className="divide-y text-sm">
+                        {cashierTills.map((till) => (
+                          <li
+                            key={`${till.userId}-${till.tillName}-${till.status}`}
+                            className="flex items-center justify-between gap-4 py-2"
+                          >
+                            <span>
+                              {till.userName}
+                              <span className="text-muted-foreground">
+                                {" "}
+                                · {till.tillName}
+                              </span>
+                            </span>
+                            <span className="tabular-nums">
+                              Rs {formatMoney(till.currentCashBalance)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </CardContent>
+                </Card>
+                <Card className="gap-3 py-5">
+                  <CardHeader className="px-5 pb-0">
+                    <CardTitle className="text-sm font-medium">
+                      Cash in manager drawers
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="px-5">
+                    {loading ? (
+                      <Skeleton className="h-8 w-full" />
+                    ) : (managerSummary?.drawers.length ?? 0) === 0 ? (
+                      <p className="text-muted-foreground text-sm">
+                        No cash in manager drawers.
+                      </p>
+                    ) : (
+                      <ul className="divide-y text-base">
+                        {managerSummary?.drawers.map((drawer) => (
+                          <li
+                            key={drawer.managerUserId}
+                            className="flex items-center justify-between gap-4 py-2.5"
+                          >
+                            <span className="font-medium">{drawer.managerName}</span>
+                            <span className="text-lg font-bold tabular-nums">
+                              Rs {formatMoney(drawer.balance)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </CardContent>
+                </Card>
+                </div>
+              ) : null}
               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <Card className="gap-3 py-5">
                   <CardHeader className="px-5 pb-0">
@@ -458,8 +550,8 @@ export function DashboardPage() {
                     )}
                     <p className="text-muted-foreground mt-1 text-xs">
                       {(managerSummary?.salesCount ?? 0) === 1
-                        ? "1 posted bill today, all cashiers"
-                        : `${managerSummary?.salesCount ?? 0} posted bills today, all cashiers`}
+                        ? "1 completed sale today, all cashiers"
+                        : `${managerSummary?.salesCount ?? 0} completed sales today, all cashiers`}
                     </p>
                   </CardContent>
                 </Card>
@@ -478,7 +570,7 @@ export function DashboardPage() {
                       </p>
                     )}
                     <p className="text-muted-foreground mt-1 text-xs">
-                      Cash taken on posted sales
+                      Cash customers paid today
                     </p>
                   </CardContent>
                 </Card>
@@ -594,97 +686,6 @@ export function DashboardPage() {
                 </CardContent>
               </Card>
               )}
-              {isOwner ? (
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <Card className="gap-3 py-5">
-                  <CardHeader className="px-5 pb-0">
-                    <CardTitle className="text-sm font-medium">
-                      Owner Drawer Balance
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-5">
-                    {loading ? (
-                      <Skeleton className="h-8 w-full" />
-                    ) : (
-                      <>
-                        <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                          Rs {formatMoney(managerSummary?.ownerCashBalance ?? 0)}
-                        </p>
-                        <p className="text-muted-foreground mt-1 text-xs">
-                          Cash on hand. It stays until you spend it.
-                        </p>
-                      </>
-                    )}
-                  </CardContent>
-                </Card>
-                <Card className="gap-3 py-5">
-                  <CardHeader className="px-5 pb-0">
-                    <CardTitle className="text-sm font-medium">
-                      Cash in manager drawers
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-5">
-                    {loading ? (
-                      <Skeleton className="h-8 w-full" />
-                    ) : (managerSummary?.drawers.length ?? 0) === 0 ? (
-                      <p className="text-muted-foreground text-sm">
-                        No cash in manager drawers.
-                      </p>
-                    ) : (
-                      <ul className="divide-y text-base">
-                        {managerSummary?.drawers.map((drawer) => (
-                          <li
-                            key={drawer.managerUserId}
-                            className="flex items-center justify-between gap-4 py-2.5"
-                          >
-                            <span className="font-medium">{drawer.managerName}</span>
-                            <span className="text-lg font-bold tabular-nums">
-                              Rs {formatMoney(drawer.balance)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </CardContent>
-                </Card>
-                <Card className="gap-3 py-5">
-                  <CardHeader className="px-5 pb-0">
-                    <CardTitle className="text-sm font-medium">
-                      Cash in cashier tills
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-5">
-                    {loading ? (
-                      <Skeleton className="h-8 w-full" />
-                    ) : cashierTills.length === 0 ? (
-                      <p className="text-muted-foreground text-sm">
-                        No cash in cashier tills.
-                      </p>
-                    ) : (
-                      <ul className="divide-y text-sm">
-                        {cashierTills.map((till) => (
-                          <li
-                            key={`${till.userId}-${till.tillName}-${till.status}`}
-                            className="flex items-center justify-between gap-4 py-2"
-                          >
-                            <span>
-                              {till.userName}
-                              <span className="text-muted-foreground">
-                                {" "}
-                                · {till.tillName}
-                              </span>
-                            </span>
-                            <span className="tabular-nums">
-                              Rs {formatMoney(till.currentCashBalance)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </CardContent>
-                </Card>
-                </div>
-              ) : null}
             </div>
           ) : null}
 

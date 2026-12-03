@@ -13,6 +13,7 @@ import { Label } from "@blackbox/ui/label";
 import { useSupervisorTotp } from "@renderer/components/supervisor-totp-provider";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { injectCashTill } from "@renderer/lib/local-db/till-source";
+import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 type Props = {
   open: boolean;
@@ -38,6 +39,7 @@ export function InjectTillCashDialog({
   const { promptSupervisorTotp } = useSupervisorTotp();
   const [amount, setAmount] = useState("");
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -72,6 +74,7 @@ export function InjectTillCashDialog({
       });
       onOpenChange(false);
       await onSuccess();
+      notify.success("Cash added.");
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to inject cash"));
     } finally {
@@ -83,7 +86,7 @@ export function InjectTillCashDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Inject cash</DialogTitle>
+          <DialogTitle>Add cash</DialogTitle>
         </DialogHeader>
         <p className="text-muted-foreground text-sm">
           Add cash from the approving manager&apos;s drawer into{" "}
@@ -124,7 +127,7 @@ export function InjectTillCashDialog({
             Cancel
           </Button>
           <Button type="button" disabled={busy} onClick={() => void onConfirm()}>
-            {busy ? "Saving…" : "Inject cash"}
+            {busy ? "Saving…" : "Add cash"}
           </Button>
         </DialogFooter>
       </DialogContent>

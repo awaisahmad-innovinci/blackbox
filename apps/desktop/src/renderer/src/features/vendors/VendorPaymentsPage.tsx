@@ -38,6 +38,7 @@ import {
   VendorPaymentReceipt,
   type VendorPaymentReceiptData,
 } from "./VendorPaymentReceipt";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function VendorPaymentsPage() {
   const navigate = useNavigate();
@@ -55,6 +56,7 @@ export function VendorPaymentsPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useBarcodeScanTarget({
@@ -198,7 +200,7 @@ export function VendorPaymentsPage() {
           </p>
         </div>
         <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Vendor</th>
@@ -252,7 +254,7 @@ export function VendorPaymentsPage() {
       <section className="space-y-3">
         <h2 className="text-lg font-medium">Payments</h2>
       <div className="border-border overflow-hidden rounded-lg border">
-        <table className="w-full text-left text-sm">
+        <table className="bb-table w-full text-left text-sm">
           <thead className="bg-muted/50 text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">When</th>

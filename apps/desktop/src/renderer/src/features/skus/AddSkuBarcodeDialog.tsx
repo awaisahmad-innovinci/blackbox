@@ -32,6 +32,7 @@ import {
   snapshotModalState,
 } from "@renderer/lib/debug-input-freeze";
 import { syncNow } from "@renderer/lib/sync/sync-status";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 function duplicateBarcodeMessage(row: SkuBarcodeLookupResult): string {
   return `This barcode already exists on ${row.productName} (${row.sku})`;
@@ -55,6 +56,7 @@ export function AddSkuBarcodeDialog({
   const [barcode, setBarcode] = useState("");
   const [quantityMultiplier, setQuantityMultiplier] = useState("1");
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [saving, setSaving] = useState(false);
   const barcodeRowRef = useRef<BarcodeAssignRowHandle>(null);
 

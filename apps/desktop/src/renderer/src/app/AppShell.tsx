@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useNotifyError } from "@blackbox/ui/notify";
 import { Loader2, RefreshCw } from "lucide-react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { cn } from "@blackbox/ui/lib/utils";
@@ -110,6 +111,7 @@ export function AppShell() {
   const sync = useSyncStatus();
   const appVersion = useAppVersion();
   const catalog = useCatalogSync();
+  useNotifyError(catalog.error);
   const seenDataVersion = useRef(sync.dataVersion);
   const loginRefresh = useRef<{
     armed: boolean;
@@ -118,7 +120,6 @@ export function AppShell() {
   } | null>(null);
   const [screenKey, setScreenKey] = useState(0);
   const [loginGate, setLoginGate] = useState(true);
-  const [refreshReady, setRefreshReady] = useState(false);
   const [lastFullSync, setLastFullSync] = useState<string | null>(null);
   const { requestLogout, logoutDialogs } = useTillGuardedLogout();
   const permissions = user?.permissions ?? [];
@@ -148,13 +149,12 @@ export function AppShell() {
 
   useEffect(() => {
     releaseStuckModalState({ retry: true });
-    setRefreshReady(false);
   }, [location.pathname]);
 
   useEffect(() => {
     if (sync.dataVersion === seenDataVersion.current) return;
     seenDataVersion.current = sync.dataVersion;
-    setRefreshReady(true);
+    setScreenKey((key) => key + 1);
   }, [sync.dataVersion]);
 
   useEffect(() => {
@@ -182,7 +182,6 @@ export function AppShell() {
     if (sync.lastSyncedAt && sync.lastSyncedAt !== pending.baseline) {
       seenDataVersion.current = sync.dataVersion;
       setScreenKey((key) => key + 1);
-      setRefreshReady(false);
     }
     setLoginGate(false);
   }, [sync.syncing, sync.lastSyncedAt, sync.dataVersion]);
@@ -464,27 +463,6 @@ export function AppShell() {
             ) : null}
             <button
               type="button"
-              disabled={!refreshReady}
-              onClick={() => {
-                setScreenKey((key) => key + 1);
-                setRefreshReady(false);
-              }}
-              className={cn(
-                "rounded-md px-2 py-1 text-xs font-medium transition-colors",
-                refreshReady
-                  ? "bg-primary text-primary-foreground hover:bg-primary/90"
-                  : "text-muted-foreground cursor-default opacity-40",
-              )}
-              title={
-                refreshReady
-                  ? "Reload this screen with the latest synced data"
-                  : "Refresh becomes available after a sync"
-              }
-            >
-              Refresh
-            </button>
-            <button
-              type="button"
               onClick={() => void syncNow()}
               disabled={sync.syncing}
               className={cn(
@@ -501,7 +479,7 @@ export function AppShell() {
                   ? `Sync issue${sync.pending ? ` · ${sync.pending} queued` : ""}`
                   : sync.pending
                     ? `${sync.pending} queued`
-                    : "Synced"}
+                    : "Sync"}
             </button>
             <div className="flex flex-col items-end">
             <DropdownMenu>

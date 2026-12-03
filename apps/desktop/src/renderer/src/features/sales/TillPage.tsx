@@ -53,6 +53,7 @@ import { requireManagerTillWithdrawApproval } from "@renderer/lib/manager-approv
 import { useSession } from "@renderer/lib/session/context";
 import { defaultRouteForUser } from "@renderer/lib/sales-access";
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 function statusLabel(status: TillSessionDetail["status"]): string {
   if (status === "PENDING_APPROVAL") return "Pending approval";
@@ -75,12 +76,14 @@ export function TillPage() {
   const [managerItems, setManagerItems] = useState<TillListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [busy, setBusy] = useState(false);
   const [fundOpen, setFundOpen] = useState(false);
   const [cashiers, setCashiers] = useState<DrawerPerson[]>([]);
   const [cashierId, setCashierId] = useState("");
   const [fundAmount, setFundAmount] = useState("");
   const [fundError, setFundError] = useState<string | null>(null);
+  useNotifyError(fundError);
   const [managerDialog, setManagerDialog] = useState<
     | { kind: "collect"; tillId: string }
     | { kind: "withdraw"; tillId: string }
@@ -449,7 +452,7 @@ export function TillPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">My till</h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            Cash drawer session and balance
+            Cash in this till
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -480,6 +483,34 @@ export function TillPage() {
             <Button variant="outline" onClick={() => navigate("/sales/refund-return")}>
               Cash Return
             </Button>
+          ) : null}
+          {!canManageTill &&
+          session &&
+          (session.status === "OPEN" || session.status === "CLOSED_LIMIT") ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setCollectDialogOpen(true)}
+              >
+                Withdraw cash
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() =>
+                  setInjectDialog({
+                    tillId: session.id,
+                    tillName: session.tillName,
+                    currentCashBalance: session.currentCashBalance,
+                  })
+                }
+              >
+                Add cash
+              </Button>
+            </>
           ) : null}
           <Button variant="outline" onClick={() => navigate("/sales/new")}>
             Back to sale
@@ -518,41 +549,16 @@ export function TillPage() {
             ) : null}
           </div>
 
-          {!canManageTill &&
-          (session.status === "OPEN" || session.status === "CLOSED_LIMIT") ? (
+          {!canManageTill && session.status === "OPEN" ? (
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"
                 variant="outline"
                 disabled={busy}
-                onClick={() => setCollectDialogOpen(true)}
+                onClick={() => setCloseDialogOpen(true)}
               >
-                Withdraw cash
+                Close till
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() =>
-                  setInjectDialog({
-                    tillId: session.id,
-                    tillName: session.tillName,
-                    currentCashBalance: session.currentCashBalance,
-                  })
-                }
-              >
-                Inject cash
-              </Button>
-              {session.status === "OPEN" ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => setCloseDialogOpen(true)}
-                >
-                  Close till
-                </Button>
-              ) : null}
             </div>
           ) : null}
 
@@ -636,7 +642,7 @@ export function TillPage() {
             </p>
           ) : (
             <div className="overflow-hidden rounded-lg border">
-              <table className="w-full text-left text-sm">
+              <table className="bb-table w-full text-left text-sm">
                 <thead className="bg-muted/40 text-muted-foreground">
                   <tr>
                     <th className="px-4 py-3 font-medium">Till</th>
@@ -693,7 +699,7 @@ export function TillPage() {
                                   })
                                 }
                               >
-                                Inject cash
+                                Add cash
                               </Button>
                             </>
                           ) : null}

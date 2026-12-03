@@ -1,4 +1,5 @@
 import { AuthProvider } from "@/components/auth-provider";
+import { Toaster } from "@blackbox/ui/toaster";
 import type { Metadata } from "next";
 import "./globals.css";
 
@@ -27,6 +28,7 @@ export default function RootLayout({
     >
       <body className="min-h-screen font-sans antialiased">
         <AuthProvider>{children}</AuthProvider>
+        <Toaster />
       </body>
     </html>
   );

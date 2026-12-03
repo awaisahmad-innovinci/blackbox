@@ -19,6 +19,7 @@ import {
 import { Input } from "@blackbox/ui/input";
 import { Label } from "@blackbox/ui/label";
 import { afterDialogClosed } from "@renderer/lib/on-dialog-open-change";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export type SupervisorTotpPromptResult =
   | { approved: false }
@@ -50,6 +51,7 @@ export function SupervisorTotpProvider({ children }: { children: ReactNode }) {
   const [pending, setPending] = useState<PendingPrompt | null>(null);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [verifying, setVerifying] = useState(false);
 
   const finish = useCallback((result: SupervisorTotpPromptResult) => {

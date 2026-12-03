@@ -54,6 +54,7 @@ import { allocateReceiptNumber } from "@renderer/lib/document-numbers";
 import { useSession } from "@renderer/lib/session/context";
 import { canPayVendorOnGoodsReceipt } from "@renderer/lib/sales-access";
 import { UpdateVendorSkuPriceDialog } from "./UpdateVendorSkuPriceDialog";
+import { useNotifyError, useNotifySuccess } from "@blackbox/ui/notify";
 
 type DraftLine = ReceivingLineDraft & {
   receiveQuantity: number;
@@ -326,10 +327,12 @@ export function ReceivePurchaseOrderPage() {
   const [discount, setDiscount] = useState("0");
   const [paidInput, setPaidInput] = useState("");
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [success, setSuccess] = useState<GoodsReceiptDetail | null>(null);
+  useNotifySuccess(success ? "Goods receipt saved." : null);
 
   const [priceEdit, setPriceEdit] = useState<{
     productLabel: string;
@@ -1056,7 +1059,7 @@ export function ReceivePurchaseOrderPage() {
               </p>
             </div>
             <div className="border-border overflow-x-auto rounded-lg border">
-              <table className="w-full text-left text-sm">
+              <table className="bb-table w-full text-left text-sm">
                 <thead className="bg-muted/50 text-muted-foreground">
                   <tr>
                     <th className="px-3 py-2 font-medium">Return</th>
@@ -1123,7 +1126,7 @@ export function ReceivePurchaseOrderPage() {
         <section className="space-y-3">
           <h2 className="text-lg font-medium">Items</h2>
           <div className="border-border overflow-x-auto rounded-lg border">
-            <table className="w-full text-left text-sm">
+            <table className="bb-table w-full text-left text-sm">
               <thead className="bg-muted/50 text-muted-foreground">
                 <tr>
                   <th className="px-3 py-2 font-medium">Product</th>

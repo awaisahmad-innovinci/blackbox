@@ -462,12 +462,7 @@ export function applyChange(change: SyncChangeDto): void {
   if (change.entityType === "manager_drawer_submission") {
     const nowIso = now;
     const amount = Number(p.amount ?? 0);
-    const nextStatus = str(p.status, "pending");
-    if (
-      change.changeId === "local" &&
-      nextStatus === "pending" &&
-      !(p.resolvedAt as string | undefined)
-    ) {
+    if (change.changeId === "local") {
       assertDrawerSubmissionLocal({
         id: change.entityId,
         managerUserId: str(p.managerUserId),
@@ -480,10 +475,6 @@ export function applyChange(change: SyncChangeDto): void {
       managerName: str(p.managerName),
       amount,
       submittedAt: str(p.submittedAt, nowIso),
-      status: str(p.status, "pending"),
-      resolvedAt: (p.resolvedAt as string | null | undefined) ?? null,
-      resolvedByUserId: (p.resolvedByUserId as string | null | undefined) ?? null,
-      resolvedByName: str(p.resolvedByName, ""),
       createdAt: str(p.createdAt, nowIso),
       updatedAt: str(p.updatedAt, nowIso),
     });

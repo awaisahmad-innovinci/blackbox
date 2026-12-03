@@ -62,6 +62,7 @@ import { useConfirm } from "@renderer/components/confirm-provider";
 import { wrapDialogOpenChange } from "@renderer/lib/on-dialog-open-change";
 import { AddCapitalDialog } from "./AddCapitalDialog";
 import { AddSkuBarcodeDialog } from "./AddSkuBarcodeDialog";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 function toProductSkuRow(
   sku: SkuDetail,
@@ -110,12 +111,14 @@ export function SkuProfilePage() {
   const [suppliers, setSuppliers] = useState<SkuSupplier[]>([]);
   const [inventory, setInventory] = useState<WarehouseStockRow[]>([]);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [editOpen, setEditOpen] = useState(false);
   const [addBarcodeOpen, setAddBarcodeOpen] = useState(false);
   const [addCapitalOpen, setAddCapitalOpen] = useState(false);
   const [units, setUnits] = useState<UnitListItem[]>([]);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  useNotifyError(formError);
 
   const [variantName, setVariantName] = useState("");
   const [skuCode, setSkuCode] = useState("");
@@ -693,7 +696,7 @@ export function SkuProfilePage() {
           </Button>
         </div>
         <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Barcode</th>
@@ -752,7 +755,7 @@ export function SkuProfilePage() {
           ) : null}
         </div>
         <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Warehouse</th>
@@ -795,7 +798,7 @@ export function SkuProfilePage() {
       <section className="space-y-4">
         <h2 className="text-lg font-medium">Suppliers</h2>
         <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Vendor</th>

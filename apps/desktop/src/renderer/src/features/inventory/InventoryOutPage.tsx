@@ -46,6 +46,7 @@ import {
   AddInventoryOutItemDialog,
   type DraftOutLine,
 } from "./AddInventoryOutItemDialog";
+import { useNotifyError, useNotifySuccess } from "@blackbox/ui/notify";
 
 function todayIso(): string {
   return new Date().toISOString().slice(0, 10);
@@ -109,8 +110,10 @@ export function InventoryOutPage() {
   const [scanOpen, setScanOpen] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState<InventoryOutDetail | null>(null);
+  useNotifySuccess(success ? "Stock sent out." : null);
   const warehouseRef = useRef<HTMLSelectElement>(null);
 
   useEffect(() => {
@@ -509,7 +512,7 @@ export function InventoryOutPage() {
         </div>
 
         <FormEnterNav className="border-border overflow-x-auto rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/40 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Barcode</th>
@@ -729,7 +732,7 @@ function InventoryOutBillTable({
     <section className="space-y-3">
       <h2 className="text-lg font-medium">Bill</h2>
       <div className="border-border overflow-x-auto rounded-lg border">
-        <table className="w-full text-left text-sm">
+        <table className="bb-table w-full text-left text-sm">
           <thead className="bg-muted/40 text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Barcode</th>

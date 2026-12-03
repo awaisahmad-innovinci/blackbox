@@ -23,6 +23,7 @@ import { isDeviceBound, commitLocalChange } from "@renderer/lib/local-db/local-w
 import { useSession } from "@renderer/lib/session/context";
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
 import { useSupervisorTotp } from "@renderer/components/supervisor-totp-provider";
+import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 type Preset = "today" | "week" | "month" | "range";
 
@@ -79,8 +80,8 @@ function cashMovementEventLabel(
     return base;
   }
   if (kind === "till_opening") return "Open till";
-  if (kind === "till_cash_injection") return "Inject till cash";
-  if (kind === "drawer_funding") return "Fund drawer";
+  if (kind === "till_cash_injection") return "Add cash";
+  if (kind === "drawer_funding") return "Give cash";
   if (kind === "drawer_submission") return "Submit to owner";
   return kind;
 }
@@ -132,11 +133,13 @@ export function CashFlowPage() {
   const [report, setReport] = useState<CashFlowReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [category, setCategory] = useState<CashExpenseCategory>("Rent");
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  useNotifyError(formError);
   const [managers, setManagers] = useState<DrawerPerson[]>([]);
   const [rowFundAmounts, setRowFundAmounts] = useState<Record<string, string>>(
     {},
@@ -144,18 +147,22 @@ export function CashFlowPage() {
   const [fundingManagerId, setFundingManagerId] = useState<string | null>(null);
   const [floatSaving, setFloatSaving] = useState(false);
   const [floatError, setFloatError] = useState<string | null>(null);
+  useNotifyError(floatError);
   const [ownerCashAmount, setOwnerCashAmount] = useState("");
   const [ownerCashAdding, setOwnerCashAdding] = useState(false);
   const [ownerCashError, setOwnerCashError] = useState<string | null>(null);
+  useNotifyError(ownerCashError);
   const [submitting, setSubmitting] = useState(false);
   const [submitAmount, setSubmitAmount] = useState("");
   const [submitError, setSubmitError] = useState<string | null>(null);
+  useNotifyError(submitError);
   const [resolvingSubmissionId, setResolvingSubmissionId] = useState<
     string | null
   >(null);
   const [pendingPaymentError, setPendingPaymentError] = useState<string | null>(
     null,
   );
+  useNotifyError(pendingPaymentError);
   const [movementFilterManagerId, setMovementFilterManagerId] = useState("");
   const [movementFilterEvent, setMovementFilterEvent] = useState<
     CashMovementKind | ""
@@ -287,6 +294,7 @@ export function CashFlowPage() {
       setAmount("");
       setNote("");
       await load();
+      notify.success("Expense recorded.");
     } catch (err: unknown) {
       setFormError(
         err instanceof ApiError
@@ -333,6 +341,7 @@ export function CashFlowPage() {
       }
       setOwnerCashAmount("");
       await load();
+      notify.success("Cash added.");
     } catch (err: unknown) {
       setOwnerCashError(
         err instanceof ApiError
@@ -433,6 +442,7 @@ export function CashFlowPage() {
       }
       setRowFundAmounts((prev) => ({ ...prev, [managerUserId]: "" }));
       await load();
+      notify.success("Cash given.");
     } catch (err: unknown) {
       setFloatError(
         err instanceof ApiError
@@ -500,6 +510,7 @@ export function CashFlowPage() {
       }
       setSubmitAmount("");
       await load();
+      notify.success("Cash submitted.");
     } catch (err: unknown) {
       setSubmitError(
         err instanceof ApiError
@@ -547,6 +558,9 @@ export function CashFlowPage() {
         await cashFlowApi.rejectSubmission(row.id);
       }
       await load();
+      notify.success(
+        status === "accepted" ? "Payment accepted." : "Payment rejected.",
+      );
     } catch (err: unknown) {
       setPendingPaymentError(
         err instanceof ApiError
@@ -630,6 +644,11 @@ export function CashFlowPage() {
       ? "No cash movements in this period."
       : "No cash movements match these filters.";
 
+  const cashMovementSubtotal = filteredCashMovements.reduce(
+    (sum, row) => sum + row.amount,
+    0,
+  );
+
   function clearMovementFilters(): void {
     setMovementFilterManagerId("");
     setMovementFilterEvent("");
@@ -654,8 +673,8 @@ export function CashFlowPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Cash flow</h1>
           <p className="text-muted-foreground mt-1 text-sm">
             {seeAll
-              ? "Every manager has a separate drawer."
-              : "Your drawer is the opening float plus cash you collected, minus till floats, expenses, and cash you submitted to the owner."}
+              ? "Owner cash, manager cash, and what moved between them."
+              : "Cash you hold: what you received, minus what you gave to tills, spent, or sent to the owner."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -788,7 +807,7 @@ export function CashFlowPage() {
           <p className="text-muted-foreground text-sm">No pending payments.</p>
         ) : (
           <div className="overflow-x-auto rounded-md border">
-            <table className="w-full min-w-[32rem] text-sm">
+            <table className="bb-table w-full min-w-[32rem] text-sm">
               <thead>
                 <tr className="text-muted-foreground border-b text-left text-xs">
                   <th className="px-2 py-2 font-medium">Submitted</th>
@@ -873,7 +892,7 @@ export function CashFlowPage() {
       <section className="space-y-2">
         <h2 className="text-lg font-medium">Cash movements</h2>
         <p className="text-muted-foreground text-xs">
-          Till collections, owner funding managers, and manager handovers to the
+          Till collections, cash the owner gave managers, and cash managers sent to the
           owner in this period.
         </p>
         <div className="flex flex-wrap items-end gap-2">
@@ -910,8 +929,8 @@ export function CashFlowPage() {
               <option value="">All</option>
               <option value="till_collection">Collect from till</option>
               <option value="till_opening">Open till</option>
-              <option value="till_cash_injection">Inject till cash</option>
-              <option value="drawer_funding">Fund drawer</option>
+              <option value="till_cash_injection">Add cash</option>
+              <option value="drawer_funding">Give cash</option>
               <option value="drawer_submission">Submit to owner</option>
             </select>
           </label>
@@ -1004,6 +1023,21 @@ export function CashFlowPage() {
               money(row.amount),
             ];
           })}
+          footer={
+            filteredCashMovements.length > 0
+              ? seeAll
+                ? [
+                    "Subtotal",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    money(cashMovementSubtotal),
+                  ]
+                : ["Subtotal", "", "", "", "", money(cashMovementSubtotal)]
+              : undefined
+          }
         />
       </section>
 
@@ -1156,7 +1190,7 @@ function DrawerBalanceTable({
   }
   return (
     <div className="overflow-x-auto rounded-md border">
-      <table className="w-full text-sm">
+      <table className="bb-table w-full text-sm">
         <thead className="bg-muted/40 text-left">
           <tr>
             {labeledColumns.map((column) => (
@@ -1208,7 +1242,7 @@ function DrawerBalanceTable({
                         disabled={ownerCashAdding}
                         onClick={onAddOwnerCash}
                       >
-                        {ownerCashAdding ? "Adding…" : "Add"}
+                        {ownerCashAdding ? "Adding…" : "Add cash"}
                       </Button>
                     </div>
                   ) : seeAll && row.kind === "manager" ? (
@@ -1234,7 +1268,7 @@ function DrawerBalanceTable({
                       >
                         {floatSaving && fundingManagerId === row.managerUserId
                           ? "Saving…"
-                          : "Fund drawer"}
+                          : "Give cash"}
                       </Button>
                     </div>
                   ) : managerCanSubmit &&
@@ -1304,7 +1338,7 @@ function MoneyTable({
   }
   return (
     <div className="overflow-x-auto rounded-md border">
-      <table className="w-full text-sm">
+      <table className="bb-table w-full text-sm">
         <thead className="bg-muted/40 text-left">
           <tr>
             {columns.map((column) => (

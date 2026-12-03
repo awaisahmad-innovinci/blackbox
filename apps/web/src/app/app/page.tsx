@@ -39,6 +39,7 @@ import {
   type DrawerManager,
   type TenantDto,
 } from "@/lib/admin-api";
+import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 type Counts = {
   users: number | null;
@@ -96,6 +97,7 @@ export default function DashboardPage() {
   const [overview, setOverview] = useState<OwnerBusinessOverview | null>(null);
   const [overviewLoading, setOverviewLoading] = useState(true);
   const [overviewError, setOverviewError] = useState<string | null>(null);
+  useNotifyError(overviewError);
 
   useEffect(() => {
     let cancelled = false;
@@ -300,24 +302,28 @@ function OwnerOverview({
   const [cashAmount, setCashAmount] = useState("");
   const [cashSaving, setCashSaving] = useState(false);
   const [cashError, setCashError] = useState<string | null>(null);
+  useNotifyError(cashError);
   const [managers, setManagers] = useState<DrawerManager[]>([]);
   const [managerId, setManagerId] = useState("");
   const [fundAmount, setFundAmount] = useState("");
   const [fundApprovalCode, setFundApprovalCode] = useState("");
   const [fundSaving, setFundSaving] = useState(false);
   const [fundError, setFundError] = useState<string | null>(null);
+  useNotifyError(fundError);
   const [expenseCategory, setExpenseCategory] =
     useState<CashExpenseCategory>("Rent");
   const [expenseAmount, setExpenseAmount] = useState("");
   const [expenseNote, setExpenseNote] = useState("");
   const [expenseSaving, setExpenseSaving] = useState(false);
   const [expenseError, setExpenseError] = useState<string | null>(null);
+  useNotifyError(expenseError);
   const [resolvingSubmissionId, setResolvingSubmissionId] = useState<
     string | null
   >(null);
   const [pendingPaymentError, setPendingPaymentError] = useState<string | null>(
     null,
   );
+  useNotifyError(pendingPaymentError);
 
   const pendingOwnerPayments = overview.pendingOwnerPayments ?? [];
 
@@ -343,7 +349,7 @@ function OwnerOverview({
     {
       label: "Sales",
       value: money(overview.salesTotal),
-      hint: `${overview.salesCount} posted ${overview.salesCount === 1 ? "bill" : "bills"}`,
+      hint: `${overview.salesCount} completed ${overview.salesCount === 1 ? "sale" : "sales"} today, all cashiers`,
     },
     {
       label: "Cash payments",
@@ -446,7 +452,10 @@ function OwnerOverview({
               setCashError(null);
               void recordOwnerCash(amount)
                 .then(() => onChanged())
-                .then(() => setCashAmount(""))
+                .then(() => {
+                  setCashAmount("");
+                  notify.success("Cash added.");
+                })
                 .catch((err: unknown) => {
                   setCashError(
                     err instanceof Error ? err.message : "Could not add the cash",
@@ -510,6 +519,7 @@ function OwnerOverview({
                       setPendingPaymentError(null);
                       void acceptDrawerSubmission(row.id)
                         .then(() => onChanged())
+                        .then(() => notify.success("Payment accepted."))
                         .catch((err: unknown) => {
                           setPendingPaymentError(
                             err instanceof Error
@@ -532,6 +542,7 @@ function OwnerOverview({
                       setPendingPaymentError(null);
                       void rejectDrawerSubmission(row.id)
                         .then(() => onChanged())
+                        .then(() => notify.success("Payment rejected."))
                         .catch((err: unknown) => {
                           setPendingPaymentError(
                             err instanceof Error
@@ -591,6 +602,7 @@ function OwnerOverview({
               .then(() => {
                 setFundAmount("");
                 setFundApprovalCode("");
+                notify.success("Cash given.");
               })
               .catch((err: unknown) => {
                 setFundError(
@@ -693,6 +705,7 @@ function OwnerOverview({
               .then(() => {
                 setExpenseAmount("");
                 setExpenseNote("");
+                notify.success("Expense recorded.");
               })
               .catch((err: unknown) => {
                 setExpenseError(

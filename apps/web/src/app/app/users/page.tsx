@@ -50,6 +50,7 @@ import {
   personNameError,
   usernameError,
 } from "@blackbox/shared";
+import { useNotifyError, useNotifySuccess } from "@blackbox/ui/notify";
 
 const emptyCreate = {
   fullName: "",
@@ -69,6 +70,7 @@ export default function UsersPage() {
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  useNotifyError(formError);
   const [createDraft, setCreateDraft] = useState(emptyCreate);
   const [createAttempted, setCreateAttempted] = useState(false);
   const [selectedRoles, setSelectedRoles] = useState<string[]>([]);
@@ -77,6 +79,7 @@ export default function UsersPage() {
     "all" | "active" | "inactive" | "deleted"
   >("all");
   const [success, setSuccess] = useState<string | null>(null);
+  useNotifySuccess(success);
   const createButtonRef = useRef<HTMLButtonElement>(null);
   const fullNameRef = useRef<HTMLInputElement>(null);
   const formRef = useRef<HTMLFormElement>(null);

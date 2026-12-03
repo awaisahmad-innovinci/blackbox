@@ -35,6 +35,7 @@ import {
 import { downloadTextFile } from "@/lib/download-file";
 import { listProducts, searchSkus } from "@/lib/inventory-catalog";
 import { getInventoryInOutReport } from "@/lib/inventory-reports";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 const FILTER_SELECT_CLASS =
   "border-input bg-background h-9 rounded-md border px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50";
@@ -62,6 +63,7 @@ export default function InventoryReportsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [periodError, setPeriodError] = useState<string | null>(null);
+  useNotifyError(periodError);
   const [downloading, setDownloading] = useState(false);
 
   const resolvedRange = useMemo(
@@ -466,7 +468,7 @@ function MovementTable({
     <section className="space-y-3">
       <h2 className="text-lg font-medium">{title}</h2>
       <div className="border-border overflow-x-auto rounded-lg border">
-        <table className="w-full text-left text-sm">
+        <table className="bb-table w-full text-left text-sm">
           <thead className="bg-muted/40 text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Time</th>

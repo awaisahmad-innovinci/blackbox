@@ -41,6 +41,7 @@ import {
 } from "@/lib/admin-api";
 import { ApiError, toUserFacingError } from "@/lib/api-error";
 import { normalizeStoredText } from "@blackbox/shared";
+import { useNotifyError, useNotifySuccess } from "@blackbox/ui/notify";
 
 const emptyDraft = {
   name: "",
@@ -70,7 +71,9 @@ export default function WarehousesPage() {
   const [draft, setDraft] = useState(emptyDraft);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  useNotifyError(formError);
   const [success, setSuccess] = useState<string | null>(null);
+  useNotifySuccess(success);
   const [deactivateTarget, setDeactivateTarget] = useState<WarehouseDto | null>(
     null,
   );

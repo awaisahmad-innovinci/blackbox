@@ -12,6 +12,7 @@ import { useSalesAccess } from "@renderer/lib/use-sales-access";
 import { defaultRouteForUser } from "@renderer/lib/sales-access";
 import { useSession } from "@renderer/lib/session/context";
 import { SaleReturnThermalReceipt } from "./sale-return-thermal-receipt";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function SaleReturnDetailPage() {
   const { id = "" } = useParams();
@@ -22,6 +23,7 @@ export function SaleReturnDetailPage() {
   const [detail, setDetail] = useState<SaleReturnDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
 
   useEffect(() => {
     if (!canReturn) navigate(defaultRouteForUser(permissions), { replace: true });
@@ -133,7 +135,7 @@ export function SaleReturnDetailPage() {
         </dl>
 
         <div className="rounded-lg border">
-        <table className="w-full text-sm">
+        <table className="bb-table w-full text-sm">
           <thead>
             <tr className="border-b bg-muted/40 text-left">
               <th className="px-4 py-2">SKU</th>

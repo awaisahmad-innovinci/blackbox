@@ -643,7 +643,7 @@ export class SyncService {
           baseEntityVersion: effectiveBase,
         });
         await this.withSkipPublish(user, () =>
-          this.applyToBusiness(manager, user, {
+          this.applyToBusiness(manager, user.tenantId, {
             entityType: item.entityType as SyncEntityType,
             entityId: item.entityId,
             operation: item.operation,
@@ -726,7 +726,7 @@ export class SyncService {
 
   private async applyToBusiness(
     manager: EntityManager,
-    user: TenantContext,
+    tenantId: string,
     change: {
       entityType: SyncEntityType;
       entityId: string;
@@ -735,7 +735,6 @@ export class SyncService {
       saleReplayMode?: SalePushReplayMode;
     },
   ): Promise<void> {
-    const tenantId = user.tenantId;
     if (change.operation === "EVENT" && change.entityType === "inventory_movement") {
       const existing = await manager.findOne(InventoryMovement, {
         where: { id: change.entityId, tenantId },
@@ -1054,7 +1053,7 @@ export class SyncService {
       case "manager_drawer_submission": {
         await this.upsertManagerDrawerSubmission(
           manager,
-          user,
+          tenantId,
           change.entityId,
           p,
         );
@@ -1491,11 +1490,10 @@ export class SyncService {
 
   private async upsertManagerDrawerSubmission(
     manager: EntityManager,
-    user: TenantContext,
+    tenantId: string,
     entityId: string,
     p: Record<string, unknown>,
   ): Promise<void> {
-    const tenantId = user.tenantId;
     const managerUserId = String(p.managerUserId ?? "");
     if (!managerUserId) throw new Error("manager not found");
     const amount = Number(p.amount ?? 0);
@@ -1506,22 +1504,6 @@ export class SyncService {
     const row =
       existing ??
       manager.create(ManagerDrawerSubmission, { id: entityId, tenantId });
-    const nextStatus = String(p.status ?? row.status ?? "pending");
-    const priorStatus = row.status ?? "pending";
-    if (priorStatus !== nextStatus) {
-      const owner = (user.permissions ?? []).includes("web.access");
-      const allowed =
-        priorStatus === "pending" &&
-        (nextStatus === "accepted" || nextStatus === "rejected") &&
-        owner;
-      const freshPending =
-        !existing && nextStatus === "pending" && managerUserId === user.userId;
-      if (!allowed && !freshPending) {
-        throw new Error("Submission status cannot be changed");
-      }
-    } else if (!existing && nextStatus !== "pending") {
-      throw new Error("New submissions must start as pending");
-    }
     Object.assign(row, {
       managerUserId,
       managerName: String(p.managerName ?? row.managerName ?? ""),
@@ -1529,16 +1511,6 @@ export class SyncService {
       submittedAt: p.submittedAt
         ? new Date(String(p.submittedAt))
         : (row.submittedAt ?? new Date()),
-      status: nextStatus,
-      resolvedAt:
-        p.resolvedAt != null
-          ? new Date(String(p.resolvedAt))
-          : row.resolvedAt,
-      resolvedByUserId:
-        p.resolvedByUserId != null
-          ? String(p.resolvedByUserId)
-          : row.resolvedByUserId,
-      resolvedByName: String(p.resolvedByName ?? row.resolvedByName ?? ""),
     });
     await manager.save(row);
   }

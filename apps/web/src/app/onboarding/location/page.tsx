@@ -19,10 +19,12 @@ import {
 } from "@/lib/admin-api";
 import { toUserFacingError } from "@/lib/api-error";
 import { FieldHint, FormError } from "@/components/section-card";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export default function OnboardingLocationPage() {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [loading, setLoading] = useState(false);
   const [booting, setBooting] = useState(true);
 
