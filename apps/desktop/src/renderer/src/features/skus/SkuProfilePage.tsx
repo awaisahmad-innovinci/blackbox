@@ -533,45 +533,6 @@ export function SkuProfilePage() {
     }
   }
 
-  async function onDelete() {
-    if (!id || !sku) return;
-    const ok = await confirm({
-      title: "Delete SKU?",
-      description: `SKU ${sku.sku} will be hidden from lists, pickers, and the sale screen. Past sales and documents keep it, and you can restore it later.`,
-      confirmLabel: "Delete",
-    });
-    if (!ok) return;
-    try {
-      if (await isDeviceBound()) {
-        const deletedAt = new Date().toISOString();
-        await commitLocalChange({
-          entityType: "product_sku",
-          entityId: id,
-          operation: "DELETE",
-          payload: {
-            ...toProductSkuRow(sku, "inactive"),
-            deletedAt,
-          } as unknown as Record<string, unknown>,
-        });
-        void syncNow();
-        navigate(`/products/${sku.productId}`);
-        return;
-      }
-      const updated = await skusApi.delete(id);
-      try {
-        await window.blackbox?.localDb?.upsertProductSku({
-          ...toProductSkuRow(updated, "inactive"),
-          deletedAt: updated.deletedAt ?? null,
-        });
-      } catch {
-        /* optional cache */
-      }
-      navigate(`/products/${sku.productId}`);
-    } catch (err: unknown) {
-      setError(getApiErrorMessage(err, "Failed to delete"));
-    }
-  }
-
   async function onRestore() {
     if (!id || !sku) return;
     try {
@@ -662,9 +623,6 @@ export function SkuProfilePage() {
                   Activate
                 </Button>
               )}
-              <Button variant="destructive" onClick={() => void onDelete()}>
-                Delete
-              </Button>
             </>
           )}
           <BackButton to="/products" />

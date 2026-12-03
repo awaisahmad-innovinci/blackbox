@@ -2242,7 +2242,7 @@ export function SalePage() {
                   ? "Open your till first"
                   : scanBusy
                     ? "Looking up barcode…"
-                    : "Scan barcode or search product / SKU…"
+                    : "Scan barcode"
               }
               value={scanDraft}
               onChange={(event) => setScanDraft(event.target.value)}

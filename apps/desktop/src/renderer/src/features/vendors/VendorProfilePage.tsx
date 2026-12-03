@@ -26,7 +26,6 @@ import { loadVendorLedger, loadVendorProfile } from "@renderer/lib/local-db/enti
 import { commitLocalChange, isDeviceBound } from "@renderer/lib/local-db/local-write";
 import { logActivityEvent } from "@renderer/lib/api/activity-logs";
 import { syncNow } from "@renderer/lib/sync/sync-status";
-import { useConfirm } from "@renderer/components/confirm-provider";
 import {
   canAccessVendorsModule,
   canRecordVendorPayment,
@@ -59,7 +58,6 @@ function contactBlock(
 export function VendorProfilePage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const confirm = useConfirm();
   const location = useLocation();
   const flash = (location.state as { flash?: string; vendor?: VendorDetail } | null)
     ?.flash;
@@ -266,45 +264,6 @@ export function VendorProfilePage() {
     void load();
   }, [load]);
 
-  async function onDelete() {
-    if (!id || !vendor) return;
-    const ok = await confirm({
-      title: "Delete vendor?",
-      description: `${vendor.name} will be hidden from lists and pickers. Past purchase orders and payments keep it, and you can restore it from the Deleted filter.`,
-      confirmLabel: "Delete",
-    });
-    if (!ok) return;
-    setError(null);
-    try {
-      if (await isDeviceBound()) {
-        const now = new Date().toISOString();
-        await commitLocalChange({
-          entityType: "vendor",
-          entityId: id,
-          operation: "DELETE",
-          payload: {
-            ...vendor,
-            status: "inactive",
-            deletedAt: now,
-            updatedAt: now,
-          } as unknown as Record<string, unknown>,
-        });
-        void syncNow();
-        navigate("/vendors");
-        return;
-      }
-      const updated = await vendorsApi.delete(id);
-      try {
-        await window.blackbox?.localDb?.upsertVendor(updated);
-      } catch {
-        /* optional cache */
-      }
-      navigate("/vendors");
-    } catch (err: unknown) {
-      setError(getApiErrorMessage(err, "Failed to delete vendor"));
-    }
-  }
-
   async function onRestore() {
     if (!id || !vendor) return;
     setError(null);
@@ -410,9 +369,6 @@ export function VendorProfilePage() {
               onClick={() => navigate(`/vendors/${vendor.id}/edit`)}
             >
               Edit
-            </Button>
-            <Button variant="destructive" onClick={() => void onDelete()}>
-              Delete
             </Button>
           </div>
         )}

@@ -169,60 +169,6 @@ export function ProductProfilePage() {
     }
   }
 
-  async function onDelete() {
-    if (!id || !product) return;
-    const ok = await confirm({
-      title: "Delete product?",
-      description: `${product.name} and its SKUs will be hidden from lists, pickers, and the sale screen. Past sales and documents keep them, and you can restore the product from the Deleted filter.`,
-      confirmLabel: "Delete",
-    });
-    if (!ok) return;
-    setBusy(true);
-    setError(null);
-    try {
-      if (await isDeviceBound()) {
-        const now = new Date().toISOString();
-        await commitLocalChange({
-          entityType: "product",
-          entityId: id,
-          operation: "DELETE",
-          payload: {
-            ...product,
-            status: "inactive",
-            deletedAt: now,
-            updatedAt: now,
-          } as unknown as Record<string, unknown>,
-        });
-        for (const sku of skus.filter((row) => !row.deletedAt)) {
-          await commitLocalChange({
-            entityType: "product_sku",
-            entityId: sku.id,
-            operation: "DELETE",
-            payload: {
-              ...sku,
-              status: "inactive",
-              deletedAt: now,
-            } as unknown as Record<string, unknown>,
-          });
-        }
-        void syncNow();
-        navigate("/products");
-        return;
-      }
-      const updated = await productsApi.delete(id);
-      try {
-        await window.blackbox?.localDb?.upsertProduct(updated);
-      } catch {
-        /* optional cache */
-      }
-      navigate("/products");
-    } catch (err: unknown) {
-      setError(getApiErrorMessage(err, "Failed to delete"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function onRestore() {
     if (!id || !product) return;
     setBusy(true);
@@ -358,13 +304,6 @@ export function ProductProfilePage() {
               Activate
             </Button>
           )}
-          <Button
-            variant="destructive"
-            disabled={busy}
-            onClick={() => void onDelete()}
-          >
-            Delete
-          </Button>
         </div>
         )}
       </div>
