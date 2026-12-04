@@ -3,6 +3,7 @@ import { formatMoney, formatSkuVariantSizeLabel } from "@blackbox/shared";
 import { useNavigate, useParams } from "react-router-dom";
 import type { SaleReturnDetail } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
+import { DetailHeader } from "@renderer/components/detail-page";
 import { PrintButton } from "@renderer/components/print-button";
 import { PrintDocument } from "@renderer/components/print-document";
 import { ListTableRow } from "@renderer/components/list-table-row";
@@ -76,25 +77,20 @@ export function SaleReturnDetailPage() {
     "Manager";
 
   return (
-    <div className="space-y-6">
-      <div className="print:hidden space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">
-              {detail.returnNumber}
-            </h1>
-            <p className="text-muted-foreground mt-1 text-sm">
-              Sale {detail.saleNumber} · {detail.warehouseName}
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <PrintButton openDrawerOnPrint />
-            <Button variant="outline" onClick={() => navigate("/sales")}>
-              Back to list
-            </Button>
-          </div>
-        </div>
+    <div className="bb-detail">
+      <div className="print:hidden space-y-5">
+        <DetailHeader
+          backTo="/sales"
+          backLabel="sales"
+          title={detail.returnNumber}
+          status={detail.status === "PENDING" ? "pending" : "completed"}
+          subtitle={`Sale ${detail.saleNumber} · ${detail.warehouseName}`}
+        >
+          <PrintButton openDrawerOnPrint />
+        </DetailHeader>
 
+        <section className="bb-panel">
+        <h2>Overview</h2>
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-muted-foreground">Return date</dt>
@@ -133,8 +129,11 @@ export function SaleReturnDetailPage() {
             </dd>
           </div>
         </dl>
+        </section>
 
-        <div className="rounded-lg border">
+        <section className="bb-panel">
+        <h2>Items</h2>
+        <div className="border-border overflow-x-auto rounded-lg border">
         <table className="bb-table w-full text-sm">
           <thead>
             <tr className="border-b bg-muted/40 text-left">
@@ -172,6 +171,7 @@ export function SaleReturnDetailPage() {
           </tbody>
         </table>
         </div>
+        </section>
       </div>
 
       <PrintDocument showStoreHeader={false}>

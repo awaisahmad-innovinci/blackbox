@@ -251,10 +251,8 @@ export class CashFlowService {
       user.tenantId,
       body.approvalCode,
     );
+    // Owners may give cash even when their own cash is short; the log notes it.
     const ownerCash = await this.ownerCashBalance(user.tenantId, user.userId);
-    if (expenseExceedsDrawer(body.amount, ownerCash)) {
-      throw new BadRequestException(expenseOverDrawerMessage(ownerCash));
-    }
     const managers = await this.listPeople(
       user.tenantId,
       "till.manage",
@@ -281,16 +279,19 @@ export class CashFlowService {
     );
     const amount = roundMoney(body.amount);
     const approvalNote =
-      approver.userId !== user.userId
+      (approver.userId !== user.userId
         ? ` (approved by ${approver.displayName})`
-        : "";
+        : "") +
+      (amount > ownerCash
+        ? ` (more than the owner's cash of Rs ${formatMoney(ownerCash)})`
+        : "");
     await this.activityLog.logFromContext({
       tenantId: user.tenantId,
       eventType: "drawer.opened",
       actorUserId: user.userId,
       supervisorUserId: approver.userId,
       subjectUserId: manager.id,
-      summary: `${openerName} funded ${managerName}'s drawer with Rs ${formatMoney(amount)}${approvalNote}`,
+      summary: `${openerName} gave Rs ${formatMoney(amount)} to ${managerName}'s drawer${approvalNote}`,
       metadata: {
         openingId: saved.id,
         managerUserId: manager.id,
@@ -543,14 +544,12 @@ export class CashFlowService {
     const signedInName = managerName.trim()
       ? managerName.trim()
       : await this.managerName(tenantId, userId);
-    let collected: {
+    const collected: {
       manager_user_id: string;
       manager_name: string;
       named_at: string | Date | null;
       collected: string;
-    }[];
-    try {
-      collected = await this.dataSource.query(
+    }[] = await this.dataSource.query(
         `select w.withdrawn_by_user_id as manager_user_id,
                 max(coalesce(nullif(trim(u.full_name), ''), nullif(trim(u.username), ''), 'Manager')) as manager_name,
                 max(w.created_at) as named_at,
@@ -572,15 +571,6 @@ export class CashFlowService {
          group by w.withdrawn_by_user_id`,
         [tenantId, seeAll, userId],
       );
-      // #region agent log
-      fetch("http://127.0.0.1:7833/ingest/5c639e3b-d485-4142-8cf3-71119b248855",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"5b973a"},body:JSON.stringify({sessionId:"5b973a",runId:"post-fix",hypothesisId:"A",location:"cash-flow.service.ts:drawerBalances",message:"collected query used users.full_name",data:{rowCount:collected.length,seeAll},timestamp:Date.now()})}).catch(()=>{});
-      // #endregion
-    } catch (err) {
-      // #region agent log
-      fetch("http://127.0.0.1:7833/ingest/5c639e3b-d485-4142-8cf3-71119b248855",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"5b973a"},body:JSON.stringify({sessionId:"5b973a",runId:"post-fix",hypothesisId:"A",location:"cash-flow.service.ts:drawerBalances",message:"collected query failed",data:{error:err instanceof Error?err.message:"unknown"},timestamp:Date.now()})}).catch(()=>{});
-      // #endregion
-      throw err;
-    }
     const spent = await this.dataSource.query<
       {
         manager_user_id: string;
@@ -734,9 +724,6 @@ export class CashFlowService {
        group by s.manager_user_id`,
       [tenantId, seeAll, userId],
     );
-    // #region agent log
-    fetch("http://127.0.0.1:7833/ingest/5c639e3b-d485-4142-8cf3-71119b248855",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"5b973a"},body:JSON.stringify({sessionId:"5b973a",runId:"post-fix",hypothesisId:"B",location:"cash-flow.service.ts:drawerBalances",message:"expense opening and submission queries finished",data:{expenses:spent.length,openings:openings.length,tillFloats:tillFloats.length,submissions:submissions.length},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     const map = new Map<
       string,
       {

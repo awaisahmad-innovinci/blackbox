@@ -9,7 +9,7 @@ import type {
   WarehouseStockRow,
 } from "@blackbox/shared";
 import { formatMoney, hsCodeError } from "@blackbox/shared";
-import { BackButton } from "@renderer/app/BackButton";
+import { DetailHeader } from "@renderer/components/detail-page";
 import {
   FORM_DIALOG_FIELD_FULL,
   FORM_DIALOG_GRID,
@@ -584,30 +584,22 @@ export function SkuProfilePage() {
   }
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-muted-foreground text-sm">
-            <Link
-              to={`/products/${sku.productId}`}
-              className="text-primary hover:underline"
-            >
+    <div className="bb-detail">
+      <DetailHeader
+        backTo={`/products/${sku.productId}`}
+        backLabel={sku.productName}
+        above={
+          <span className="text-muted-foreground">
+            <Link to={`/products/${sku.productId}`} className="text-primary hover:underline">
               {sku.productName}
             </Link>{" "}
             · {sku.productCode}
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-            {sku.variantName || sku.sku}
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            {sku.sku}
-            {barcodeSubtitle ? ` · ${barcodeSubtitle}` : ""} ·{" "}
-            <span className="capitalize">
-              {sku.deletedAt ? "Deleted" : sku.status}
-            </span>
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+          </span>
+        }
+        title={sku.variantName || sku.sku}
+        status={sku.deletedAt ? "deleted" : sku.status}
+        subtitle={`${sku.sku}${barcodeSubtitle ? ` · ${barcodeSubtitle}` : ""}`}
+      >
           {sku.deletedAt ? (
             <Button variant="outline" onClick={() => void onRestore()}>
               Restore
@@ -628,9 +620,7 @@ export function SkuProfilePage() {
               )}
             </>
           )}
-          <BackButton to="/products" />
-        </div>
-      </div>
+      </DetailHeader>
 
       <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Overview</h2>
@@ -695,7 +685,7 @@ export function SkuProfilePage() {
             + Add barcode
           </Button>
         </div>
-        <div className="border-border overflow-hidden rounded-lg border">
+        <div className="border-border overflow-x-auto rounded-lg border">
           <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
@@ -754,7 +744,7 @@ export function SkuProfilePage() {
             </Button>
           ) : null}
         </div>
-        <div className="border-border overflow-hidden rounded-lg border">
+        <div className="border-border overflow-x-auto rounded-lg border">
           <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
@@ -797,7 +787,7 @@ export function SkuProfilePage() {
 
       <section className="bb-panel space-y-4">
         <h2 className="text-lg font-medium">Suppliers</h2>
-        <div className="border-border overflow-hidden rounded-lg border">
+        <div className="border-border overflow-x-auto rounded-lg border">
           <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>

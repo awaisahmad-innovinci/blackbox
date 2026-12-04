@@ -4,6 +4,7 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import type { InventoryOutDetail } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
 import { ListTableRow } from "@renderer/components/list-table-row";
+import { DetailHeader } from "@renderer/components/detail-page";
 import { PrintButton } from "@renderer/components/print-button";
 import { PrintDocument } from "@renderer/components/print-document";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
@@ -59,17 +60,15 @@ export function InventoryOutDetailPage() {
   }
 
   return (
+    <div className="bb-detail">
     <PrintDocument title="Inventory out">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {detail.outNumber}
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            {detail.status} · Inventory out
-          </p>
-        </div>
-        <div className="no-print flex flex-wrap gap-2">
+      <DetailHeader
+        backTo="/inventory/out"
+        backLabel="inventory out"
+        title={detail.outNumber}
+        status={detail.status}
+        subtitle="Inventory out"
+      >
           <PrintButton />
           {detail.status === "POSTED" ? (
             <Button
@@ -80,11 +79,7 @@ export function InventoryOutDetailPage() {
               Return inventory
             </Button>
           ) : null}
-          <Button variant="ghost" onClick={() => navigate("/inventory/out")}>
-            Back
-          </Button>
-        </div>
-      </div>
+      </DetailHeader>
 
       <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Overview</h2>
@@ -153,5 +148,6 @@ export function InventoryOutDetailPage() {
         </section>
       </section>
     </PrintDocument>
+    </div>
   );
 }

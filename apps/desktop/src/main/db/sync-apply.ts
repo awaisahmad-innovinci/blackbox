@@ -440,13 +440,7 @@ export function applyChange(change: SyncChangeDto): void {
     const nowIso = now;
     const amount = Number(p.amount ?? 0);
     if (!(amount > 0)) throw new Error("Opening amount must be greater than zero");
-    if (change.changeId === "local") {
-      assertOwnerCashCovers({
-        ownerUserId: str(p.openedByUserId),
-        amount,
-        excludeOpeningId: change.entityId,
-      });
-    }
+    // Owners may give cash even when their own cash is short.
     upsertManagerDrawerOpeningLocal({
       id: change.entityId,
       managerUserId: str(p.managerUserId),

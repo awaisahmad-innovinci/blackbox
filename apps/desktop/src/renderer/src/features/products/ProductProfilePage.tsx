@@ -9,7 +9,7 @@ import type {
 } from "@blackbox/shared";
 import { formatMoney, PRODUCT_TYPE_LABELS } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
-import { BackButton } from "@renderer/app/BackButton";
+import { DetailHeader } from "@renderer/components/detail-page";
 import { ListTableLink, ListTableRow } from "@renderer/components/list-table-row";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { productsApi } from "@renderer/lib/api/products";
@@ -250,20 +250,14 @@ export function ProductProfilePage() {
   ]);
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <BackButton to="/products" />
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight">
-            {product.name}
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            {PRODUCT_TYPE_LABELS[product.productType]} ·{" "}
-            <span className="capitalize">
-              {product.deletedAt ? "Deleted" : product.status}
-            </span>
-          </p>
-        </div>
+    <div className="bb-detail">
+      <DetailHeader
+        backTo="/products"
+        backLabel="products"
+        title={product.name}
+        status={product.deletedAt ? "deleted" : product.status}
+        subtitle={PRODUCT_TYPE_LABELS[product.productType]}
+      >
         {product.deletedAt ? (
           <div className="flex flex-wrap gap-2">
             <Button
@@ -309,7 +303,7 @@ export function ProductProfilePage() {
           )}
         </div>
         )}
-      </div>
+      </DetailHeader>
 
       {notice ? (
         <div className="border-border bg-muted/40 rounded-lg border px-4 py-3 text-sm">
@@ -359,7 +353,7 @@ export function ProductProfilePage() {
 
       <section className="bb-panel space-y-4">
         <h2 className="text-lg font-medium">SKUs</h2>
-        <div className="border-border overflow-hidden rounded-lg border">
+        <div className="border-border overflow-x-auto rounded-lg border">
           <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
@@ -444,7 +438,7 @@ export function ProductProfilePage() {
             + Add Supplier
           </Button>
         </div>
-        <div className="border-border overflow-hidden rounded-lg border">
+        <div className="border-border overflow-x-auto rounded-lg border">
           <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
@@ -503,7 +497,7 @@ export function ProductProfilePage() {
 
       <section className="bb-panel space-y-4">
         <h2 className="text-lg font-medium">Inventory</h2>
-        <div className="border-border overflow-hidden rounded-lg border">
+        <div className="border-border overflow-x-auto rounded-lg border">
           <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
@@ -556,7 +550,7 @@ export function ProductProfilePage() {
 
       <section className="bb-panel space-y-4">
         <h2 className="text-lg font-medium">Stock history</h2>
-        <div className="border-border overflow-hidden rounded-lg border">
+        <div className="border-border overflow-x-auto rounded-lg border">
           <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>

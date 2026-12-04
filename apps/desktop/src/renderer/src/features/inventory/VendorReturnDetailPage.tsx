@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { formatMoney } from "@blackbox/shared";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import type { VendorReturnDetail } from "@blackbox/shared";
 import {
   VENDOR_RETURN_REASON_LABELS,
   VENDOR_RETURN_SETTLEMENT_LABELS,
 } from "@blackbox/shared";
-import { Button } from "@blackbox/ui/button";
 import { ListTableRow } from "@renderer/components/list-table-row";
+import { DetailHeader } from "@renderer/components/detail-page";
 import { PrintButton } from "@renderer/components/print-button";
 import { PrintDocument } from "@renderer/components/print-document";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
@@ -16,7 +16,6 @@ import { useNotifyError } from "@blackbox/ui/notify";
 
 export function VendorReturnDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const location = useLocation();
   const seeded = (location.state as { detail?: VendorReturnDetail } | null)
     ?.detail;
@@ -60,29 +59,24 @@ export function VendorReturnDetailPage() {
   }
 
   return (
+    <div className="bb-detail">
     <PrintDocument title="Vendor return">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {detail.returnNumber}
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            {detail.status} ·{" "}
-            <Link
-              to={`/vendors/${detail.vendorId}`}
-              className="text-primary hover:underline"
-            >
-              {detail.vendorName}
-            </Link>
-          </p>
-        </div>
-        <div className="no-print flex flex-wrap gap-2">
-          <PrintButton />
-          <Button variant="ghost" onClick={() => navigate("/inventory/returns")}>
-            Back
-          </Button>
-        </div>
-      </div>
+      <DetailHeader
+        backTo="/inventory/returns"
+        backLabel="vendor returns"
+        title={detail.returnNumber}
+        status={detail.status}
+        subtitle={
+          <Link
+            to={`/vendors/${detail.vendorId}`}
+            className="text-primary hover:underline"
+          >
+            {detail.vendorName}
+          </Link>
+        }
+      >
+        <PrintButton />
+      </DetailHeader>
 
       <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Overview</h2>
@@ -159,5 +153,6 @@ export function VendorReturnDetailPage() {
         </div>
       </section>
     </PrintDocument>
+    </div>
   );
 }

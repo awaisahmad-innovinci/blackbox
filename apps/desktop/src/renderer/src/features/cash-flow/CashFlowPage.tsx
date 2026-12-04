@@ -376,15 +376,6 @@ export function CashFlowPage() {
     if (!totp.approved) return;
     const approverId = totp.supervisorUserId;
     const approverName = totp.supervisorDisplayName?.trim() || "Owner";
-    const boundForFund = await isDeviceBound();
-    if (boundForFund) {
-      const ownerCash =
-        (await window.blackbox?.localDb?.getOwnerCashBalance?.(user.id)) ?? 0;
-      if (expenseExceedsDrawer(parsed, ownerCash)) {
-        setFloatError(expenseOverDrawerMessage(ownerCash));
-        return;
-      }
-    }
     setFloatSaving(true);
     setFundingManagerId(managerUserId);
     setFloatError(null);
@@ -392,6 +383,9 @@ export function CashFlowPage() {
     try {
       const bound = await isDeviceBound();
       if (bound) {
+        // Owners may give cash even when their own cash is short; the log notes it.
+        const ownerCash =
+          (await window.blackbox?.localDb?.getOwnerCashBalance?.(user.id)) ?? 0;
         const now = new Date().toISOString();
         const id = crypto.randomUUID();
         await commitLocalChange({
@@ -411,14 +405,17 @@ export function CashFlowPage() {
           },
         });
         const approvalNote =
-          approverId !== user.id ? ` (approved by ${approverName})` : "";
+          (approverId !== user.id ? ` (approved by ${approverName})` : "") +
+          (parsed > ownerCash
+            ? ` (more than the owner's cash of Rs ${formatMoney(ownerCash)})`
+            : "");
         await logActivityEvent(
           {
             eventType: "drawer.opened",
             actorUserId: user.id,
             supervisorUserId: approverId,
             subjectUserId: managerUserId,
-            summary: `${openerName} funded ${managerName}'s drawer with Rs ${formatMoney(parsed)}${approvalNote}`,
+            summary: `${openerName} gave Rs ${formatMoney(parsed)} to ${managerName}'s drawer${approvalNote}`,
             metadata: {
               openingId: id,
               managerUserId,
@@ -598,6 +595,19 @@ export function CashFlowPage() {
       balance: money(drawer.balance),
       managerUserId: drawer.managerUserId,
     });
+  }
+  // New managers have no cash records yet: still list them so the owner can give cash.
+  if (seeAll) {
+    for (const manager of managers) {
+      if (report?.drawers.some((row) => row.managerUserId === manager.id)) continue;
+      drawerBalanceRows.push({
+        kind: "manager",
+        designation: "Manager",
+        name: manager.fullName.trim() || manager.username,
+        balance: money(0),
+        managerUserId: manager.id,
+      });
+    }
   }
 
   const drawerBalanceSubtotal =

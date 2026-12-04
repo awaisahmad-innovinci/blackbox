@@ -11,6 +11,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@blackbox/ui/dropdown-menu";
+import { importantPageName } from "@blackbox/shared";
+import { logActivityEvent } from "@renderer/lib/api/activity-logs";
 import { useSession } from "@renderer/lib/session/context";
 import {
   enqueueMasterDataLocalSync,
@@ -111,6 +113,24 @@ export function AppShell() {
     retryInitialDeviceSync,
     initialBootstrapIncomplete,
   } = useSession();
+
+  // Activity log: "Ali opened the Tax report page" (important pages only, once per open).
+  const lastLoggedPath = useRef<string | null>(null);
+  useEffect(() => {
+    const page = importantPageName(location.pathname);
+    if (!page || !user || lastLoggedPath.current === location.pathname) return;
+    lastLoggedPath.current = location.pathname;
+    const actorName = user.fullName?.trim() || user.username;
+    void logActivityEvent(
+      {
+        eventType: "page.viewed",
+        actorUserId: user.id,
+        summary: `${actorName} opened the ${page} page`,
+        metadata: { path: location.pathname, app: "desktop" },
+      },
+      { actorName },
+    ).catch(() => undefined);
+  }, [location.pathname, user]);
   const sync = useSyncStatus();
   const appVersion = useAppVersion();
   const catalog = useCatalogSync();
@@ -401,8 +421,8 @@ export function AppShell() {
   }
 
   return (
-    <div className="bg-background text-foreground flex min-h-screen flex-col">
-      <header className="border-border bg-card sticky top-0 z-10 border-b">
+    <div className="bb-shell bg-background text-foreground flex h-screen flex-col overflow-hidden">
+      <header className="border-border bg-card z-10 shrink-0 border-b">
         <div className="mx-auto flex min-h-14 w-full max-w-none items-center gap-6 px-8 py-2 lg:px-10">
           <Link
             to="/"
@@ -597,7 +617,7 @@ export function AppShell() {
         </div>
       </header>
       <main
-        className="mx-auto w-full max-w-none flex-1 px-8 py-8 lg:px-10"
+        className="mx-auto min-h-0 w-full max-w-none flex-1 overflow-y-auto px-8 py-5 lg:px-10"
         data-enter-nav=""
         onKeyDown={handleEnterNavKeyDown}
         onMouseDown={() => {

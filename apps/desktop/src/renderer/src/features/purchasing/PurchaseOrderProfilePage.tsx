@@ -9,6 +9,7 @@ import {
 import { Button } from "@blackbox/ui/button";
 import { ConfirmDialog } from "@renderer/components/confirm-dialog";
 import { ListTableLink, ListTableRow } from "@renderer/components/list-table-row";
+import { DetailHeader } from "@renderer/components/detail-page";
 import { PrintButton } from "@renderer/components/print-button";
 import { PrintDocument } from "@renderer/components/print-document";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
@@ -157,17 +158,15 @@ export function PurchaseOrderProfilePage() {
         </div>
       ) : null}
 
+      <div className="bb-detail">
       <PrintDocument title="Purchase order">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">
-              {po.poNumber}
-            </h1>
-            <p className="text-muted-foreground mt-1 text-sm">
-              {po.status.replaceAll("_", " ")} · {po.orderDate}
-            </p>
-          </div>
-          <div className="no-print flex flex-wrap gap-2">
+        <DetailHeader
+          backTo="/purchase-orders"
+          backLabel="purchase orders"
+          title={po.poNumber}
+          status={po.status}
+          subtitle={`${po.vendorName} · ${po.orderDate}`}
+        >
             <PrintButton />
             {canEdit ? (
               <Button
@@ -198,11 +197,7 @@ export function PurchaseOrderProfilePage() {
                 Cancel PO
               </Button>
             ) : null}
-            <Button variant="ghost" onClick={() => navigate("/purchase-orders")}>
-              Back
-            </Button>
-          </div>
-        </div>
+        </DetailHeader>
 
         <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Overview</h2>
@@ -235,7 +230,7 @@ export function PurchaseOrderProfilePage() {
 
       <section className="bb-panel space-y-4">
         <h2 className="text-lg font-medium">Items</h2>
-        <div className="border-border overflow-hidden rounded-lg border">
+        <div className="border-border overflow-x-auto rounded-lg border">
           <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
@@ -315,6 +310,7 @@ export function PurchaseOrderProfilePage() {
         </div>
       </section>
       </PrintDocument>
+      </div>
 
       <ConfirmDialog
         open={submitConfirmOpen}

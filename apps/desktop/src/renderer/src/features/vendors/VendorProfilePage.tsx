@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import type {
+  EntityStatus,
   ProductDetail,
   ProductListItem,
   VendorDetail,
@@ -18,7 +19,8 @@ import {
 import { Button } from "@blackbox/ui/button";
 import { Input } from "@blackbox/ui/input";
 import { Label } from "@blackbox/ui/label";
-import { BackButton } from "@renderer/app/BackButton";
+import { useConfirm } from "@renderer/components/confirm-provider";
+import { DetailHeader } from "@renderer/components/detail-page";
 import { ListTableLink, ListTableRow } from "@renderer/components/list-table-row";
 import { ApiError, getApiErrorMessage } from "@renderer/lib/api/client";
 import { vendorsApi } from "@renderer/lib/api/vendors";
@@ -84,6 +86,8 @@ export function VendorProfilePage() {
   useNotifyError(error);
   const [message, setMessage] = useState<string | null>(flash ?? null);
   useNotifyFeedback(message);
+  const confirm = useConfirm();
+  const [statusBusy, setStatusBusy] = useState(false);
   const [addSkuOpen, setAddSkuOpen] = useState(false);
   const [createProductOpen, setCreateProductOpen] = useState(false);
   const [createSkuProduct, setCreateSkuProduct] =
@@ -267,6 +271,75 @@ export function VendorProfilePage() {
     void load();
   }, [load]);
 
+  /** Switch the vendor on or off (the same as the Status field on the edit form). */
+  async function onSetStatus(status: EntityStatus) {
+    if (!id || !vendor) return;
+    const off = status === "inactive";
+    const ok = await confirm({
+      title: off ? "Deactivate vendor?" : "Activate vendor?",
+      description: off
+        ? `${vendor.name} will be hidden from vendor pickers. You can activate them again anytime.`
+        : `${vendor.name} will show in vendor pickers again.`,
+      confirmLabel: off ? "Deactivate" : "Activate",
+    });
+    if (!ok) return;
+    setStatusBusy(true);
+    setError(null);
+    try {
+      const updated: VendorDetail = {
+        ...vendor,
+        status,
+        updatedAt: new Date().toISOString(),
+      };
+      if (await isDeviceBound()) {
+        await commitLocalChange({
+          entityType: "vendor",
+          entityId: id,
+          operation: off ? "DELETE" : "UPSERT",
+          payload: updated as unknown as Record<string, unknown>,
+        });
+        void syncNow();
+        setVendor(updated);
+      } else {
+        const contact = (type: VendorDetail["contacts"][number]["contactType"]) => {
+          const c = vendor.contacts.find((x) => x.contactType === type);
+          return c ? { name: c.name ?? "", phone: c.phone ?? "", email: c.email } : undefined;
+        };
+        const saved = await vendorsApi.update(id, {
+          name: vendor.name,
+          vendorCode: vendor.vendorCode,
+          groupId: vendor.groupId,
+          status,
+          primaryContact: contact("PRIMARY") ?? { name: "", phone: "" },
+          otherContact: contact("OTHER"),
+          managerContact: contact("MANAGER") ?? { name: "", phone: "" },
+          salespersonContact: contact("SALESPERSON"),
+          address: vendor.address,
+          city: vendor.city,
+          state: vendor.state,
+          country: vendor.country,
+          postalCode: vendor.postalCode,
+          salesTarget: vendor.salesTarget,
+          creditLimit: vendor.creditLimit,
+          paymentTerms: vendor.paymentTerms,
+          taxNumber: vendor.taxNumber,
+          notes: vendor.notes,
+        });
+        try {
+          await window.blackbox?.localDb?.upsertVendor(saved);
+        } catch {
+          /* optional cache */
+        }
+        setVendor(saved);
+      }
+      setMessage(off ? `${vendor.name} deactivated.` : `${vendor.name} activated.`);
+    } catch (err: unknown) {
+      setError(getApiErrorMessage(err, off ? "Could not deactivate the vendor" : "Could not activate the vendor"));
+    } finally {
+      setStatusBusy(false);
+    }
+  }
+
   async function onRestore() {
     if (!id || !vendor) return;
     setError(null);
@@ -325,7 +398,7 @@ export function VendorProfilePage() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="bb-detail">
       {error ? (
         <div
           role="alert"
@@ -347,35 +420,37 @@ export function VendorProfilePage() {
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <BackButton to="/vendors" />
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight">
-            {vendor.name}
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm">{vendor.vendorCode}</p>
-          <p className="mt-2 text-sm capitalize">
-            Status:{" "}
-            <span className="font-medium">
-              {vendor.deletedAt ? "deleted" : vendor.status}
-            </span>
-          </p>
-        </div>
+      <DetailHeader
+        backTo="/vendors"
+        backLabel="vendors"
+        title={vendor.name}
+        status={vendor.deletedAt ? "deleted" : vendor.status}
+        subtitle={[vendor.vendorCode, vendor.groupName].filter(Boolean).join(" · ")}
+      >
         {vendor.deletedAt ? (
           <Button variant="outline" onClick={() => void onRestore()}>
             Restore
           </Button>
         ) : (
-          <div className="flex flex-wrap gap-2">
+          <>
             <Button
               variant="outline"
               onClick={() => navigate(`/vendors/${vendor.id}/edit`)}
             >
               Edit
             </Button>
-          </div>
+            <Button
+              variant="outline"
+              disabled={statusBusy}
+              onClick={() =>
+                void onSetStatus(vendor.status === "active" ? "inactive" : "active")
+              }
+            >
+              {vendor.status === "active" ? "Deactivate" : "Activate"}
+            </Button>
+          </>
         )}
-      </div>
+      </DetailHeader>
 
       <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Overview</h2>
@@ -536,7 +611,7 @@ export function VendorProfilePage() {
             </form>
           ) : null}
         </div>
-        <div className="border-border overflow-hidden rounded-lg border">
+        <div className="border-border overflow-x-auto rounded-lg border">
           <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
@@ -596,7 +671,7 @@ export function VendorProfilePage() {
             + Add SKU
           </Button>
         </div>
-        <div className="border-border overflow-hidden rounded-lg border">
+        <div className="border-border overflow-x-auto rounded-lg border">
           <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
