@@ -110,7 +110,7 @@ export function ProductProfilePage() {
       try {
         await window.blackbox?.localDb?.upsertProduct(updated);
       } catch {
-        setNotice("Saved on server; local cache update failed.");
+        setNotice("Saved. This device will update its local copy on the next sync.");
       }
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to deactivate"));
@@ -163,7 +163,7 @@ export function ProductProfilePage() {
       try {
         await window.blackbox?.localDb?.upsertProduct(updated);
       } catch {
-        setNotice("Saved on server; local cache update failed.");
+        setNotice("Saved. This device will update its local copy on the next sync.");
       }
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to activate"));
@@ -213,7 +213,7 @@ export function ProductProfilePage() {
       try {
         await window.blackbox?.localDb?.upsertProduct(updated);
       } catch {
-        setNotice("Saved on server; local cache update failed.");
+        setNotice("Saved. This device will update its local copy on the next sync.");
       }
       await reload();
     } catch (err: unknown) {
@@ -627,7 +627,7 @@ export function ProductProfilePage() {
           setSupplierOpen(true);
           setNotice(
             cacheWarning
-              ? "SKU saved on server; local cache update failed. Check the supplier next."
+              ? "SKU saved. This device will update its local copy on the next sync. Add a supplier next."
               : wasEdit
                 ? "SKU updated. Update the supplier if needed."
                 : "SKU created. Add a supplier to finish setup.",
@@ -668,7 +668,7 @@ export function ProductProfilePage() {
             );
           }
           if (cacheWarning) {
-            setNotice("Supplier link saved; local cache update failed.");
+            setNotice("Supplier linked. This device will update its local copy on the next sync.");
           } else {
             setNotice(null);
             notify.success("Supplier linked.");

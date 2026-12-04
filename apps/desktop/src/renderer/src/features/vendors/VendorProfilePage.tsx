@@ -110,7 +110,7 @@ export function VendorProfilePage() {
   function onVendorSkuAdded(row: VendorSku, cacheWarning: boolean) {
     setSkus((prev) => (prev.some((s) => s.id === row.id) ? prev : [...prev, row]));
     if (cacheWarning) {
-      setMessage("SKU saved; local cache update failed.");
+      setMessage("SKU saved. This device will update its local copy on the next sync.");
     }
   }
 
@@ -677,7 +677,7 @@ export function VendorProfilePage() {
           createSkuFromNewProductRef.current = true;
           setCreateSkuProduct(productDetailToListItem(product));
           if (cacheWarning) {
-            setMessage("Product saved; local cache update failed.");
+            setMessage("Product saved. This device will update its local copy on the next sync.");
           }
         }}
       />
@@ -699,8 +699,8 @@ export function VendorProfilePage() {
             setMessage(
               cacheWarning
                 ? fromNewProduct
-                  ? "Product and SKU created and linked; local cache update failed."
-                  : "SKU created and linked; local cache update failed."
+                  ? "Product and SKU created and linked. This device will update its local copy on the next sync."
+                  : "SKU created and linked. This device will update its local copy on the next sync."
                 : fromNewProduct
                   ? "Product and SKU created and linked to vendor."
                   : "SKU created and linked to vendor.",

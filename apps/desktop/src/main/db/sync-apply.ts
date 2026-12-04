@@ -438,7 +438,7 @@ export function applyChange(change: SyncChangeDto): void {
   if (change.entityType === "manager_drawer_opening") {
     const nowIso = now;
     const amount = Number(p.amount ?? 0);
-    if (!(amount > 0)) throw new Error("opening amount must be greater than zero");
+    if (!(amount > 0)) throw new Error("Opening amount must be greater than zero");
     if (change.changeId === "local") {
       assertOwnerCashCovers({
         ownerUserId: str(p.openedByUserId),

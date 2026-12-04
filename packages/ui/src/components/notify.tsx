@@ -51,15 +51,18 @@ export const notify = {
   },
 };
 
+// Electron prefixes errors thrown in the main process; users should only see the real message.
+const IPC_PREFIX = /^Error invoking remote method '[^']+': (Error: )?/;
+
 export function toastText(message: unknown): string | null {
-  if (typeof message === "string") {
-    const text = message.trim();
-    return text.length > 0 ? text : null;
-  }
-  if (message instanceof Error && message.message.trim()) {
-    return message.message.trim();
-  }
-  return null;
+  const raw =
+    typeof message === "string"
+      ? message
+      : message instanceof Error
+        ? message.message
+        : "";
+  const text = raw.replace(IPC_PREFIX, "").trim();
+  return text.length > 0 ? text : null;
 }
 
 function useNotify(message: unknown, kind: ToastKind, muted?: string | null): void {

@@ -248,7 +248,7 @@ export function getTaxReportSummaryLocal(
   taxKind: TaxReportKind = "all",
 ): TaxReportSummary {
   if (dateFrom > dateTo) {
-    throw new Error("dateFrom must be on or before dateTo");
+    throw new Error("Start date must be on or before end date");
   }
 
   const paid = loadPaidToVendorsLocal(dateFrom, dateTo, vendorId ?? null);

@@ -563,7 +563,7 @@ export function ReceivePurchaseOrderPage() {
     if (!id || !header) return false;
     for (const line of lines) {
       if (line.receiveQuantity < 0) {
-        setError("Received quantity must be >= 0");
+        setError("Received quantity cannot be negative");
         return false;
       }
       if (receivePurchaseQty(line) > line.orderedQuantity) {
@@ -581,11 +581,11 @@ export function ReceivePurchaseOrderPage() {
         return false;
       }
       if (line.bonusQuantity < 0) {
-        setError("FOC (pcs) must be >= 0");
+        setError("FOC (pcs) cannot be negative");
         return false;
       }
       if (line.receivingUnitCost < 0) {
-        setError("Receiving unit cost must be >= 0");
+        setError("Receiving unit cost cannot be negative");
         return false;
       }
       if (line.discountPercent < 0 || line.discountPercent > 100) {
@@ -593,7 +593,7 @@ export function ReceivePurchaseOrderPage() {
         return false;
       }
       if (line.saleTax < 0 || line.advTax < 0 || line.gst < 0) {
-        setError("Line tax amounts must be >= 0");
+        setError("Line tax amounts cannot be negative");
         return false;
       }
     }
