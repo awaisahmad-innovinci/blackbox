@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { formatMoney, formatSkuVariantSizeLabel } from "@blackbox/shared";
+import {
+  businessDateIso,
+  formatMoney,
+  formatSkuVariantSizeLabel,
+} from "@blackbox/shared";
 import { useNavigate, useParams } from "react-router-dom";
 import type {
   ReturnableSaleLine,
@@ -50,7 +54,7 @@ import { notify, useNotifyError } from "@blackbox/ui/notify";
 const NOT_ON_BILL_ERROR = "This SKU is not on this bill";
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return businessDateIso();
 }
 
 function round4(n: number): number {

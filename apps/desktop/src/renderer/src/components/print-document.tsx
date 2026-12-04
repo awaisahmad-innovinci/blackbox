@@ -20,7 +20,7 @@ export function PrintDocument({
   title?: string;
 }) {
   return (
-    <article data-print-document className="space-y-8 print:space-y-2">
+    <article data-print-document className="space-y-5 print:space-y-2">
       {showStoreHeader || title ? (
         <div className="print-doc-head hidden print:block">
           {showStoreHeader ? <PrintStoreHeader /> : null}

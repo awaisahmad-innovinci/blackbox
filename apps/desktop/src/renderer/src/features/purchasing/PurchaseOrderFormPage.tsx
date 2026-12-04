@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { formatMoney } from "@blackbox/shared";
+import { businessDateIso, formatMoney } from "@blackbox/shared";
 import { useNavigate, useParams } from "react-router-dom";
 import type {
   CreatePurchaseOrderRequest,
@@ -56,7 +56,7 @@ import { PendingVendorReturnsSection } from "./PendingVendorReturnsSection";
 import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return businessDateIso();
 }
 
 function round4(n: number): number {

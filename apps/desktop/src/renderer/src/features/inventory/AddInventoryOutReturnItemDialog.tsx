@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { notify } from "@blackbox/ui/notify";
+import { usePickedRows } from "@renderer/lib/use-picked-rows";
 import { formatMoney } from "@blackbox/shared";
 import type { SkuSearchResult } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
@@ -66,6 +68,11 @@ export function AddInventoryOutReturnItemDialog({
     new Map(),
   );
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  // Keep the returnable balance seen at pick time for rows from earlier searches.
+  const pickedRows = usePickedRows(results, selectedIds, (row) => {
+    const balance = outBalanceBySkuId.get(row.id);
+    return balance == null ? null : { ...row, quantityAvailable: balance };
+  });
   const queryRef = useRef<HTMLInputElement>(null);
 
   useBarcodeScanTarget({
@@ -78,12 +85,20 @@ export function AddInventoryOutReturnItemDialog({
 
   useEffect(() => {
     if (!open || !warehouseId) return;
+    let cancelled = false;
     const t = setTimeout(() => {
       void loadSkuSearch(query, warehouseId)
-        .then(setResults)
-        .catch(() => setResults([]));
+        .then((rows) => {
+          if (!cancelled) setResults(rows);
+        })
+        .catch(() => {
+          if (!cancelled) setResults([]);
+        });
     }, 200);
-    return () => clearTimeout(t);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
   }, [query, open, warehouseId]);
 
   useEffect(() => {
@@ -93,17 +108,20 @@ export function AddInventoryOutReturnItemDialog({
     }
     let cancelled = false;
     void (async () => {
-      const entries = await Promise.all(
-        results.map(async (row) => {
-          const { quantityAvailable } = await loadInventoryOutReturnableQuantity(
-            warehouseId,
-            row.id,
-          );
-          return [row.id, quantityAvailable] as const;
-        }),
-      );
-      if (!cancelled) {
-        setOutBalanceBySkuId(new Map(entries));
+      try {
+        const entries = await Promise.all(
+          results.map(async (row) => {
+            const { quantityAvailable } =
+              await loadInventoryOutReturnableQuantity(warehouseId, row.id);
+            return [row.id, quantityAvailable] as const;
+          }),
+        );
+        if (!cancelled) setOutBalanceBySkuId(new Map(entries));
+      } catch {
+        if (cancelled) return;
+        // Without this, every row stays stuck on "Checking…".
+        setOutBalanceBySkuId(new Map(results.map((row) => [row.id, 0])));
+        notify.error("Could not check returnable stock. Try again.");
       }
     })();
     return () => {
@@ -137,11 +155,16 @@ export function AddInventoryOutReturnItemDialog({
   }
 
   function onConfirm() {
-    const chosen = results.filter(
-      (r) => selectedIds.includes(r.id) && !isDisabled(r),
-    );
+    const chosen = pickedRows(isDisabled);
     if (chosen.length === 0) return;
-    onAddMany(chosen.map((r) => toDraftOutReturnLine(r, outBalance(r))));
+    onAddMany(
+      chosen.map((r) =>
+        toDraftOutReturnLine(
+          r,
+          outBalanceBySkuId.get(r.id) ?? r.quantityAvailable ?? 0,
+        ),
+      ),
+    );
     reset();
     onClose();
   }
@@ -162,7 +185,7 @@ export function AddInventoryOutReturnItemDialog({
         </DialogHeader>
 
         <p className="text-muted-foreground text-sm">
-          Search by product name or SKU code. Only SKUs with POS out balance can
+          Search by product, SKU or barcode. Only SKUs with POS out balance can
           be returned.
         </p>
 
@@ -174,7 +197,7 @@ export function AddInventoryOutReturnItemDialog({
               {...barcodeScanInputProps()}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search…"
+              placeholder="Product, SKU or barcode…"
               autoFocus
             />
           </div>

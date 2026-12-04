@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePickedRows } from "@renderer/lib/use-picked-rows";
 import { formatMoney } from "@blackbox/shared";
 import type { OrderUnit, VendorSku } from "@blackbox/shared";
 import {
@@ -174,6 +175,7 @@ export function AddPurchaseOrderItemDialog({
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<VendorSku[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const pickedRows = usePickedRows(results, selectedIds);
   const selectAllRef = useRef<HTMLInputElement>(null);
   const queryRef = useRef<HTMLInputElement>(null);
 
@@ -187,12 +189,20 @@ export function AddPurchaseOrderItemDialog({
 
   useEffect(() => {
     if (!open || !vendorId || !warehouseId) return;
+    let cancelled = false;
     const t = setTimeout(() => {
       void loadVendorSkus(vendorId, query, warehouseId)
-        .then(setResults)
-        .catch(() => setResults([]));
+        .then((rows) => {
+          if (!cancelled) setResults(rows);
+        })
+        .catch(() => {
+          if (!cancelled) setResults([]);
+        });
     }, 200);
-    return () => clearTimeout(t);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
   }, [query, open, vendorId, warehouseId]);
 
   function rowDisabled(row: VendorSku): boolean {
@@ -239,9 +249,7 @@ export function AddPurchaseOrderItemDialog({
   }
 
   function onConfirm() {
-    const chosen = results.filter(
-      (r) => selectedIds.includes(r.id) && !rowDisabled(r),
-    );
+    const chosen = pickedRows(rowDisabled);
     if (chosen.length === 0) return;
     onAddMany(chosen.map(toDraftPoLine));
     reset();
@@ -275,7 +283,7 @@ export function AddPurchaseOrderItemDialog({
               {...barcodeScanInputProps()}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Pepsi"
+              placeholder="Product, SKU or barcode…"
               autoFocus
             />
           </div>

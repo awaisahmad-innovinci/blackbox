@@ -1,4 +1,9 @@
-import { formatMoney } from "@blackbox/shared";
+import {
+  businessDayEndUtc,
+  businessDayStartUtc,
+  formatMoney,
+} from "@blackbox/shared";
+import { escapeLike } from "@blackbox/shared";
 import {
   BadRequestException,
   Inject,
@@ -97,16 +102,16 @@ export class SalesService {
     }
     if (query.dateFrom) {
       qb.andWhere("s.posted_at >= :dateFrom", {
-        dateFrom: `${query.dateFrom}T00:00:00.000Z`,
+        dateFrom: businessDayStartUtc(query.dateFrom),
       });
     }
     if (query.dateTo) {
       qb.andWhere("s.posted_at <= :dateTo", {
-        dateTo: `${query.dateTo}T23:59:59.999Z`,
+        dateTo: businessDayEndUtc(query.dateTo),
       });
     }
     if (query.search?.trim()) {
-      const term = `%${query.search.trim().toLowerCase()}%`;
+      const term = `%${escapeLike(query.search.trim().toLowerCase())}%`;
       qb.andWhere("LOWER(s.sale_number) LIKE :term", { term });
     }
 
@@ -207,19 +212,19 @@ export class SalesService {
       returnWhere += ` and r.status = ${p}`;
     }
     if (query.dateFrom) {
-      const saleFrom = add(`${query.dateFrom}T00:00:00.000Z`);
+      const saleFrom = add(businessDayStartUtc(query.dateFrom));
       const returnFrom = add(query.dateFrom);
       saleWhere += ` and coalesce(s.posted_at, s.created_at) >= ${saleFrom}`;
       returnWhere += ` and r.return_date >= ${returnFrom}`;
     }
     if (query.dateTo) {
-      const saleTo = add(`${query.dateTo}T23:59:59.999Z`);
+      const saleTo = add(businessDayEndUtc(query.dateTo));
       const returnTo = add(query.dateTo);
       saleWhere += ` and coalesce(s.posted_at, s.created_at) <= ${saleTo}`;
       returnWhere += ` and r.return_date <= ${returnTo}`;
     }
     if (query.search?.trim()) {
-      const term = add(`%${query.search.trim().toLowerCase()}%`);
+      const term = add(`%${escapeLike(query.search.trim().toLowerCase())}%`);
       saleWhere += ` and lower(s.sale_number) like ${term}`;
       returnWhere += ` and (lower(r.return_number) like ${term} or lower(coalesce(sale.sale_number, '')) like ${term})`;
     }

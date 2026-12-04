@@ -84,6 +84,7 @@ export function TaxonomyFormPage({
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const confirm = useConfirm();
+  const label = entityLabel.charAt(0).toUpperCase() + entityLabel.slice(1);
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -153,7 +154,7 @@ export function TaxonomyFormPage({
           payload: { id: rowId, ...body },
         });
         void syncNow();
-        notify.success("Saved.");
+        notify.success(`${label} saved.`);
         navigate(basePath);
         return;
       }
@@ -162,7 +163,7 @@ export function TaxonomyFormPage({
       if (syncEntityType) {
         await upsertTaxonomyCache(syncEntityType, saved);
       }
-      notify.success("Saved.");
+      notify.success(`${label} saved.`);
       navigate(basePath);
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, `Failed to save ${entityLabel}`));
@@ -184,7 +185,7 @@ export function TaxonomyFormPage({
           payload: { id, name: normalizeStoredText(name), description: normalizeOptionalStoredText(description), status: "inactive" },
         });
         void syncNow();
-        notify.success("Saved.");
+        notify.success(`${label} deactivated.`);
         navigate(basePath);
         return;
       }
@@ -192,7 +193,7 @@ export function TaxonomyFormPage({
       if (syncEntityType) {
         await upsertTaxonomyCache(syncEntityType, saved);
       }
-      notify.success("Saved.");
+      notify.success(`${label} deactivated.`);
       navigate(basePath);
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, `Failed to deactivate ${entityLabel}`));
@@ -219,7 +220,7 @@ export function TaxonomyFormPage({
           payload: { id, ...body },
         });
         void syncNow();
-        notify.success("Saved.");
+        notify.success(`${label} activated.`);
         navigate(basePath);
         return;
       }
@@ -227,7 +228,7 @@ export function TaxonomyFormPage({
       if (syncEntityType) {
         await upsertTaxonomyCache(syncEntityType, saved);
       }
-      notify.success("Saved.");
+      notify.success(`${label} activated.`);
       navigate(basePath);
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, `Failed to activate ${entityLabel}`));
@@ -261,7 +262,7 @@ export function TaxonomyFormPage({
           },
         });
         void syncNow();
-        notify.success("Saved.");
+        notify.success(`${label} deleted.`);
         navigate(basePath);
         return;
       }
@@ -269,7 +270,7 @@ export function TaxonomyFormPage({
       if (syncEntityType) {
         await upsertTaxonomyCache(syncEntityType, saved);
       }
-      notify.success("Saved.");
+      notify.success(`${label} deleted.`);
       navigate(basePath);
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, `Failed to delete ${entityLabel}`));

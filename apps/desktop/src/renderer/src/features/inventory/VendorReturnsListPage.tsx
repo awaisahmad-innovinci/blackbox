@@ -78,6 +78,7 @@ export function VendorReturnsListPage() {
           if (!cancelled) {
             setItems(res.items);
             setTotal(res.total);
+            setError(null);
           }
         })
         .catch((err: unknown) => {
@@ -120,12 +121,24 @@ export function VendorReturnsListPage() {
         </div>
       ) : null}
 
-      <ListFilterNav>
+      <ListFilterNav
+        onClear={
+          vendorId !== "" ||
+          status !== "" ||
+          search !== ""
+            ? () => {
+                setVendorId("");
+                setStatus("");
+                setSearch("");
+              }
+            : null
+        }
+      >
         <Input
           ref={searchRef}
           {...barcodeScanInputProps()}
           className="max-w-xs"
-          placeholder="Return # or vendor"
+          placeholder="Search return # or vendor…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -150,10 +163,10 @@ export function VendorReturnsListPage() {
             setStatus(e.target.value as VendorReturnStatus | "")
           }
         >
-          <option value="">All</option>
+          <option value="">All statuses</option>
           {VENDOR_RETURN_STATUSES.map((s) => (
             <option key={s} value={s}>
-              {s}
+              {s.charAt(0) + s.slice(1).toLowerCase()}
             </option>
           ))}
         </select>

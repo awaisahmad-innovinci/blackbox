@@ -91,7 +91,7 @@ export function AddTaxonomyDialog({
       setName("");
       setDescription("");
       onCreated(row);
-      notify.success("Saved.");
+      notify.success(`${titles[kind].replace("Create ", "")} saved.`);
       restoreFocus();
     } catch (err: unknown) {
       setSaving(false);

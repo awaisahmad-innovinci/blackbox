@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { escapeLike } from "@blackbox/shared";
 import { InjectRepository } from "@nestjs/typeorm";
 import type { Category as CategoryDto, EntityStatus } from "@blackbox/shared";
 import {
@@ -36,7 +37,7 @@ export class CategoriesService {
 
     applyStatusFilter(qb, "c", query.status);
     if (query.q?.trim()) {
-      const term = `%${query.q.trim().toLowerCase()}%`;
+      const term = `%${escapeLike(query.q.trim().toLowerCase())}%`;
       qb.andWhere(
         "(LOWER(c.name) LIKE :term OR LOWER(COALESCE(c.description, '')) LIKE :term)",
         { term },

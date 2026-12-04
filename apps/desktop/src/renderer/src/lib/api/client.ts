@@ -27,6 +27,11 @@ export class ApiError extends Error {
   }
 }
 
+/** Electron wraps errors thrown in the main process; strip that so users see only the real message. */
+export function normalizeIpcErrorMessage(message: string): string {
+  return message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
+}
+
 export function getApiErrorMessage(
   error: unknown,
   fallback: string,
@@ -44,15 +49,18 @@ export function getApiErrorMessage(
     }
     if (error.status === 403) return error.message;
     if (error.status === 409) return error.message;
-    if (error.status >= 400 && error.status < 500) {
+    if (error.status === 400 || error.status === 422) {
       return `Please check the form: ${error.message}`;
     }
+    if (error.status >= 400 && error.status < 500) return error.message;
     return `The server could not complete the request. ${error.message}`;
   }
   if (error instanceof TypeError) {
     return "Cannot reach the Blackbox API. Check that the API is running and try again.";
   }
-  return error instanceof Error && error.message ? error.message : fallback;
+  return error instanceof Error && error.message
+    ? normalizeIpcErrorMessage(error.message)
+    : fallback;
 }
 
 type ApiFetchOptions = RequestInit & {

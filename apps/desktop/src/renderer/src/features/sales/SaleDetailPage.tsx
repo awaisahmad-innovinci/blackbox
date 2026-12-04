@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import type { SaleDetail } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
+import { DetailHeader } from "@renderer/components/detail-page";
 import { PrintButton } from "@renderer/components/print-button";
 import { PrintDocument } from "@renderer/components/print-document";
 import { useConfirm } from "@renderer/components/confirm-provider";
@@ -131,18 +132,15 @@ export function SaleDetailPage() {
   const fbrEnabled = user?.fbrEnabled === true;
 
   return (
-    <div className="space-y-6">
-      <div className="print:hidden space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">
-              {detail.saleNumber}
-            </h1>
-            <p className="text-muted-foreground mt-1 text-sm">
-              {detail.warehouseName} · {isDraft ? "Held" : detail.status}
-            </p>
-          </div>
-          <div className="flex gap-2">
+    <div className="bb-detail">
+      <div className="print:hidden space-y-5">
+        <DetailHeader
+          backTo={isDraft ? "/sales/held" : "/sales"}
+          backLabel={isDraft ? "held bills" : "sales"}
+          title={detail.saleNumber}
+          status={isDraft ? "held" : detail.status}
+          subtitle={detail.warehouseName}
+        >
             {fbrEnabled &&
             !isDraft &&
             detail.fbrStatus !== "submitted" &&
@@ -171,14 +169,7 @@ export function SaleDetailPage() {
                 </Button>
               </>
             ) : null}
-            <Button
-              variant="outline"
-              onClick={() => navigate(isDraft ? "/sales/held" : "/sales")}
-            >
-              Back to list
-            </Button>
-          </div>
-        </div>
+        </DetailHeader>
 
         {error ? (
           <p className="text-destructive text-sm" role="alert">

@@ -1,4 +1,5 @@
 import { formatMoney } from "@blackbox/shared";
+import { escapeLike } from "@blackbox/shared";
 import {
   BadRequestException,
   Injectable,
@@ -88,7 +89,7 @@ export class PurchaseOrdersService {
       qb.andWhere("po.order_date <= :dateTo", { dateTo: query.dateTo });
     }
     if (query.search?.trim()) {
-      const term = `%${query.search.trim().toLowerCase()}%`;
+      const term = `%${escapeLike(query.search.trim().toLowerCase())}%`;
       qb.andWhere(
         `(LOWER(po.po_number) LIKE :term
           OR EXISTS (

@@ -40,7 +40,12 @@ import type {
   VendorSku,
   WarehouseStockRow,
 } from "@blackbox/shared";
-import { asFbrInvoiceStatus, DEMO_STORE_TENANT_ID } from "@blackbox/shared";
+import {
+  asFbrInvoiceStatus,
+  businessDateIso,
+  DEMO_STORE_TENANT_ID,
+  escapeLike,
+} from "@blackbox/shared";
 import { getLocalDb } from "./index";
 import {
   findBarcodeMatchLocal,
@@ -505,7 +510,7 @@ export function listVendorSkusLocal(
   options?: { q?: string; warehouseId?: string; activeOnly?: boolean },
 ): VendorSku[] {
   const db = getLocalDb();
-  const q = options?.q?.trim().toLowerCase() ?? "";
+  const q = escapeLike(options?.q?.trim().toLowerCase() ?? "");
   const warehouseId = options?.warehouseId ?? "";
   const activeOnly = Boolean(options?.activeOnly);
   const rows = db
@@ -547,17 +552,17 @@ export function listVendorSkusLocal(
          and (@activeOnly = 0 or s.status = 'active')
          and (
            @q = ''
-           or lower(p.name) like '%' || @q || '%'
-           or lower(s.variant_name) like '%' || @q || '%'
-           or lower(s.sku) like '%' || @q || '%'
-           or lower(coalesce(s.barcode, '')) like '%' || @q || '%'
-           or lower(coalesce(vs.vendor_sku_code, '')) like '%' || @q || '%'
+           or lower(p.name) like '%' || @q || '%' escape '\\'
+           or lower(s.variant_name) like '%' || @q || '%' escape '\\'
+           or lower(s.sku) like '%' || @q || '%' escape '\\'
+           or lower(coalesce(s.barcode, '')) like '%' || @q || '%' escape '\\'
+           or lower(coalesce(vs.vendor_sku_code, '')) like '%' || @q || '%' escape '\\'
            or exists (
              select 1 from product_sku_barcodes b
              where b.product_sku_id = s.id
                and b.tenant_id = s.tenant_id
                and b.status = 'active'
-               and lower(b.barcode) like '%' || @q || '%'
+               and lower(b.barcode) like '%' || @q || '%' escape '\\'
            )
          )
        order by p.name collate nocase, s.sku collate nocase`,
@@ -836,7 +841,7 @@ export function searchSkusLocal(
   warehouseId?: string,
 ): SkuSearchResult[] {
   const db = getLocalDb();
-  const query = q?.trim().toLowerCase() ?? "";
+  const query = escapeLike(q?.trim().toLowerCase() ?? "");
   const warehouse = warehouseId ?? "";
   const rows = db
     .prepare(
@@ -869,16 +874,16 @@ export function searchSkusLocal(
          and p.deleted_at is null
          and (
            @q = ''
-           or lower(p.name) like '%' || @q || '%'
-           or lower(s.variant_name) like '%' || @q || '%'
-           or lower(s.sku) like '%' || @q || '%'
-           or lower(coalesce(s.barcode, '')) like '%' || @q || '%'
+           or lower(p.name) like '%' || @q || '%' escape '\\'
+           or lower(s.variant_name) like '%' || @q || '%' escape '\\'
+           or lower(s.sku) like '%' || @q || '%' escape '\\'
+           or lower(coalesce(s.barcode, '')) like '%' || @q || '%' escape '\\'
            or exists (
              select 1 from product_sku_barcodes b
              where b.product_sku_id = s.id
                and b.tenant_id = s.tenant_id
                and b.status = 'active'
-               and lower(b.barcode) like '%' || @q || '%'
+               and lower(b.barcode) like '%' || @q || '%' escape '\\'
            )
          )
        order by p.name collate nocase, s.variant_name collate nocase
@@ -1090,8 +1095,8 @@ export function listInventoryInOutReportLocal(
        left join vendors v on v.id = gr.vendor_id
        where m.tenant_id = ?
          and m.movement_type in ('PURCHASE_RECEIPT', 'INVENTORY_OUT', 'INVENTORY_OUT_RETURN')
-         and date(m.created_at) >= ?
-         and date(m.created_at) <= ?
+         and date(m.created_at, '+5 hours') >= ?
+         and date(m.created_at, '+5 hours') <= ?
        order by m.created_at desc`,
     )
     .all(DEMO_STORE_TENANT_ID, dateFrom, dateTo) as Array<Record<string, unknown>>;
@@ -1119,7 +1124,7 @@ export function listInventoryInOutReportLocal(
       reason: String(r.reason ?? ""),
       createdAt: String(r.createdAt),
     };
-    const day = String(r.createdAt).slice(0, 10);
+    const day = businessDateIso(String(r.createdAt)); // store (PK) day
     const bucket = qtyByDay.get(day) ?? { inboundQty: 0, outboundQty: 0 };
     if (
       item.movementType === "PURCHASE_RECEIPT" ||

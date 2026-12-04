@@ -27,12 +27,7 @@ import {
 } from "@renderer/components/form-enter-nav";
 import { ScanBarcodePanel } from "@renderer/components/scan-barcode-panel";
 import { Button } from "@blackbox/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@blackbox/ui/dropdown-menu";
+import { ScanBarcode } from "lucide-react";
 import { Input } from "@blackbox/ui/input";
 import { Label } from "@blackbox/ui/label";
 import {
@@ -2125,7 +2120,7 @@ export function SalePage() {
         : "Online";
 
   return (
-    <div className="flex min-h-[calc(100vh-8rem)] flex-col gap-4">
+    <div className="flex h-full flex-col gap-4">
       {printSaleId ? (
         <PostedSaleAutoPrint saleId={printSaleId} onDone={onPostedSalePrinted} />
       ) : null}
@@ -2245,6 +2240,11 @@ export function SalePage() {
             <Label htmlFor="saleScanInput" className="sr-only">
               Scan barcode
             </Label>
+            <div className="relative">
+            <ScanBarcode
+              className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2"
+              aria-hidden
+            />
             <Input
               ref={scanInputRef}
               id="saleScanInput"
@@ -2256,7 +2256,7 @@ export function SalePage() {
                   ? "Open your till first"
                   : scanBusy
                     ? "Looking up barcode…"
-                    : "Scan barcode or search product / SKU…"
+                    : "Scan barcode or search product…"
               }
               value={scanDraft}
               onChange={(event) => setScanDraft(event.target.value)}
@@ -2266,14 +2266,15 @@ export function SalePage() {
                 event.stopPropagation();
                 handleScanFieldEnter();
               }}
-              className="h-11 text-base"
+              className="h-11 pl-10 text-base"
             />
+            </div>
             <p className="text-muted-foreground text-xs">
               Scan the barcode. Post sale when the total looks right.
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1">
             <Button
               type="button"
               variant="outline"
@@ -2283,39 +2284,35 @@ export function SalePage() {
             >
               Add item (F1)
             </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button type="button" variant="outline" size="sm">
-                  More
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                <DropdownMenuItem
-                  disabled={
-                    !warehouseId ||
-                    itemOpen ||
-                    focItemOpen ||
-                    scanBusy ||
-                    tillBlocked
-                  }
-                  onSelect={() => setFocItemOpen(true)}
-                >
-                  Add FOC (F2)
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={lines.length === 0}
-                  onSelect={() => setRemoveScanOpen(true)}
-                >
-                  Remove item (F3)
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={lines.length === 0}
-                  onSelect={() => setAdjustScanOpen(true)}
-                >
-                  Adjust qty (F4)
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={
+                !warehouseId || itemOpen || focItemOpen || scanBusy || tillBlocked
+              }
+              onClick={() => setFocItemOpen(true)}
+            >
+              Add FOC (F2)
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={lines.length === 0}
+              onClick={() => setRemoveScanOpen(true)}
+            >
+              Remove item (F3)
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={lines.length === 0}
+              onClick={() => setAdjustScanOpen(true)}
+            >
+              Adjust qty (F4)
+            </Button>
             <Button
               type="button"
               variant="outline"
@@ -2483,7 +2480,7 @@ export function SalePage() {
           </div>
         </div>
 
-        <aside className="border-border lg:sticky lg:top-20 lg:self-start space-y-4 rounded-lg border p-4">
+        <aside className="border-border lg:max-h-full lg:self-start lg:overflow-y-auto space-y-4 rounded-lg border p-4">
           <div>
             <p className="text-muted-foreground text-xs uppercase tracking-wide">
               Invoice

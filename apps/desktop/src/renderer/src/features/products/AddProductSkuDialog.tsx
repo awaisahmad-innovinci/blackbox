@@ -387,14 +387,20 @@ export function AddProductSkuDialog({
       gstPercent: Number(form.gstPercent || 0),
       sellingPrice: Number(form.sellingPrice),
     };
+    const labels: Record<keyof typeof nums, string> = {
+      unitsPerPurchaseUnit: "Units per purchase unit",
+      costPrice: "Cost price",
+      gstPercent: "GST %",
+      sellingPrice: "Selling price",
+    };
     for (const [key, val] of Object.entries(nums)) {
       if (typeof val !== "number" || Number.isNaN(val) || val < 0) {
-        setError(`${key} must be a non-negative number`);
+        setError(`${labels[key as keyof typeof nums]} cannot be negative`);
         return;
       }
     }
     if (nums.gstPercent > 100) {
-      setError("gstPercent must be between 0 and 100");
+      setError("GST % must be between 0 and 100");
       return;
     }
     if (nums.sellingPrice <= costWithGst(nums.costPrice, nums.gstPercent)) {

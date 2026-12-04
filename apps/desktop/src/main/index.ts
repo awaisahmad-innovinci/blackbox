@@ -44,6 +44,7 @@ import type {
 } from "@blackbox/shared";
 import {
   closeLocalDb,
+  getLocalDb,
   getLocalDbStatus,
   isLocalDbUnavailable,
   initLocalDb,
@@ -1121,8 +1122,25 @@ function registerIpc(): void {
     "localDb:completeSaleReturnStandalone",
     (
       _event,
-      input: { returnId: string; userId: string; userName: string },
-    ) => completeSaleReturnStandaloneLocal(input),
+      input: {
+        returnId: string;
+        userId: string;
+        userName: string;
+        refundAmount?: number;
+      },
+    ) =>
+      // One transaction: the voucher status check runs first, and till cash is
+      // only taken if the voucher is still pending (no double payout).
+      getLocalDb().transaction(() => {
+        const detail = completeSaleReturnStandaloneLocal(input);
+        if (input.refundAmount != null) {
+          applyTillCashRefundLocal({
+            userId: input.userId,
+            refundAmount: input.refundAmount,
+          });
+        }
+        return detail;
+      })(),
   );
   ipcMain.handle(
     "localDb:completeSaleReturnWithSale",

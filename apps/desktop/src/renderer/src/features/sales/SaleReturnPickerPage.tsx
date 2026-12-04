@@ -148,12 +148,28 @@ export function SaleReturnPickerPage() {
         </div>
       ) : null}
 
-      <ListFilterNav>
+      <ListFilterNav
+        onClear={
+          warehouseId !== "" ||
+          dateFrom !== "" ||
+          dateTo !== "" ||
+          hasFoc !== "" ||
+          search !== ""
+            ? () => {
+                setWarehouseId("");
+                setDateFrom("");
+                setDateTo("");
+                setHasFoc("");
+                setSearch("");
+              }
+            : null
+        }
+      >
         <Input
           ref={searchRef}
           {...barcodeScanInputProps()}
           className="max-w-xs"
-          placeholder="Bill number"
+          placeholder="Search bill number…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -192,9 +208,9 @@ export function SaleReturnPickerPage() {
           value={hasFoc}
           onChange={(e) => setHasFoc(e.target.value as "" | "yes" | "no")}
         >
-          <option value="">FOC: all</option>
-          <option value="yes">Had FOC lines</option>
-          <option value="no">No FOC</option>
+          <option value="">FOC bills: all</option>
+          <option value="yes">FOC bills only</option>
+          <option value="no">No FOC on bill</option>
         </select>
       </ListFilterNav>
 

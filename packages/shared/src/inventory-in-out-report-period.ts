@@ -1,3 +1,4 @@
+import { businessDateIso } from "./datetime";
 import type { InventoryInOutReport } from "./inventory";
 
 export type InventoryInOutPeriodMode = "date" | "month" | "year";
@@ -19,7 +20,7 @@ export interface InventoryInOutPeriodSummaryRow {
 }
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return businessDateIso();
 }
 
 export const DEFAULT_INVENTORY_IN_OUT_PERIOD: InventoryInOutPeriodInput = {

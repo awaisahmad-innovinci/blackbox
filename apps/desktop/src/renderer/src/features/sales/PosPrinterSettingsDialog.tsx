@@ -133,7 +133,7 @@ export function PosPrinterSettingsDialog({
                     printerName: event.target.value,
                   }))
                 }
-                {...filterSelectProps}
+                {...filterSelectProps()}
               >
                 <option value="">Select printer…</option>
                 {printers.map((printer) => (
@@ -157,7 +157,7 @@ export function PosPrinterSettingsDialog({
                     drawerPin: event.target.value === "5" ? 5 : 2,
                   }))
                 }
-                {...filterSelectProps}
+                {...filterSelectProps()}
               >
                 <option value="2">Pin 2 (Epson / most)</option>
                 <option value="5">Pin 5 (some Star)</option>

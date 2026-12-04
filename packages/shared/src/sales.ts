@@ -96,6 +96,8 @@ export interface SaleListQuery {
   dateTo?: string;
   /** When true, only sales with any line focQuantity > 0. When false, exclude those. */
   hasFoc?: boolean;
+  /** Local DB only: sales started by this user (held bills). */
+  postedBy?: string;
   page?: number;
   pageSize?: number;
 }

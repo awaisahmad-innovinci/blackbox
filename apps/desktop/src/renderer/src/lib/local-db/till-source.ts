@@ -9,6 +9,7 @@ import type {
   WithdrawTillRequest,
 } from "@blackbox/shared";
 import { computeTillDenominationTotal, tillLogoutBlockMessage, tillSessionBlocksLogout } from "@blackbox/shared";
+import { normalizeIpcErrorMessage } from "@renderer/lib/api/client";
 import { tillsApi } from "@renderer/lib/api/tills";
 import { logActivityEvent } from "@renderer/lib/api/activity-logs";
 
@@ -58,10 +59,6 @@ export async function loadTills(query: {
     /* fall through */
   }
   return tillsApi.list(query);
-}
-
-function normalizeIpcErrorMessage(message: string): string {
-  return message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 }
 
 function rethrowDrawerError(err: unknown): void {

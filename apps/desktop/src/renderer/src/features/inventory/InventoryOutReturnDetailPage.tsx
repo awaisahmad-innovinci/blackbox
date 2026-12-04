@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { formatMoney } from "@blackbox/shared";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import type { InventoryOutReturnDetail } from "@blackbox/shared";
-import { Button } from "@blackbox/ui/button";
+import { DetailHeader } from "@renderer/components/detail-page";
 import { ListTableRow } from "@renderer/components/list-table-row";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { loadInventoryOutReturn } from "@renderer/lib/local-db/entity-source";
@@ -10,7 +10,6 @@ import { useNotifyError } from "@blackbox/ui/notify";
 
 export function InventoryOutReturnDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
   const [detail, setDetail] = useState<InventoryOutReturnDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   useNotifyError(error);
@@ -51,22 +50,18 @@ export function InventoryOutReturnDetailPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {detail.returnNumber}
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            {detail.status} · Inventory out return
-          </p>
-        </div>
-        <Button variant="ghost" onClick={() => navigate("/inventory/out-returns")}>
-          Back
-        </Button>
-      </div>
+    <div className="bb-detail">
+      <DetailHeader
+        backTo="/inventory/out-returns"
+        backLabel="out returns"
+        title={detail.returnNumber}
+        status={detail.status}
+        subtitle="Inventory out return"
+      />
 
-      <dl className="bb-panel grid gap-3 text-sm sm:grid-cols-2">
+      <section className="bb-panel">
+      <h2>Overview</h2>
+      <dl className="grid gap-3 text-sm sm:grid-cols-2">
         <div>
           <dt className="text-muted-foreground">Warehouse</dt>
           <dd>{detail.warehouseName}</dd>
@@ -80,8 +75,11 @@ export function InventoryOutReturnDetailPage() {
           <dd>{formatMoney(detail.total)}</dd>
         </div>
       </dl>
+      </section>
 
-      <div className="bb-panel overflow-hidden p-0">
+      <section className="bb-panel">
+      <h2>Items</h2>
+      <div className="border-border overflow-x-auto rounded-lg border">
         <table className="bb-table w-full text-sm">
           <thead>
             <tr className="border-b bg-muted/40 text-left">
@@ -108,6 +106,7 @@ export function InventoryOutReturnDetailPage() {
           </tbody>
         </table>
       </div>
+      </section>
     </div>
   );
 }

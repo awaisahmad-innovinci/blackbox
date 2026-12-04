@@ -1,4 +1,5 @@
 import { formatMoney } from "@blackbox/shared";
+import { escapeLike } from "@blackbox/shared";
 import {
   BadRequestException,
   ConflictException,
@@ -152,7 +153,7 @@ export class SaleReturnsService {
       qb.andWhere("r.return_date <= :dateTo", { dateTo: query.dateTo });
     }
     if (query.search?.trim()) {
-      const term = `%${query.search.trim().toLowerCase()}%`;
+      const term = `%${escapeLike(query.search.trim().toLowerCase())}%`;
       qb.andWhere(
         `(LOWER(r.return_number) LIKE :term OR LOWER(sale.sale_number) LIKE :term)`,
         { term },

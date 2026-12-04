@@ -6,6 +6,30 @@
   .bb-panel {
     @apply rounded-2xl border border-border/80 bg-card p-6 shadow-[0_12px_32px_-18px_oklch(0.28_0.03_50/0.16)];
   }
+
+  /* Detail pages (vendor, PO, sale…): cards with a titled header bar and a tidy field grid. */
+  .bb-detail {
+    @apply space-y-5;
+  }
+  .bb-detail .bb-panel {
+    @apply rounded-xl p-5 shadow-sm;
+  }
+  .bb-detail .bb-panel > h2:first-child,
+  .bb-detail .bb-panel > :first-child:has(> h2) {
+    @apply -mx-5 -mt-5 mb-4 rounded-t-xl border-b border-border/80 bg-muted/30 px-5 py-3;
+  }
+  .bb-detail .bb-panel h2 {
+    @apply text-sm font-semibold tracking-tight;
+  }
+  .bb-detail .bb-panel dl {
+    @apply gap-x-6 gap-y-4 lg:grid-cols-4;
+  }
+  .bb-detail dt {
+    @apply text-[11px] font-medium tracking-wide uppercase;
+  }
+  .bb-detail dd {
+    @apply mt-1 font-medium;
+  }
 }
 
 @media print {
@@ -242,6 +266,30 @@
 
   main {
     max-width: none !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .bb-shell {
+    height: auto !important;
+    overflow: visible !important;
+  }
+
+  [data-print-document] .overflow-x-auto {
+    overflow: visible !important;
+  }
+
+  .bb-detail .bb-panel > h2:first-child,
+  .bb-detail .bb-panel > :first-child:has(> h2) {
+    background: transparent !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    padding-top: 0 !important;
+  }
+
+  .bb-detail .bb-panel > :first-child:has(> h2) {
+    border: 0 !important;
+    margin: 0 !important;
     padding: 0 !important;
   }
 

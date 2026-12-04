@@ -140,7 +140,21 @@ export function InventoryOutListPage() {
         </Button>
       </div>
 
-      <ListFilterNav>
+      <ListFilterNav
+        onClear={
+          search !== "" ||
+          warehouseId !== "" ||
+          dateFrom !== "" ||
+          dateTo !== ""
+            ? () => {
+                setSearch("");
+                setWarehouseId("");
+                setDateFrom("");
+                setDateTo("");
+              }
+            : null
+        }
+      >
         <Input
           ref={searchRef}
           {...barcodeScanInputProps()}
@@ -168,6 +182,8 @@ export function InventoryOutListPage() {
           {...filterDateProps()}
           value={dateFrom}
           onChange={(e) => setDateFrom(e.target.value)}
+          aria-label="From date"
+          title="From date"
         />
         <Input
           type="date"
@@ -175,6 +191,8 @@ export function InventoryOutListPage() {
           {...filterDateProps()}
           value={dateTo}
           onChange={(e) => setDateTo(e.target.value)}
+          aria-label="To date"
+          title="To date"
         />
       </ListFilterNav>
 

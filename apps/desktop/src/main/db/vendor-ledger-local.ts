@@ -9,7 +9,7 @@ import type {
   VendorPaymentListQuery,
   VendorPaymentMethod,
 } from "@blackbox/shared";
-import { DEMO_STORE_TENANT_ID, roundMoney4 } from "@blackbox/shared";
+import { DEMO_STORE_TENANT_ID, escapeLike, roundMoney4 } from "@blackbox/shared";
 import { getLocalDb } from "./index";
 
 function paymentMethodOf(value: string | null): VendorPaymentMethod | null {
@@ -144,9 +144,9 @@ export function listVendorPaymentsLocal(
   const search = query.search?.trim();
   if (search) {
     where.push(
-      "(lower(coalesce(v.name, '')) like @search or lower(coalesce(e.note, '')) like @search or lower(coalesce(e.receipt_number, '')) like @search or lower(coalesce(e.reference_number, '')) like @search)",
+      "(lower(coalesce(v.name, '')) like @search escape '\\' or lower(coalesce(e.note, '')) like @search escape '\\' or lower(coalesce(e.receipt_number, '')) like @search escape '\\' or lower(coalesce(e.reference_number, '')) like @search escape '\\')",
     );
-    params.search = `%${search.toLowerCase()}%`;
+    params.search = `%${escapeLike(search.toLowerCase())}%`;
   }
   const whereSql = where.join(" and ");
   const fromSql = `from vendor_ledger_entries e
