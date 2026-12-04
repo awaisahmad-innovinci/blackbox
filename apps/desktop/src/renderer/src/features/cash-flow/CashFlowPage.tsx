@@ -80,8 +80,8 @@ function cashMovementEventLabel(
     return base;
   }
   if (kind === "till_opening") return "Open till";
-  if (kind === "till_cash_injection") return "Add cash";
-  if (kind === "drawer_funding") return "Give cash";
+  if (kind === "till_cash_injection") return "Add cash to till";
+  if (kind === "drawer_funding") return "Give cash to manager";
   if (kind === "drawer_submission") return "Submit to owner";
   return kind;
 }

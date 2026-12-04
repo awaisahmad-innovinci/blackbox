@@ -1512,6 +1512,26 @@ export class SyncService {
         ? new Date(String(p.submittedAt))
         : (row.submittedAt ?? new Date()),
     });
+    // Accept/reject done on a device arrives here; keep it so the web sees it.
+    // Never move an already resolved row back to pending (stale re-push).
+    const status = String(p.status ?? "");
+    const resolved = row.status === "accepted" || row.status === "rejected";
+    if (
+      (status === "accepted" || status === "rejected") ||
+      (status === "pending" && !resolved)
+    ) {
+      row.status = status;
+      if (status !== "pending") {
+        row.resolvedAt = p.resolvedAt
+          ? new Date(String(p.resolvedAt))
+          : (row.resolvedAt ?? new Date());
+        row.resolvedByUserId =
+          (p.resolvedByUserId as string | null | undefined) ??
+          row.resolvedByUserId ??
+          null;
+        row.resolvedByName = String(p.resolvedByName ?? row.resolvedByName ?? "");
+      }
+    }
     await manager.save(row);
   }
 

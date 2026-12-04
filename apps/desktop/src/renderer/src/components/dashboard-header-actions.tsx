@@ -1,16 +1,13 @@
 import { Link } from "react-router-dom";
 import { Button } from "@blackbox/ui/button";
-import { useSession } from "@renderer/lib/session/context";
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
 
 export function DashboardHeaderActions() {
-  const { user } = useSession();
   const {
     cashierOnly,
     showManagerDashboard,
     canAccessStockOverview,
   } = useSalesAccess();
-  const isOwner = user?.permissions.includes("web.access") ?? false;
 
   if (cashierOnly) {
     return (
@@ -27,7 +24,7 @@ export function DashboardHeaderActions() {
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" asChild>
           <Link to="/cash-flow">
-            {isOwner ? "Give cash" : "Cash flow"}
+            Cash flow
           </Link>
         </Button>
         {canAccessStockOverview ? (
