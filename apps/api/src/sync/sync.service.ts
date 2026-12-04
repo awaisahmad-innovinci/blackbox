@@ -2261,9 +2261,6 @@ export class SyncService {
       where: { id: entityId, tenantId },
     });
     const byId = await manager.findOne(Sale, { where: { id: entityId } });
-    // #region agent log
-    fetch("http://127.0.0.1:7833/ingest/5c639e3b-d485-4142-8cf3-71119b248855",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"c77da1"},body:JSON.stringify({sessionId:"c77da1",hypothesisId:"B",location:"sync.service.ts:upsertSale",message:"sale lookup before save",data:{entityId,tenantId,foundForTenant:Boolean(existing),foundById:Boolean(byId),existingTenantId:byId?.tenantId??null,sameTenant:byId?byId.tenantId===tenantId:null,incomingStatus:p.status??null,incomingSaleNumber:p.saleNumber??null},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     const row = existing ?? manager.create(Sale, { id: entityId, tenantId });
     const prevStatus = row.status;
     Object.assign(row, {
@@ -2345,9 +2342,6 @@ export class SyncService {
               (error as { driverError?: { code?: string } }).driverError?.code,
             )
           : "";
-      // #region agent log
-      fetch("http://127.0.0.1:7833/ingest/5c639e3b-d485-4142-8cf3-71119b248855",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"c77da1"},body:JSON.stringify({sessionId:"c77da1",hypothesisId:"C",location:"sync.service.ts:upsertSale:save",message:"sale save failed",data:{entityId,tenantId,wasInsert:!existing,pgCode:driverCode},timestamp:Date.now()})}).catch(()=>{});
-      // #endregion
       throw error;
     }
 
