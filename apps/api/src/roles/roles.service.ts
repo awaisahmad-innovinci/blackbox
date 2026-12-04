@@ -10,6 +10,7 @@ import {
   toRoleResponse,
   type RoleResponse,
 } from "../common/admin-responses";
+import { writeActivityLog } from "../activity-log/crud-activity";
 import { isUniqueViolation } from "../common/db-errors";
 import { Permission } from "../db/entities/permission.entity";
 import { RolePermission } from "../db/entities/role-permission.entity";
@@ -128,7 +129,21 @@ export class RolesService {
         permissionIds,
       );
 
+      const oldPermissionIds = (
+        await manager.find(RolePermission, { where: { roleId: found.id } })
+      ).map((p) => p.permissionId);
       await manager.delete(RolePermission, { roleId: found.id });
+      if (
+        oldPermissionIds.length !== permissionIds.length ||
+        oldPermissionIds.some((id) => !permissionIds.includes(id))
+      ) {
+        await writeActivityLog(
+          manager,
+          "role.permissions_changed",
+          `changed what the ${found.name} role can do`,
+          { roleId: found.id },
+        );
+      }
 
       if (permissionIds.length > 0) {
         await manager.save(

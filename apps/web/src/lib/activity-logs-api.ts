@@ -1,5 +1,6 @@
 import type {
   ActivityLogListQuery,
+  CreateActivityLogRequest,
   PaginatedActivityLogs,
 } from "@blackbox/shared";
 import { apiFetch } from "./api-client";
@@ -13,4 +14,8 @@ export function listActivityLogs(query: ActivityLogListQuery = {}) {
   if (query.pageSize != null) params.set("pageSize", String(query.pageSize));
   const q = params.toString() ? `?${params.toString()}` : "";
   return apiFetch<PaginatedActivityLogs>(`/activity-logs${q}`);
+}
+
+export function createActivityLog(body: CreateActivityLogRequest) {
+  return apiFetch<unknown>("/activity-logs", { method: "POST", body: JSON.stringify(body) });
 }
