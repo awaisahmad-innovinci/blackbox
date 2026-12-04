@@ -14,6 +14,7 @@ import {
   DEFAULT_INVENTORY_IN_OUT_REPORT_FILTERS,
   applyInventoryInOutReportFilters,
   buildInventoryInOutReportCsv,
+  formatStoredDateTime,
   hasInventoryInOutReportActiveFilters,
   inventoryInOutReportCsvFilename,
   inventoryMovementTypeLabel,
@@ -338,7 +339,7 @@ export function InventoryInOutReportPage() {
           }}
         />
         <SearchableMultiSelect
-          placeholder="Vendor"
+          placeholder="Vendor (purchase receipts only)"
           selected={filters.vendorIds}
           onSelectedChange={(vendorIds) => patchFilters({ vendorIds })}
           options={vendorOptions}
@@ -519,7 +520,7 @@ function MovementTable({
               items.map((item) => (
                 <ListTableRow key={item.id}>
                   <td className="px-4 py-3 tabular-nums">
-                    {item.createdAt.replace("T", " ").slice(0, 19)}
+                    {formatStoredDateTime(item.createdAt)}
                   </td>
                   <td className="px-4 py-3">
                     {inventoryMovementTypeLabel(item.movementType)}

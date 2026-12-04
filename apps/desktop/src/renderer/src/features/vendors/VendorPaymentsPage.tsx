@@ -163,12 +163,22 @@ export function VendorPaymentsPage() {
         </div>
       ) : null}
 
-      <ListFilterNav>
+      <ListFilterNav
+        onClear={
+          vendorId !== "" ||
+          search !== ""
+            ? () => {
+                setVendorId("");
+                setSearch("");
+              }
+            : null
+        }
+      >
         <Input
           ref={searchRef}
           {...barcodeScanInputProps()}
           className="max-w-xs"
-          placeholder="Vendor, reference, or note"
+          placeholder="Search vendor, receipt #, reference or note…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />

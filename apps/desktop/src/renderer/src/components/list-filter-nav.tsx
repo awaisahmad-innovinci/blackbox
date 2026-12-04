@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Button } from "@blackbox/ui/button";
 import { cn } from "@blackbox/ui/lib/utils";
 import {
   handleEnterNavKeyDown,
@@ -31,9 +32,12 @@ export function filterDateProps(): {
 export function ListFilterNav({
   children,
   className,
+  onClear,
 }: {
   children: ReactNode;
   className?: string;
+  /** Shows a "Clear filters" button when given (pass null while no filter is set). */
+  onClear?: (() => void) | null;
 }) {
   return (
     <div
@@ -42,6 +46,11 @@ export function ListFilterNav({
       onKeyDown={handleEnterNavKeyDown}
     >
       {children}
+      {onClear ? (
+        <Button type="button" size="sm" variant="outline" className="h-9" onClick={onClear}>
+          Clear filters
+        </Button>
+      ) : null}
     </div>
   );
 }

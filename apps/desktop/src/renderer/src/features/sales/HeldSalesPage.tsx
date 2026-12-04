@@ -35,13 +35,20 @@ export function HeldSalesPage() {
   async function refreshHeldBills() {
     setLoading(true);
     try {
-      const [res, openSaleId] = await Promise.all([
-        loadSales({ status: "DRAFT", pageSize: 100 }),
-        readOpenSaleId(user?.id),
-      ]);
-      setItems(
-        openSaleId ? res.items.filter((row) => row.id !== openSaleId) : res.items,
-      );
+      // Only this cashier's held bills (matches the till-close check), all pages.
+      const openSaleId = await readOpenSaleId(user?.id);
+      const rows: SaleListItem[] = [];
+      for (let page = 1; ; page += 1) {
+        const res = await loadSales({
+          status: "DRAFT",
+          postedBy: user?.id,
+          page,
+          pageSize: 100,
+        });
+        rows.push(...res.items);
+        if (res.items.length === 0 || rows.length >= res.total) break;
+      }
+      setItems(openSaleId ? rows.filter((row) => row.id !== openSaleId) : rows);
       setError(null);
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to load held bills"));

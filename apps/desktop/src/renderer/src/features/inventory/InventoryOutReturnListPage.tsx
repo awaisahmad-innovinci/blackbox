@@ -108,19 +108,29 @@ export function InventoryOutReturnListPage() {
         </Button>
       </div>
 
-      <ListFilterNav>
+      <ListFilterNav
+        onClear={
+          warehouseId !== "" ||
+          search !== ""
+            ? () => {
+                setWarehouseId("");
+                setSearch("");
+              }
+            : null
+        }
+      >
         <Input
           ref={searchRef}
           placeholder="Search return number…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          {...barcodeScanInputProps}
+          {...barcodeScanInputProps()}
         />
         <select
           className={FILTER_SELECT_CLASS}
           value={warehouseId}
           onChange={(e) => setWarehouseId(e.target.value)}
-          {...filterSelectProps}
+          {...filterSelectProps()}
         >
           <option value="">All warehouses</option>
           {warehouses.map((w) => (
@@ -188,7 +198,10 @@ export function InventoryOutReturnListPage() {
         pageSize={pageSize}
         total={total}
         onPageChange={setPage}
-        onPageSizeChange={setPageSize}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setPage(1);
+        }}
       />
       <KeyboardHints hints={[KEYBOARD_HINT_LIST_ROWS]} />
     </div>

@@ -1,4 +1,5 @@
 import { formatMoney } from "@blackbox/shared";
+import { escapeLike } from "@blackbox/shared";
 import {
   BadRequestException,
   Injectable,
@@ -88,7 +89,7 @@ export class VendorReturnsService {
       qb.andWhere("vr.return_date <= :dateTo", { dateTo: query.dateTo });
     }
     if (query.search?.trim()) {
-      const term = `%${query.search.trim().toLowerCase()}%`;
+      const term = `%${escapeLike(query.search.trim().toLowerCase())}%`;
       qb.andWhere(
         `(LOWER(vr.return_number) LIKE :term
           OR LOWER(COALESCE(vendor.name, '')) LIKE :term)`,

@@ -180,7 +180,25 @@ export function ManagerStockOverviewPage() {
         </Button>
       </div>
 
-      <ListFilterNav>
+      <ListFilterNav
+        onClear={
+          warehouseId !== "" ||
+          product !== "" ||
+          sku !== "" ||
+          search !== "" ||
+          floorQtyAtMostInput !== "" ||
+          warehouseQtyAtMostInput !== ""
+            ? () => {
+                setWarehouseId("");
+                setProduct("");
+                setSku("");
+                setSearch("");
+                setFloorQtyAtMostInput("");
+                setWarehouseQtyAtMostInput("");
+              }
+            : null
+        }
+      >
         <Input
           placeholder="Product"
           value={product}
@@ -201,7 +219,7 @@ export function ManagerStockOverviewPage() {
           className={FILTER_SELECT_CLASS}
           value={warehouseId}
           onChange={(event) => setWarehouseId(event.target.value)}
-          {...filterSelectProps}
+          {...filterSelectProps()}
         >
           <option value="">All warehouses</option>
           {warehouses.map((warehouse) => (
@@ -211,7 +229,7 @@ export function ManagerStockOverviewPage() {
           ))}
         </select>
         <div className="space-y-1">
-          <Label className="text-muted-foreground text-xs">Min floor qty</Label>
+          <Label className="text-muted-foreground text-xs">Max floor qty</Label>
           <Input
             type="number"
             min={0}
@@ -223,7 +241,7 @@ export function ManagerStockOverviewPage() {
         </div>
         <div className="space-y-1">
           <Label className="text-muted-foreground text-xs">
-            Min warehouse qty
+            Max warehouse qty
           </Label>
           <Input
             type="number"
@@ -238,7 +256,7 @@ export function ManagerStockOverviewPage() {
         </div>
       </ListFilterNav>
       <p className="text-muted-foreground -mt-4 text-xs">
-        Min floor / warehouse qty filters show rows with quantity at or below
+        Max floor / warehouse qty filters show rows with quantity at or below
         the value you enter.
       </p>
 

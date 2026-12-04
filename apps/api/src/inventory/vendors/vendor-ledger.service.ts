@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { escapeLike } from "@blackbox/shared";
 import {
   BadRequestException,
   ForbiddenException,
@@ -127,7 +128,7 @@ export class VendorLedgerService {
     if (search) {
       qb.andWhere(
         "(v.name ILIKE :search OR e.note ILIKE :search OR coalesce(e.receipt_number, '') ILIKE :search OR coalesce(e.reference_number, '') ILIKE :search)",
-        { search: `%${search}%` },
+        { search: `%${escapeLike(search)}%` },
       );
     }
     const total = await qb.getCount();

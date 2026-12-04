@@ -85,7 +85,7 @@ export function VendorsListPage() {
     };
   }, [dataVersion]);
 
-  useResetPageOnFilterChange(setPage, [search, status, groupId, dataVersion]);
+  useResetPageOnFilterChange(setPage, [search, status, groupId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -145,12 +145,24 @@ export function VendorsListPage() {
         <Button onClick={() => navigate("/vendors/new")}>+ Add Vendor</Button>
       </div>
 
-      <ListFilterNav>
+      <ListFilterNav
+        onClear={
+          search !== "" ||
+          status !== "" ||
+          groupId !== ""
+            ? () => {
+                setSearch("");
+                setStatus("");
+                setGroupId("");
+              }
+            : null
+        }
+      >
         <Input
           ref={searchRef}
           {...barcodeScanInputProps()}
           className="max-w-xs"
-          placeholder="Search vendors..."
+          placeholder="Search name, code or city…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />

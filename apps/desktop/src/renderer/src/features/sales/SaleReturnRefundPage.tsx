@@ -16,7 +16,6 @@ import { saleReturnsApi } from "@renderer/lib/api/sale-returns";
 import { lookupSaleReturn } from "@renderer/lib/local-db/entity-source";
 import { commitLocalChange, isDeviceBound } from "@renderer/lib/local-db/local-write";
 import {
-  applyTillCashRefund,
   assertTillCanPayRefund,
   loadCurrentTill,
 } from "@renderer/lib/local-db/till-source";
@@ -78,16 +77,13 @@ export function SaleReturnRefundPage() {
       });
 
       if (await isDeviceBound()) {
-        await applyTillCashRefund({
-          userId: user.id,
-          refundAmount: lookup.refundTotal,
-        });
-
+        // Marks the voucher refunded and takes till cash in one transaction.
         const detail = await window.blackbox!.localDb!.completeSaleReturnStandalone!(
           {
             returnId: lookup.id,
             userId: user.id,
             userName: cashierName,
+            refundAmount: lookup.refundTotal,
           },
         );
 

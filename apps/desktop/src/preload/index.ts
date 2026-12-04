@@ -696,6 +696,7 @@ contextBridge.exposeInMainWorld("blackbox", {
       returnId: string;
       userId: string;
       userName: string;
+      refundAmount?: number;
     }) =>
       ipcRenderer.invoke(
         "localDb:completeSaleReturnStandalone",

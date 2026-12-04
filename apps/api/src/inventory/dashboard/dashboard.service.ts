@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { escapeLike } from "@blackbox/shared";
 import { InjectRepository } from "@nestjs/typeorm";
 import type {
   CashierTillBalance,
@@ -425,21 +426,28 @@ export class DashboardService {
 
     if (query.product?.trim()) {
       qb.andWhere("LOWER(p.name) LIKE :productTerm", {
-        productTerm: `%${query.product.trim().toLowerCase()}%`,
+        productTerm: `%${escapeLike(query.product.trim().toLowerCase())}%`,
       });
     }
 
     if (query.sku?.trim()) {
       qb.andWhere("LOWER(sku.sku) LIKE :skuTerm", {
-        skuTerm: `%${query.sku.trim().toLowerCase()}%`,
+        skuTerm: `%${escapeLike(query.sku.trim().toLowerCase())}%`,
       });
     }
 
     if (query.q?.trim()) {
-      const term = `%${query.q.trim().toLowerCase()}%`;
+      const term = `%${escapeLike(query.q.trim().toLowerCase())}%`;
       qb.andWhere(
         `(LOWER(COALESCE(sku.barcode, '')) LIKE :term
-          OR LOWER(sku.variant_name) LIKE :term)`,
+          OR LOWER(sku.variant_name) LIKE :term
+          OR EXISTS (
+            SELECT 1 FROM product_sku_barcodes b
+            WHERE b.product_sku_id = sku.id
+              AND b.tenant_id = sku.tenant_id
+              AND b.status = 'active'
+              AND LOWER(b.barcode) LIKE :term
+          ))`,
         { term },
       );
     }

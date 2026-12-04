@@ -634,6 +634,7 @@ export const normalizeOptionalStoredText = normalizeOptionalStoredTextFn;
 
 export {
   buildReceivedAtIso,
+  businessDateIso,
   businessDayEndUtc,
   businessDayStartUtc,
   formatStoredDateTime,
@@ -653,3 +654,8 @@ export {
   DEFAULT_POS_PRINTER_SETTINGS,
   DEFAULT_POS_CARD_TERMINAL_SETTINGS,
 } from "./pos-hardware";
+
+/** Escape LIKE wildcards so a typed `%` or `_` is searched literally (escape char: backslash). */
+export function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}

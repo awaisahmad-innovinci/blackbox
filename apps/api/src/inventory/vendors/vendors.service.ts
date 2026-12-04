@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { escapeLike } from "@blackbox/shared";
 import { InjectRepository } from "@nestjs/typeorm";
 import type {
   EntityStatus,
@@ -74,7 +75,7 @@ export class VendorsService {
       qb.andWhere("v.group_id = :groupId", { groupId: query.groupId });
     }
     if (query.search?.trim()) {
-      const term = `%${query.search.trim().toLowerCase()}%`;
+      const term = `%${escapeLike(query.search.trim().toLowerCase())}%`;
       qb.andWhere(
         "(LOWER(v.name) LIKE :term OR LOWER(v.vendor_code) LIKE :term OR LOWER(COALESCE(v.city, '')) LIKE :term)",
         { term },

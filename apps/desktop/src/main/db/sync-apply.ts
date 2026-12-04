@@ -21,6 +21,7 @@ import type {
 } from "@blackbox/shared";
 import {
   asFbrInvoiceStatus,
+  businessDateIso,
   DEMO_STORE_TENANT_ID,
   inventoryMovementAffectsWarehouseStock,
 } from "@blackbox/shared";
@@ -334,7 +335,7 @@ export function applyChange(change: SyncChangeDto): void {
         p.status,
         existing?.status ?? "DRAFT",
       ) as PurchaseOrderDetail["status"],
-      orderDate: str(p.orderDate, existing?.orderDate ?? now.slice(0, 10)),
+      orderDate: str(p.orderDate, existing?.orderDate ?? businessDateIso(now)),
       expectedDate:
         p.expectedDate !== undefined
           ? ((p.expectedDate as string | null) ?? null)
@@ -545,7 +546,7 @@ export function applyChange(change: SyncChangeDto): void {
       outNumber: str(p.outNumber, `LOCAL-${change.entityId.slice(0, 8)}`),
       warehouseId: str(p.warehouseId),
       warehouseName: str(p.warehouseName),
-      outDate: str(p.outDate, now.slice(0, 10)),
+      outDate: str(p.outDate, businessDateIso(now)),
       reference: (p.reference as string | null) ?? null,
       notes: str(p.notes),
       status: str(p.status, "POSTED") as InventoryOutDetail["status"],
@@ -571,7 +572,7 @@ export function applyChange(change: SyncChangeDto): void {
       returnNumber: str(p.returnNumber, `LOCAL-${change.entityId.slice(0, 8)}`),
       warehouseId: str(p.warehouseId),
       warehouseName: str(p.warehouseName),
-      returnDate: str(p.returnDate, now.slice(0, 10)),
+      returnDate: str(p.returnDate, businessDateIso(now)),
       notes: str(p.notes),
       status: str(p.status, "POSTED") as InventoryOutReturnDetail["status"],
       subtotal: Number(p.subtotal ?? 0),
@@ -696,7 +697,7 @@ export function applyChange(change: SyncChangeDto): void {
       saleNumber: str(p.saleNumber, sale.saleNumber),
       warehouseId: str(p.warehouseId, sale.warehouseId),
       warehouseName: str(p.warehouseName, sale.warehouseName),
-      returnDate: str(p.returnDate, now.slice(0, 10)),
+      returnDate: str(p.returnDate, businessDateIso(now)),
       status: str(p.status, "PENDING") as SaleReturnDetail["status"],
       subtotal: Number(p.subtotal ?? 0),
       gstRate: Number(p.gstRate ?? sale.gstRate),
@@ -826,7 +827,7 @@ export function applyChange(change: SyncChangeDto): void {
       vendorName: str(p.vendorName),
       warehouseId: str(p.warehouseId),
       warehouseName: str(p.warehouseName),
-      returnDate: str(p.returnDate, now.slice(0, 10)),
+      returnDate: str(p.returnDate, businessDateIso(now)),
       notes: str(p.notes),
       status: str(p.status, "OPEN") as VendorReturnDetail["status"],
       subtotal: Number(p.subtotal ?? 0),

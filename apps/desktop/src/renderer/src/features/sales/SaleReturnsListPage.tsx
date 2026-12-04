@@ -149,12 +149,28 @@ export function SaleReturnsListPage() {
         </div>
       ) : null}
 
-      <ListFilterNav>
+      <ListFilterNav
+        onClear={
+          warehouseId !== "" ||
+          dateFrom !== "" ||
+          dateTo !== "" ||
+          hasFoc !== "" ||
+          search !== ""
+            ? () => {
+                setWarehouseId("");
+                setDateFrom("");
+                setDateTo("");
+                setHasFoc("");
+                setSearch("");
+              }
+            : null
+        }
+      >
         <Input
           ref={searchRef}
           {...barcodeScanInputProps()}
           className="max-w-xs"
-          placeholder="Return # or sale #"
+          placeholder="Search return # or sale #…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />

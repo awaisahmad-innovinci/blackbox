@@ -20,7 +20,7 @@ import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { downloadTextFile } from "@renderer/lib/download-file";
 import {
   loadTaxReportSummary,
-  loadVendors,
+  loadAllVendors,
 } from "@renderer/lib/local-db/entity-source";
 import { useNotifyError } from "@blackbox/ui/notify";
 
@@ -54,8 +54,8 @@ export function TaxReportPage() {
   );
 
   useEffect(() => {
-    void loadVendors({ status: "active", page: 1, pageSize: 200 })
-      .then((r) => setVendors(r.items.map((v) => ({ id: v.id, name: v.name }))))
+    void loadAllVendors({ status: "active" })
+      .then((rows) => setVendors(rows.map((v) => ({ id: v.id, name: v.name }))))
       .catch(() => undefined);
   }, []);
 
@@ -112,7 +112,7 @@ export function TaxReportPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Tax report</h1>
           <p className="text-muted-foreground mt-1 text-sm">
             Taxes paid on posted purchase vouchers and collected on posted sales
-            (net of returns). Requires connection to the cloud API.
+            (net of returns).
           </p>
         </div>
         {report && !loading && !periodError ? (

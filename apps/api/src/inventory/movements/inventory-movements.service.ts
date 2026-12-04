@@ -6,6 +6,11 @@ import type {
   InventoryMovementType,
   PaginatedInventoryMovements,
 } from "@blackbox/shared";
+import {
+  businessDateIso,
+  businessDayEndUtc,
+  businessDayStartUtc,
+} from "@blackbox/shared";
 import { Repository } from "typeorm";
 import { InventoryMovement } from "../../db/entities";
 import { FixedTenantContext } from "../common/fixed-tenant.context";
@@ -86,9 +91,9 @@ export class InventoryMovementsService {
     }
 
     const tenantId = this.fixedTenant.tenantId;
-    const from = new Date(`${dateFrom}T00:00:00.000Z`);
-    const toExclusive = new Date(`${dateTo}T00:00:00.000Z`);
-    toExclusive.setUTCDate(toExclusive.getUTCDate() + 1);
+    // created_at is UTC; the report uses store (PK) calendar days.
+    const from = new Date(businessDayStartUtc(dateFrom));
+    const toExclusive = new Date(new Date(businessDayEndUtc(dateTo)).getTime() + 1);
 
     const rows = await this.movements
       .createQueryBuilder("m")
@@ -134,7 +139,7 @@ export class InventoryMovementsService {
 
     for (const r of rows) {
       const item = this.toReportListItem(r);
-      const day = item.createdAt.slice(0, 10);
+      const day = businessDateIso(item.createdAt);
       const bucket = qtyByDay.get(day) ?? { inboundQty: 0, outboundQty: 0 };
       if (
         item.movementType === "PURCHASE_RECEIPT" ||

@@ -5,7 +5,7 @@ import type {
   ManagerDashboardSummary,
   OwnerBusinessOverview,
 } from "@blackbox/shared";
-import { formatMoney } from "@blackbox/shared";
+import { businessDateIso, formatMoney } from "@blackbox/shared";
 import { Card, CardContent, CardHeader, CardTitle } from "@blackbox/ui/card";
 import { cn } from "@blackbox/ui/lib/utils";
 import { Skeleton } from "@blackbox/ui/skeleton";
@@ -204,7 +204,7 @@ export function DashboardPage() {
           );
         } else {
           setCashierSummary({
-            date: new Date().toISOString().slice(0, 10),
+            date: businessDateIso(),
             totalSalesAmount: 0,
             nonFbrSalesAmount: 0,
             cashReceivedAmount: 0,
@@ -224,7 +224,7 @@ export function DashboardPage() {
 
         if (showManagerDashboard && user?.id) {
           const emptyManagerSummary = (): ManagerDashboardSummary => ({
-            date: new Date().toISOString().slice(0, 10),
+            date: businessDateIso(),
             tillCashCollectedAmount: 0,
             customerReturnCount: 0,
             drawerBalance: 0,

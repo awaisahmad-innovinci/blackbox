@@ -101,7 +101,6 @@ export function PurchaseOrdersListPage() {
     warehouseId,
     dateFrom,
     dateTo,
-    dataVersion,
   ]);
 
   useEffect(() => {
@@ -181,7 +180,25 @@ export function PurchaseOrdersListPage() {
         </Button>
       </div>
 
-      <ListFilterNav>
+      <ListFilterNav
+        onClear={
+          search !== "" ||
+          status !== "" ||
+          vendorId !== "" ||
+          warehouseId !== "" ||
+          dateFrom !== "" ||
+          dateTo !== ""
+            ? () => {
+                setSearch("");
+                setStatus("");
+                setVendorId("");
+                setWarehouseId("");
+                setDateFrom("");
+                setDateTo("");
+              }
+            : null
+        }
+      >
         <Input
           ref={searchRef}
           {...barcodeScanInputProps()}
@@ -201,7 +218,7 @@ export function PurchaseOrdersListPage() {
           <option value="">All statuses</option>
           {PURCHASE_ORDER_STATUSES.map((s) => (
             <option key={s} value={s}>
-              {s.replaceAll("_", " ")}
+              {s.charAt(0) + s.slice(1).toLowerCase().replaceAll("_", " ")}
             </option>
           ))}
         </select>
@@ -237,6 +254,8 @@ export function PurchaseOrdersListPage() {
           {...filterDateProps()}
           value={dateFrom}
           onChange={(e) => setDateFrom(e.target.value)}
+          aria-label="From date"
+          title="From date"
         />
         <Input
           type="date"
@@ -244,6 +263,8 @@ export function PurchaseOrdersListPage() {
           {...filterDateProps()}
           value={dateTo}
           onChange={(e) => setDateTo(e.target.value)}
+          aria-label="To date"
+          title="To date"
         />
       </ListFilterNav>
 

@@ -151,12 +151,19 @@ export function TillPage() {
         const rows = await loadTills({
           status: undefined,
         });
+        // Active tills, plus each cashier's latest closed till (only one that can
+        // be reopened) when they have no active till. Rows are newest first.
+        const hasActive = new Set(
+          rows.filter((row) => row.status !== "CLOSED").map((row) => row.userId),
+        );
+        const seenClosed = new Set<string>();
         setManagerItems(
-          rows.filter((row) =>
-            ["PENDING_APPROVAL", "OPEN", "CLOSED_LIMIT", "CLOSED"].includes(
-              row.status,
-            ),
-          ),
+          rows.filter((row) => {
+            if (row.status !== "CLOSED") return true;
+            if (hasActive.has(row.userId) || seenClosed.has(row.userId)) return false;
+            seenClosed.add(row.userId);
+            return true;
+          }),
         );
       }
       await loadHeldBillsCount();

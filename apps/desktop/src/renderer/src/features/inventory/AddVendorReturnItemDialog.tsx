@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { notify } from "@blackbox/ui/notify";
+import { usePickedRows } from "@renderer/lib/use-picked-rows";
 import { formatMoney } from "@blackbox/shared";
 import type { SellUnit, VendorReturnReason, VendorSku } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
@@ -101,6 +103,7 @@ export function AddVendorReturnItemDialog({
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<VendorSku[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const pickedRows = usePickedRows(results, selectedIds);
   const [adding, setAdding] = useState(false);
   const selectAllRef = useRef<HTMLInputElement>(null);
   const queryRef = useRef<HTMLInputElement>(null);
@@ -115,6 +118,7 @@ export function AddVendorReturnItemDialog({
 
   useEffect(() => {
     if (!open || !vendorId || !warehouseId) return;
+    let cancelled = false;
     const t = setTimeout(() => {
       void loadVendorSkus(vendorId, query, warehouseId)
         .then(async (rows) => {
@@ -128,11 +132,18 @@ export function AddVendorReturnItemDialog({
               ),
             })),
           );
-          setResults(withReturnable);
+          if (!cancelled) setResults(withReturnable);
         })
-        .catch(() => setResults([]));
+        .catch(() => {
+          if (cancelled) return;
+          setResults([]);
+          notify.error("Could not load SKUs for this vendor. Try again.");
+        });
     }, 200);
-    return () => clearTimeout(t);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
   }, [query, open, vendorId, warehouseId]);
 
   function isDisabled(row: VendorSku): boolean {
@@ -183,9 +194,7 @@ export function AddVendorReturnItemDialog({
   }
 
   async function onConfirm() {
-    const chosen = results.filter(
-      (r) => selectedIds.includes(r.id) && !isDisabled(r),
-    );
+    const chosen = pickedRows(isDisabled);
     if (chosen.length === 0) return;
 
     setAdding(true);
@@ -240,7 +249,7 @@ export function AddVendorReturnItemDialog({
               {...barcodeScanInputProps()}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search…"
+              placeholder="Product, SKU or barcode…"
               autoFocus
             />
           </div>

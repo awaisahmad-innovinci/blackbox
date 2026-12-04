@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { usePickedRows } from "@renderer/lib/use-picked-rows";
 import { formatMoney, formatSkuVariantSizeLabel } from "@blackbox/shared";
 import type { SkuSearchResult } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
@@ -47,6 +48,11 @@ export function AddSaleItemDialog({
     new Map(),
   );
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  // Keep the POS balance seen at pick time for rows from earlier searches.
+  const pickedRows = usePickedRows(results, selectedIds, (row) => {
+    const balance = posBalanceBySkuId.get(row.id);
+    return balance == null ? null : { ...row, quantityAvailable: balance };
+  });
   const [confirming, setConfirming] = useState(false);
   const queryRef = useRef<HTMLInputElement>(null);
   const confirmingRef = useRef(false);
@@ -62,19 +68,25 @@ export function AddSaleItemDialog({
 
   useEffect(() => {
     if (!open || !warehouseId) return;
-    const requested = query;
+    const requested = query.trim();
+    let cancelled = false;
     const t = setTimeout(() => {
       void loadSkuSearch(requested, warehouseId)
         .then((rows) => {
+          if (cancelled) return;
           setResults(rows);
           setResultsQuery(requested);
         })
         .catch(() => {
+          if (cancelled) return;
           setResults([]);
           setResultsQuery(requested);
         });
     }, 200);
-    return () => clearTimeout(t);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
   }, [query, open, warehouseId]);
 
   useEffect(() => {
@@ -83,13 +95,8 @@ export function AddSaleItemDialog({
     const row = results[0];
     if (!row || !posBalanceBySkuId.has(row.id)) return;
     const qty = posBalanceBySkuId.get(row.id) ?? 0;
-    if (qty <= 0) {
-      setSelectedIds((prev) => (prev.length === 0 ? prev : []));
-      return;
-    }
-    setSelectedIds((prev) =>
-      prev.length === 1 && prev[0] === row.id ? prev : [row.id],
-    );
+    if (qty <= 0) return;
+    setSelectedIds((prev) => (prev.includes(row.id) ? prev : [...prev, row.id]));
   }, [query, resultsQuery, results, posBalanceBySkuId]);
 
   useEffect(() => {
@@ -111,10 +118,6 @@ export function AddSaleItemDialog({
       );
       if (!cancelled) {
         setPosBalanceBySkuId(new Map(entries));
-        // #region agent log
-        const withQty = entries.filter(([, qty]) => qty > 0).length;
-        fetch("http://127.0.0.1:7686/ingest/ab68d8f7-59f7-4472-9baa-3354161bb732",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"abae79"},body:JSON.stringify({sessionId:"abae79",runId:"run1",hypothesisId:"E",location:"AddSaleItemDialog.tsx:balances",message:"pos lookup",data:{warehouseId,checked:entries.length,withQty},timestamp:Date.now()})}).catch(()=>{});
-        // #endregion
       }
     })();
     return () => {
@@ -180,9 +183,7 @@ export function AddSaleItemDialog({
   }
 
   async function onConfirm() {
-    const chosen = results.filter(
-      (r) => selectedIds.includes(r.id) && !isUnavailable(r),
-    );
+    const chosen = pickedRows(isUnavailable);
     await commitRows(chosen);
   }
 
@@ -254,7 +255,7 @@ export function AddSaleItemDialog({
                 event.preventDefault();
                 void addExactSearchHit(event.currentTarget.value);
               }}
-              placeholder="Search…"
+              placeholder="Product, SKU or barcode…"
               autoFocus
             />
           </div>

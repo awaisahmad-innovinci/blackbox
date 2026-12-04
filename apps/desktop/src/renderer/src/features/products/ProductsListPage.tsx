@@ -98,7 +98,6 @@ export function ProductsListPage() {
     status,
     brandId,
     categoryId,
-    dataVersion,
   ]);
 
   useEffect(() => {
@@ -157,12 +156,26 @@ export function ProductsListPage() {
         <Button onClick={() => navigate("/products/new")}>+ Add Product</Button>
       </div>
 
-      <ListFilterNav>
+      <ListFilterNav
+        onClear={
+          search !== "" ||
+          status !== "" ||
+          brandId !== "" ||
+          categoryId !== ""
+            ? () => {
+                setSearch("");
+                setStatus("");
+                setBrandId("");
+                setCategoryId("");
+              }
+            : null
+        }
+      >
         <Input
           ref={searchRef}
           {...barcodeScanInputProps()}
           className="max-w-xs"
-          placeholder="Search name, code, SKU…"
+          placeholder="Search name, SKU, barcode, brand…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />

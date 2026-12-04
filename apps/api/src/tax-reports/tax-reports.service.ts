@@ -9,6 +9,7 @@ import type {
 import {
   applyTaxReportCollectedTaxKind,
   applyTaxReportPaidTaxKind,
+  businessDayStartUtc,
 } from "@blackbox/shared";
 import { DataSource } from "typeorm";
 import { FixedTenantContext } from "../inventory/common/fixed-tenant.context";
@@ -20,6 +21,11 @@ function round4(n: number): number {
 function toNum(value: unknown): number {
   if (value == null || value === "") return 0;
   return Number(value);
+}
+
+/** Calendar day (UTC-midnight Date) → start of that store (PK) day, for timestamp columns. */
+function pkDayStart(day: Date): string {
+  return businessDayStartUtc(day.toISOString().slice(0, 10));
 }
 
 function dateRangeExclusiveEnd(dateTo: string): Date {
@@ -95,7 +101,12 @@ export class TaxReportsService {
     const vendorClause = vendorId
       ? "AND gr.vendor_id = $4"
       : "AND ($4::uuid IS NULL)";
-    const params: unknown[] = [tenantId, from, toExclusive, vendorId ?? null];
+    const params: unknown[] = [
+      tenantId,
+      pkDayStart(from),
+      pkDayStart(toExclusive),
+      vendorId ?? null,
+    ];
 
     const byVendorRows = await this.dataSource.query<ReceiptRow[]>(
       `
@@ -103,7 +114,7 @@ export class TaxReportsService {
         SELECT
           gr.id,
           gr.vendor_id,
-          to_char(gr.received_at AT TIME ZONE 'UTC', 'YYYY-MM') AS month,
+          to_char(gr.received_at AT TIME ZONE 'Asia/Karachi', 'YYYY-MM') AS month,
           gr.tax::numeric AS h_sale,
           gr.adv_tax::numeric AS h_adv,
           gr.gst::numeric AS h_gst,
@@ -143,7 +154,7 @@ export class TaxReportsService {
       WITH receipt_tax AS (
         SELECT
           gr.id,
-          to_char(gr.received_at AT TIME ZONE 'UTC', 'YYYY-MM') AS month,
+          to_char(gr.received_at AT TIME ZONE 'Asia/Karachi', 'YYYY-MM') AS month,
           gr.tax::numeric AS h_sale,
           gr.adv_tax::numeric AS h_adv,
           gr.gst::numeric AS h_gst,
@@ -252,7 +263,7 @@ export class TaxReportsService {
         AND posted_at >= $2
         AND posted_at < $3
       `,
-      [tenantId, from, toExclusive],
+      [tenantId, pkDayStart(from), pkDayStart(toExclusive)],
     );
 
     const [returnsRow] = await this.dataSource.query<

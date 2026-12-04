@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { formatMoney } from "@blackbox/shared";
+import { businessDateIso, formatMoney } from "@blackbox/shared";
 import { useLocation, useNavigate } from "react-router-dom";
 import type {
   InventoryOutDetail,
@@ -41,7 +41,7 @@ import { useNotifyError, useNotifySuccess } from "@blackbox/ui/notify";
 type DraftLine = DraftOutReturnLine;
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return businessDateIso();
 }
 
 function round4(n: number): number {

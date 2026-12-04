@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { escapeLike } from "@blackbox/shared";
 import { InjectRepository } from "@nestjs/typeorm";
 import type {
   EntityStatus,
@@ -85,7 +86,7 @@ export class SkusService {
       .take(50);
 
     if (q?.trim()) {
-      const term = `%${q.trim().toLowerCase()}%`;
+      const term = `%${escapeLike(q.trim().toLowerCase())}%`;
       qb.andWhere(
         `(LOWER(product.name) LIKE :term
           OR LOWER(sku.variant_name) LIKE :term

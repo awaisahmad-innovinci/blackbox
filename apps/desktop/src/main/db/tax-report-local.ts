@@ -1,5 +1,6 @@
 import {
   DEMO_STORE_TENANT_ID,
+  businessDayStartUtc,
   applyTaxReportCollectedTaxKind,
   applyTaxReportPaidTaxKind,
   type TaxReportCollectedFromCustomers,
@@ -41,7 +42,7 @@ function receiptTaxCte(vendorFilterSql: string): string {
         SELECT
           gr.id,
           gr.vendor_id,
-          strftime('%Y-%m', gr.received_at) AS month,
+          strftime('%Y-%m', gr.received_at, '+5 hours') AS month,
           gr.tax AS h_sale,
           coalesce(gr.adv_tax, 0) AS h_adv,
           gr.gst AS h_gst,
@@ -67,9 +68,10 @@ function loadPaidToVendorsLocal(
   vendorId?: string | null,
 ): TaxReportPaidToVendors {
   const db = getLocalDb();
-  const fromIso = `${dateFrom}T00:00:00.000Z`;
+  // Timestamps are UTC; the report uses store (PK) calendar days.
+  const fromIso = businessDayStartUtc(dateFrom);
   const toExclusive = dateRangeExclusiveEnd(dateTo);
-  const toExclusiveIso = toExclusive.toISOString();
+  const toExclusiveIso = businessDayStartUtc(toExclusive.toISOString().slice(0, 10));
 
   const vendorFilterSql = vendorId
     ? "AND gr.vendor_id = ?"
@@ -172,9 +174,10 @@ function loadCollectedFromCustomersLocal(
   dateTo: string,
 ): TaxReportCollectedFromCustomers {
   const db = getLocalDb();
-  const fromIso = `${dateFrom}T00:00:00.000Z`;
+  // Timestamps are UTC; the report uses store (PK) calendar days.
+  const fromIso = businessDayStartUtc(dateFrom);
   const toExclusive = dateRangeExclusiveEnd(dateTo);
-  const toExclusiveIso = toExclusive.toISOString();
+  const toExclusiveIso = businessDayStartUtc(toExclusive.toISOString().slice(0, 10));
   const toExclusiveDate = toExclusive.toISOString().slice(0, 10);
 
   const salesRow = db

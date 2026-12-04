@@ -268,6 +268,7 @@ declare global {
           returnId: string;
           userId: string;
           userName: string;
+          refundAmount?: number;
         }) => Promise<SaleReturnDetail>;
         completeSaleReturnWithSale: (input: {
           returnId: string;

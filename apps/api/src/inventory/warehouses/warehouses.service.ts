@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { escapeLike } from "@blackbox/shared";
 import { InjectRepository } from "@nestjs/typeorm";
 import type { EntityStatus, WarehouseListItem } from "@blackbox/shared";
 import { normalizeStoredText } from "@blackbox/shared";
@@ -33,7 +34,7 @@ export class WarehousesService {
 
     applyStatusFilter(qb, "w", query.status);
     if (query.q?.trim()) {
-      const term = `%${query.q.trim().toLowerCase()}%`;
+      const term = `%${escapeLike(query.q.trim().toLowerCase())}%`;
       qb.andWhere(
         "(LOWER(w.name) LIKE :term OR LOWER(w.code) LIKE :term OR LOWER(COALESCE(w.location, '')) LIKE :term)",
         { term },
