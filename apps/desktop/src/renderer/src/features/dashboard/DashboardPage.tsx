@@ -58,7 +58,7 @@ function MetricStrip({
   className?: string;
 }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-border/80 bg-border/70 shadow-[0_12px_32px_-18px_oklch(0.28_0.03_50/0.16)]">
+    <div className="overflow-hidden rounded-2xl border border-border/80 bg-border/70 shadow-[0_12px_32px_-18px_oklch(0.32_0.03_262/0.16)]">
       <div className={cn("grid gap-px", className)}>{children}</div>
     </div>
   );

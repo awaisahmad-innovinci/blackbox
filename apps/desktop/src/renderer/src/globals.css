@@ -4,7 +4,7 @@
 
 @layer components {
   .bb-panel {
-    @apply rounded-2xl border border-border/80 bg-card p-6 shadow-[0_12px_32px_-18px_oklch(0.28_0.03_50/0.16)];
+    @apply rounded-2xl border border-border/80 bg-card p-6 shadow-[0_12px_32px_-18px_oklch(0.32_0.03_262/0.16)];
   }
 
   /* Detail pages (vendor, PO, sale…): cards with a titled header bar and a tidy field grid. */
@@ -29,6 +29,18 @@
   }
   .bb-detail dd {
     @apply mt-1 font-medium;
+  }
+
+  /* Vendor profile only: shorter cards, two-column facts. */
+  .bb-detail.bb-vendor .bb-panel {
+    @apply p-4;
+  }
+  .bb-detail.bb-vendor .bb-panel > h2:first-child,
+  .bb-detail.bb-vendor .bb-panel > :first-child:has(> h2) {
+    @apply -mx-4 -mt-4 mb-3 px-4 py-2;
+  }
+  .bb-detail.bb-vendor .bb-panel dl {
+    @apply grid-cols-2 gap-x-4 gap-y-2 lg:grid-cols-2;
   }
 }
 

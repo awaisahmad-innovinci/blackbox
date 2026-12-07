@@ -398,7 +398,7 @@ export function VendorProfilePage() {
   }
 
   return (
-    <div className="bb-detail">
+    <div className="bb-detail bb-vendor">
       {error ? (
         <div
           role="alert"
@@ -452,95 +452,101 @@ export function VendorProfilePage() {
         )}
       </DetailHeader>
 
-      <section className="bb-panel space-y-3">
-        <h2 className="text-lg font-medium">Overview</h2>
-        <dl className="grid gap-3 sm:grid-cols-2 text-sm">
-          <div>
-            <dt className="text-muted-foreground">Vendor Name</dt>
-            <dd className="font-medium">{vendor.name}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Vendor Code</dt>
-            <dd className="font-medium">{vendor.vendorCode}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Group</dt>
-            <dd className="font-medium">{vendor.groupName ?? "—"}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Status</dt>
-            <dd className="font-medium capitalize">{vendor.status}</dd>
-          </div>
-        </dl>
-      </section>
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="grid items-start gap-4">
+          <section className="bb-panel space-y-3">
+            <h2 className="text-lg font-medium">Overview</h2>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+              <div>
+                <dt className="text-muted-foreground">Vendor Name</dt>
+                <dd className="font-medium">{vendor.name}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Vendor Code</dt>
+                <dd className="font-medium">{vendor.vendorCode}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Group</dt>
+                <dd className="font-medium">{vendor.groupName ?? "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Status</dt>
+                <dd className="font-medium capitalize">{vendor.status}</dd>
+              </div>
+            </dl>
+          </section>
 
-      <section className="bb-panel space-y-4">
-        <h2 className="text-lg font-medium">Contacts</h2>
-        <div className="grid gap-6 sm:grid-cols-2">
-          {contactBlock(vendor, "PRIMARY", "Primary Contact")}
-          {contactBlock(vendor, "OTHER", "Other Contact")}
-          {contactBlock(vendor, "MANAGER", "Manager")}
-          {contactBlock(vendor, "SALESPERSON", "Salesperson")}
+          <section className="bb-panel space-y-3">
+            <h2 className="text-lg font-medium">Address</h2>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+              <div className="col-span-2">
+                <dt className="text-muted-foreground">Address</dt>
+                <dd className="whitespace-pre-wrap font-medium">
+                  {vendor.address || "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">City</dt>
+                <dd className="font-medium">{vendor.city || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">State / Province</dt>
+                <dd className="font-medium">{vendor.state || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Country</dt>
+                <dd className="font-medium">{vendor.country || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Postal Code</dt>
+                <dd className="font-medium">{vendor.postalCode || "—"}</dd>
+              </div>
+            </dl>
+          </section>
         </div>
-      </section>
 
-      <section className="bb-panel space-y-3">
-        <h2 className="text-lg font-medium">Address</h2>
-        <dl className="grid gap-3 sm:grid-cols-2 text-sm">
-          <div className="sm:col-span-2">
-            <dt className="text-muted-foreground">Address</dt>
-            <dd className="whitespace-pre-wrap font-medium">
-              {vendor.address || "—"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">City</dt>
-            <dd className="font-medium">{vendor.city || "—"}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">State / Province</dt>
-            <dd className="font-medium">{vendor.state || "—"}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Country</dt>
-            <dd className="font-medium">{vendor.country || "—"}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Postal Code</dt>
-            <dd className="font-medium">{vendor.postalCode || "—"}</dd>
-          </div>
-        </dl>
-      </section>
+        <div className="grid items-start gap-4">
+          <section className="bb-panel space-y-3">
+            <h2 className="text-lg font-medium">Commercial Information</h2>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+              <div>
+                <dt className="text-muted-foreground">Sales Target</dt>
+                <dd className="font-medium tabular-nums">
+                  {vendor.salesTarget ?? "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Credit Limit</dt>
+                <dd className="font-medium tabular-nums">
+                  {vendor.creditLimit ?? "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Payment Terms</dt>
+                <dd className="font-medium">
+                  {vendor.paymentTerms
+                    ? PAYMENT_TERMS_LABELS[vendor.paymentTerms]
+                    : "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Tax Number</dt>
+                <dd className="font-medium">{vendor.taxNumber || "—"}</dd>
+              </div>
+            </dl>
+          </section>
 
-      <section className="bb-panel space-y-3">
-        <h2 className="text-lg font-medium">Commercial Information</h2>
-        <dl className="grid gap-3 sm:grid-cols-2 text-sm">
-          <div>
-            <dt className="text-muted-foreground">Sales Target</dt>
-            <dd className="font-medium tabular-nums">
-              {vendor.salesTarget ?? "—"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Credit Limit</dt>
-            <dd className="font-medium tabular-nums">
-              {vendor.creditLimit ?? "—"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Payment Terms</dt>
-            <dd className="font-medium">
-              {vendor.paymentTerms
-                ? PAYMENT_TERMS_LABELS[vendor.paymentTerms]
-                : "—"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Tax Number</dt>
-            <dd className="font-medium">{vendor.taxNumber || "—"}</dd>
-          </div>
-        </dl>
-      </section>
+          <section className="bb-panel space-y-3">
+            <h2 className="text-lg font-medium">Contacts</h2>
+            <div className="grid grid-cols-2 gap-3">
+              {contactBlock(vendor, "PRIMARY", "Primary Contact")}
+              {contactBlock(vendor, "OTHER", "Other Contact")}
+              {contactBlock(vendor, "MANAGER", "Manager")}
+              {contactBlock(vendor, "SALESPERSON", "Salesperson")}
+            </div>
+          </section>
+        </div>
+      </div>
 
       <section className="bb-panel space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
@@ -720,10 +726,10 @@ export function VendorProfilePage() {
         </div>
       </section>
 
-      <section className="bb-panel space-y-2">
-        <h2 className="text-lg font-medium">Purchase Orders</h2>
-        <p className="text-muted-foreground text-sm">Coming in a later phase.</p>
-      </section>
+      <p className="text-muted-foreground text-sm">
+        <span className="text-foreground font-semibold">Purchase Orders.</span> Coming
+        in a later phase.
+      </p>
 
       <AddVendorSkuDialog
         open={addSkuOpen && !createSkuProduct && !createProductOpen}

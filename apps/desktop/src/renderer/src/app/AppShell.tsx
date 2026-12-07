@@ -88,9 +88,9 @@ function signOutButtonLabel(
 
 function navItemClass(active: boolean): string {
   return cn(
-    "inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+    "inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-sm font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
     active
-      ? "bg-accent text-primary"
+      ? "bg-primary text-primary-foreground"
       : "text-muted-foreground hover:bg-muted hover:text-foreground",
   );
 }
