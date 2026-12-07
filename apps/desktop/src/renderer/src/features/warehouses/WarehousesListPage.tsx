@@ -150,7 +150,6 @@ export function WarehousesListPage() {
           <option value="all">All statuses</option>
           <option value="active">Active</option>
           <option value="inactive">Inactive</option>
-          <option value="deleted">Deleted</option>
         </select>
       </ListFilterNav>
 

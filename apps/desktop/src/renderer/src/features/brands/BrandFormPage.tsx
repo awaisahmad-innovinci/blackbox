@@ -21,7 +21,6 @@ export function BrandFormPage() {
     (id: string) => brandsApi.deactivate(id),
     [],
   );
-  const remove = useCallback((id: string) => brandsApi.delete(id), []);
   const restore = useCallback((id: string) => brandsApi.restore(id), []);
 
   return (
@@ -35,7 +34,6 @@ export function BrandFormPage() {
       create={create}
       update={update}
       deactivate={deactivate}
-      remove={remove}
       restore={restore}
     />
   );
