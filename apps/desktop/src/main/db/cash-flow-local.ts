@@ -1167,12 +1167,48 @@ export function getCashFlowLocal(input: {
     amount: roundMoney(num(row.amount)),
   }));
 
+  const ownerCashAddRows = input.seeAll
+    ? (db
+        .prepare(
+          `select id, recorded_at as at, recorded_by_user_id as user_id,
+                  recorded_by_name as user_name, amount
+           from owner_cash_entries
+           where tenant_id = @tenantId
+             and recorded_at >= @startIso
+             and recorded_at < @endIso
+           order by recorded_at desc`,
+        )
+        .all({
+          tenantId,
+          startIso: bounds.startIso,
+          endIso: bounds.endIso,
+        }) as {
+        id: string;
+        at: string;
+        user_id: string;
+        user_name: string;
+        amount: number;
+      }[])
+    : [];
+  const ownerCashAdds: CashMovementRow[] = ownerCashAddRows.map((row) => ({
+    id: row.id,
+    at: row.at,
+    kind: "owner_cash_added",
+    managerUserId: row.user_id,
+    managerName: row.user_name?.trim() || "Owner",
+    counterpartyName: "Owner",
+    ownerSide: "in",
+    managerSide: null,
+    amount: roundMoney(num(row.amount)),
+  }));
+
   const cashMovements = mergeCashMovementsLocal(
     collections,
     fundings,
     submissions,
     tillOpenings,
     tillInjections,
+    ownerCashAdds,
   );
 
   return {
@@ -1212,6 +1248,7 @@ function mergeCashMovementsLocal(
   submissions: CashMovementRow[],
   tillOpenings: CashMovementRow[],
   tillInjections: CashMovementRow[],
+  ownerCashAdds: CashMovementRow[],
 ): CashMovementRow[] {
   const fromCollections: CashMovementRow[] = collections.map((row) => ({
     id: row.id,
@@ -1231,6 +1268,7 @@ function mergeCashMovementsLocal(
     ...submissions,
     ...tillOpenings,
     ...tillInjections,
+    ...ownerCashAdds,
   ].sort((a, b) => b.at.localeCompare(a.at));
 }
 

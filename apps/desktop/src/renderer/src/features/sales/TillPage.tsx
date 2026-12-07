@@ -14,6 +14,7 @@ import {
   validateTillOpeningBalanceAmount,
 } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
+import { Lock, Minus, Plus, Undo2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -462,61 +463,37 @@ export function TillPage() {
             Cash in this till
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {showDrawerControls ? (
+        <div className="flex flex-wrap justify-end gap-2">
+          {canManageTill ? (
             <>
-              {/* <Button
-                variant="outline"
-                disabled={openingDrawer}
-                onClick={() => void onOpenDrawer()}
-              > */}
-                {/* {openingDrawer ? "Opening…" : "Open drawer"}
-              </Button> */}
-              {/* <Button
-                variant="outline"
-                onClick={() => setPrinterSettingsOpen(true)}
-              >
-                Printer settings
-              </Button> */}
-              {/* <Button
-                variant="outline"
-                onClick={() => setCardTerminalSettingsOpen(true)}
-              >
-                Card terminal
-              </Button> */}
-            </>
-          ) : null}
-          {canRefund ? (
-            <Button variant="outline" onClick={() => navigate("/sales/refund-return")}>
-              Cash Return
-            </Button>
-          ) : null}
-          {!canManageTill &&
-          session &&
-          (session.status === "OPEN" || session.status === "CLOSED_LIMIT") ? (
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => setCollectDialogOpen(true)}
-              >
-                Withdraw cash
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() =>
-                  setInjectDialog({
-                    tillId: session.id,
-                    tillName: session.tillName,
-                    currentCashBalance: session.currentCashBalance,
-                  })
-                }
-              >
-                Add cash
-              </Button>
+              {showDrawerControls ? (
+                <>
+                  {/* <Button
+                    variant="outline"
+                    disabled={openingDrawer}
+                    onClick={() => void onOpenDrawer()}
+                  > */}
+                    {/* {openingDrawer ? "Opening…" : "Open drawer"}
+                  </Button> */}
+                  {/* <Button
+                    variant="outline"
+                    onClick={() => setPrinterSettingsOpen(true)}
+                  >
+                    Printer settings
+                  </Button> */}
+                  {/* <Button
+                    variant="outline"
+                    onClick={() => setCardTerminalSettingsOpen(true)}
+                  >
+                    Card terminal
+                  </Button> */}
+                </>
+              ) : null}
+              {canRefund ? (
+                <Button variant="outline" onClick={() => navigate("/sales/refund-return")}>
+                  Cash Return
+                </Button>
+              ) : null}
             </>
           ) : null}
           <Button variant="outline" onClick={() => navigate("/sales/new")}>
@@ -556,16 +533,57 @@ export function TillPage() {
             ) : null}
           </div>
 
-          {!canManageTill && session.status === "OPEN" ? (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => setCloseDialogOpen(true)}
-              >
-                Close till
-              </Button>
+          {!canManageTill ? (
+            <div className="flex flex-nowrap gap-2 overflow-x-auto">
+              {session.status === "OPEN" || session.status === "CLOSED_LIMIT" ? (
+                <>
+                  <Button
+                    type="button"
+                    className="bg-amber-500 text-amber-950 hover:bg-amber-600"
+                    disabled={busy}
+                    onClick={() => setCollectDialogOpen(true)}
+                  >
+                    <Minus />
+                    Withdraw cash
+                  </Button>
+                  <Button
+                    type="button"
+                    className="bg-emerald-600 text-white hover:bg-emerald-700"
+                    disabled={busy}
+                    onClick={() =>
+                      setInjectDialog({
+                        tillId: session.id,
+                        tillName: session.tillName,
+                        currentCashBalance: session.currentCashBalance,
+                      })
+                    }
+                  >
+                    <Plus />
+                    Add cash
+                  </Button>
+                </>
+              ) : null}
+              {canRefund ? (
+                <Button
+                  type="button"
+                  className="bg-orange-600 text-white hover:bg-orange-700"
+                  onClick={() => navigate("/sales/refund-return")}
+                >
+                  <Undo2 />
+                  Cash Return
+                </Button>
+              ) : null}
+              {session.status === "OPEN" ? (
+                <Button
+                  type="button"
+                  className="bg-red-600 text-white hover:bg-red-700"
+                  disabled={busy}
+                  onClick={() => setCloseDialogOpen(true)}
+                >
+                  <Lock />
+                  Close till
+                </Button>
+              ) : null}
             </div>
           ) : null}
 
@@ -617,9 +635,25 @@ export function TillPage() {
               Rs {formatMoney(latestClosedSession.currentCashBalance)}
             </p>
           </div>
-          <Button disabled={busy} onClick={() => setReopenDialogOpen(true)}>
-            Open till
-          </Button>
+          <div className="flex flex-nowrap gap-2 overflow-x-auto">
+            {canRefund ? (
+              <Button
+                type="button"
+                className="bg-orange-600 text-white hover:bg-orange-700"
+                onClick={() => navigate("/sales/refund-return")}
+              >
+                <Undo2 />
+                Cash Return
+              </Button>
+            ) : null}
+            <Button
+              className="bg-emerald-600 text-white hover:bg-emerald-700"
+              disabled={busy}
+              onClick={() => setReopenDialogOpen(true)}
+            >
+              Open till
+            </Button>
+          </div>
         </div>
       ) : null}
 
@@ -629,9 +663,25 @@ export function TillPage() {
           <p className="text-muted-foreground text-sm">
             Ask a manager to approve with their authentication code. The opening balance comes from that manager&apos;s drawer.
           </p>
-          <Button disabled={busy} onClick={() => setOpenDialogOpen(true)}>
-            Open till
-          </Button>
+          <div className="flex flex-nowrap gap-2 overflow-x-auto">
+            {canRefund ? (
+              <Button
+                type="button"
+                className="bg-orange-600 text-white hover:bg-orange-700"
+                onClick={() => navigate("/sales/refund-return")}
+              >
+                <Undo2 />
+                Cash Return
+              </Button>
+            ) : null}
+            <Button
+              className="bg-emerald-600 text-white hover:bg-emerald-700"
+              disabled={busy}
+              onClick={() => setOpenDialogOpen(true)}
+            >
+              Open till
+            </Button>
+          </div>
         </div>
       ) : null}
 

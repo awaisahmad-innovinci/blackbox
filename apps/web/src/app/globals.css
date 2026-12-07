@@ -15,7 +15,7 @@
   }
 
   .bb-surface {
-    @apply rounded-2xl border border-border/80 bg-card shadow-[0_12px_32px_-18px_oklch(0.28_0.03_50/0.16)];
+    @apply rounded-2xl border border-border/80 bg-card shadow-[0_12px_32px_-18px_oklch(0.32_0.03_262/0.16)];
   }
 
   .bb-auth-canvas {
