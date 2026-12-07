@@ -823,7 +823,10 @@ export function getManagerDashboardSummaryLocal(
     seeAll,
   });
   const own = drawers.find((row) => row.managerUserId === userId);
-  const cashSubmissionsToday = listDrawerSubmissionsTodayLocal();
+  const submissionsTodayAll = listDrawerSubmissionsTodayLocal();
+  const cashSubmissionsToday = seeAll
+    ? submissionsTodayAll
+    : submissionsTodayAll.filter((row) => row.managerUserId === userId);
   const cashSubmittedToday = roundMoney(
     cashSubmissionsToday.reduce((sum, row) => sum + row.amount, 0),
   );
