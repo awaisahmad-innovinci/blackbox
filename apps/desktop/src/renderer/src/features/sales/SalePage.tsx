@@ -27,7 +27,20 @@ import {
 } from "@renderer/components/form-enter-nav";
 import { ScanBarcodePanel } from "@renderer/components/scan-barcode-panel";
 import { Button } from "@blackbox/ui/button";
-import { ScanBarcode } from "lucide-react";
+import {
+  Banknote,
+  Check,
+  CreditCard,
+  Gift,
+  History,
+  Pause,
+  Plus,
+  ScanBarcode,
+  SlidersHorizontal,
+  Split,
+  Trash2,
+  User,
+} from "lucide-react";
 import { Input } from "@blackbox/ui/input";
 import { Label } from "@blackbox/ui/label";
 import {
@@ -2277,65 +2290,65 @@ export function SalePage() {
           <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1">
             <Button
               type="button"
-              variant="outline"
-              size="sm"
+              className="bg-blue-600 text-white hover:bg-blue-700"
               disabled={!warehouseId || itemOpen || scanBusy || tillBlocked}
               onClick={() => setItemOpen(true)}
             >
+              <Plus />
               Add item (F1)
             </Button>
             <Button
               type="button"
-              variant="outline"
-              size="sm"
+              className="bg-purple-600 text-white hover:bg-purple-700"
               disabled={
                 !warehouseId || itemOpen || focItemOpen || scanBusy || tillBlocked
               }
               onClick={() => setFocItemOpen(true)}
             >
+              <Gift />
               Add FOC (F2)
             </Button>
             <Button
               type="button"
-              variant="outline"
-              size="sm"
+              className="bg-red-600 text-white hover:bg-red-700"
               disabled={lines.length === 0}
               onClick={() => setRemoveScanOpen(true)}
             >
+              <Trash2 />
               Remove item (F3)
             </Button>
             <Button
               type="button"
-              variant="outline"
-              size="sm"
+              className="bg-amber-500 text-amber-950 hover:bg-amber-600"
               disabled={lines.length === 0}
               onClick={() => setAdjustScanOpen(true)}
             >
+              <SlidersHorizontal />
               Adjust qty (F4)
             </Button>
             <Button
               type="button"
-              variant="outline"
-              size="sm"
+              className="bg-slate-600 text-white hover:bg-slate-700"
               disabled={!canHold || holding}
               onClick={() => void onHoldBill()}
             >
+              <Pause />
               {holding ? "Holding…" : "Hold (F5)"}
             </Button>
             <Button
               type="button"
-              variant="outline"
-              size="sm"
+              className="bg-teal-600 text-white hover:bg-teal-700"
               onClick={() => navigate("/sales/held")}
             >
+              <History />
               Held bills (F6)
             </Button>
             <Button
               type="button"
-              variant="ghost"
-              size="sm"
+              className="bg-zinc-200 text-zinc-800 hover:bg-zinc-300"
               onClick={() => setShowCustomerField((v) => !v)}
             >
+              <User />
               {showCustomerField ? "Hide customer" : "Customer"}
             </Button>
           </div>
@@ -2462,7 +2475,7 @@ export function SalePage() {
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="h-8 w-8"
+                          className="h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700"
                           aria-label="Remove line"
                           onClick={() => {
                             void removeBillLine(line, { confirm: true });
@@ -2601,32 +2614,38 @@ export function SalePage() {
                     <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"
-                        variant={
-                          paymentMode === "cash" ? "default" : "outline"
-                        }
-                        size="sm"
+                        className={cn(
+                          "bg-emerald-600 text-white hover:bg-emerald-700",
+                          paymentMode === "cash" &&
+                            "ring-2 ring-offset-2 ring-offset-background ring-foreground",
+                        )}
                         onClick={() => selectPaymentMode("cash")}
                       >
+                        <Banknote />
                         Cash (F7)
                       </Button>
                       <Button
                         type="button"
-                        variant={
-                          paymentMode === "card" ? "default" : "outline"
-                        }
-                        size="sm"
+                        className={cn(
+                          "bg-blue-900 text-white hover:bg-blue-950",
+                          paymentMode === "card" &&
+                            "ring-2 ring-offset-2 ring-offset-background ring-foreground",
+                        )}
                         onClick={() => selectPaymentMode("card")}
                       >
+                        <CreditCard />
                         Card (F8)
                       </Button>
                       <Button
                         type="button"
-                        variant={
-                          paymentMode === "split" ? "default" : "outline"
-                        }
-                        size="sm"
+                        className={cn(
+                          "bg-orange-600 text-white hover:bg-orange-700",
+                          paymentMode === "split" &&
+                            "ring-2 ring-offset-2 ring-offset-background ring-foreground",
+                        )}
                         onClick={() => selectPaymentMode("split")}
                       >
+                        <Split />
                         Split (F9)
                       </Button>
                     </div>
@@ -2781,10 +2800,11 @@ export function SalePage() {
             <Button
               type="button"
               size="lg"
-              className="w-full"
+              className="w-full bg-emerald-700 text-white hover:bg-emerald-800"
               disabled={saving || !canPost}
               onClick={() => void onConfirm()}
             >
+              <Check />
               {saving ? "Posting…" : "Post sale (F10)"}
             </Button>
           </div>
