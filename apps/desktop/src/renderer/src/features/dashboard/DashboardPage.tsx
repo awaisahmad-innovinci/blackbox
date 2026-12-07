@@ -674,7 +674,7 @@ export function DashboardPage() {
                     label="Returns issued (today)"
                     loading={loading}
                     value={managerSummary?.customerReturnCount ?? "—"}
-                    hint="Pending and completed return vouchers today"
+                    hint="Pending and completed return vouchers you issued today"
                   />
                 )}
               </MetricStrip>
