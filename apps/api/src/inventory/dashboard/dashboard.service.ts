@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { escapeLike } from "@blackbox/shared";
 import { InjectRepository } from "@nestjs/typeorm";
 import type {
+  CashSubmissionToday,
   CashierTillBalance,
   DashboardSummary,
   ManagerDashboardSummary,
@@ -36,6 +37,18 @@ function toNum(value: string | number | null | undefined): number {
 
 function roundMoney(value: number): number {
   return Math.round(value * 10000) / 10000;
+}
+
+function scopeCashSubmissionsToday(
+  rows: CashSubmissionToday[],
+  userId: string,
+  seeAll: boolean,
+): CashSubmissionToday[] {
+  return seeAll ? rows : rows.filter((row) => row.managerUserId === userId);
+}
+
+function sumCashSubmissionsToday(rows: CashSubmissionToday[]): number {
+  return roundMoney(rows.reduce((sum, row) => sum + row.amount, 0));
 }
 
 function businessToday(): string {
@@ -182,13 +195,16 @@ export class DashboardService {
       seeAll,
     );
     const own = drawers.find((row) => row.managerUserId === userId);
-    const cashSubmissionsToday = await this.cashFlow.submissionsToday(
+    const submissionsTodayAll = await this.cashFlow.submissionsToday(
       tenantId,
       today,
     );
-    const cashSubmittedToday = roundMoney(
-      cashSubmissionsToday.reduce((sum, row) => sum + row.amount, 0),
+    const cashSubmissionsToday = scopeCashSubmissionsToday(
+      submissionsTodayAll,
+      userId,
+      seeAll,
     );
+    const cashSubmittedToday = sumCashSubmissionsToday(cashSubmissionsToday);
     const cashierTills = await this.listCashierTills(tenantId);
     const ownerCashBalance = seeAll
       ? await this.cashFlow.ownerCashBalance(tenantId, userId)
@@ -262,7 +278,7 @@ export class DashboardService {
         .getRawOne<{ count: string; total: string }>(),
       this.listCashierTills(tenantId),
       this.cashFlow.drawerBalances(tenantId, userId, "", true),
-      this.cashFlow.submissionsByManager(tenantId),
+      this.cashFlow.submissionsToday(tenantId, today),
       this.cashFlow.pendingOwnerPayments(tenantId, userId, true),
       this.products.count({ where: { tenantId } }),
       this.stock
