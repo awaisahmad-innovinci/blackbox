@@ -86,7 +86,8 @@ export type CashMovementKind =
   | "till_opening"
   | "till_cash_injection"
   | "drawer_funding"
-  | "drawer_submission";
+  | "drawer_submission"
+  | "owner_cash_added";
 
 export interface CashMovementRow {
   id: string;
@@ -177,6 +178,89 @@ export interface CashFlowReport {
   pendingOwnerPayments: PendingOwnerPaymentRow[];
   /** Running owner drawer. Zero unless the viewer is the owner. Not limited to the report dates. */
   ownerCashBalance: number;
+}
+
+/**
+ * Net drawer balances for the report's date range, derived from the same rows
+ * the Cash movements and Expenses tables show (no carry-over from before the
+ * range). Pending submissions are not in the movements list, so they are not
+ * counted here.
+ */
+export function periodDrawerBalances(
+  report: Pick<CashFlowReport, "cashMovements" | "expenses">,
+  options: { seeAll: boolean; viewerUserId: string; viewerName: string },
+): { drawers: ManagerDrawerBalance[]; ownerBalance: number } {
+  const { seeAll, viewerUserId, viewerName } = options;
+  const parts = new Map<
+    string,
+    {
+      name: string;
+      openingFloat: number;
+      collected: number;
+      expenses: number;
+      tillFloats: number;
+      submitted: number;
+    }
+  >();
+  const touch = (id: string, name: string) => {
+    const current = parts.get(id) ?? {
+      name: name.trim() || "Manager",
+      openingFloat: 0,
+      collected: 0,
+      expenses: 0,
+      tillFloats: 0,
+      submitted: 0,
+    };
+    if (current.name === "Manager" && name.trim()) current.name = name.trim();
+    parts.set(id, current);
+    return current;
+  };
+
+  let ownerIn = 0;
+  let ownerOut = 0;
+  for (const row of report.cashMovements) {
+    if (row.ownerSide === "in") ownerIn += row.amount;
+    if (row.ownerSide === "out") ownerOut += row.amount;
+    if (row.kind === "owner_cash_added") continue;
+    const manager = touch(row.managerUserId, row.managerName);
+    if (row.kind === "till_collection") manager.collected += row.amount;
+    else if (row.kind === "drawer_funding") manager.openingFloat += row.amount;
+    else if (row.kind === "drawer_submission") manager.submitted += row.amount;
+    else if (row.kind === "till_opening" || row.kind === "till_cash_injection") {
+      manager.tillFloats += row.amount;
+    }
+  }
+
+  let ownerExpenses = 0;
+  for (const row of report.expenses) {
+    if (seeAll && row.managerUserId === viewerUserId) {
+      ownerExpenses += row.amount;
+      continue;
+    }
+    touch(row.managerUserId, row.managerName).expenses += row.amount;
+  }
+
+  if (!seeAll && viewerUserId && !parts.has(viewerUserId)) {
+    touch(viewerUserId, viewerName);
+  }
+
+  const drawers = [...parts.entries()]
+    .map(([managerUserId, row]) => ({
+      managerUserId,
+      managerName: row.name,
+      openingFloat: roundMoney4(row.openingFloat),
+      collected: roundMoney4(row.collected),
+      expenses: roundMoney4(row.expenses),
+      tillFloats: roundMoney4(row.tillFloats),
+      submitted: roundMoney4(row.submitted),
+      balance: managerDrawerBalance(row),
+    }))
+    .sort((a, b) => a.managerName.localeCompare(b.managerName));
+
+  return {
+    drawers,
+    ownerBalance: seeAll ? roundMoney4(ownerIn - ownerOut - ownerExpenses) : 0,
+  };
 }
 
 export interface RecordCashExpenseRequest {

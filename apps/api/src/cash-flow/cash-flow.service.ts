@@ -148,6 +148,7 @@ export class CashFlowService {
       pendingOwnerPayments,
       tillOpenings,
       tillInjections,
+      ownerCashAdds,
     ] = await Promise.all([
         this.cashierCash(user.tenantId, bounds.from, bounds.to, bounds.startIso, bounds.endIso),
         this.collections(user.tenantId, user.userId, seeAll, bounds.startIso, bounds.endIso),
@@ -158,6 +159,9 @@ export class CashFlowService {
         this.pendingOwnerPayments(user.tenantId, user.userId, seeAll),
         this.tillOpenings(user.tenantId, user.userId, seeAll, bounds.startIso, bounds.endIso),
         this.tillInjections(user.tenantId, user.userId, seeAll, bounds.startIso, bounds.endIso),
+        seeAll
+          ? this.ownerCashAdds(user.tenantId, bounds.startIso, bounds.endIso)
+          : Promise.resolve([] as CashMovementRow[]),
       ]);
     const cashMovements = this.mergeCashMovements(
       collections,
@@ -165,6 +169,7 @@ export class CashFlowService {
       submissions,
       tillOpenings,
       tillInjections,
+      ownerCashAdds,
     );
     return {
       periodFrom: bounds.from,
@@ -1144,12 +1149,52 @@ export class CashFlowService {
     }));
   }
 
+  private async ownerCashAdds(
+    tenantId: string,
+    startIso: string,
+    endIso: string,
+  ): Promise<CashMovementRow[]> {
+    const rows = await this.dataSource.query<
+      {
+        id: string;
+        recorded_at: Date;
+        recorded_by_user_id: string;
+        recorded_by_name: string;
+        amount: string;
+      }[]
+    >(
+      `select e.id,
+              e.recorded_at,
+              e.recorded_by_user_id,
+              coalesce(nullif(trim(e.recorded_by_name), ''), 'Owner') as recorded_by_name,
+              e.amount
+       from owner_cash_entries e
+       where e.tenant_id = $1
+         and e.recorded_at >= $2::timestamptz
+         and e.recorded_at < $3::timestamptz
+       order by e.recorded_at desc`,
+      [tenantId, startIso, endIso],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      at: new Date(row.recorded_at).toISOString(),
+      kind: "owner_cash_added" as const,
+      managerUserId: row.recorded_by_user_id,
+      managerName: row.recorded_by_name,
+      counterpartyName: "Owner",
+      ownerSide: "in" as const,
+      managerSide: null,
+      amount: roundMoney(num(row.amount)),
+    }));
+  }
+
   private mergeCashMovements(
     collections: CashCollectionRow[],
     fundings: CashMovementRow[],
     submissions: CashMovementRow[],
     tillOpenings: CashMovementRow[],
     tillInjections: CashMovementRow[],
+    ownerCashAdds: CashMovementRow[],
   ): CashMovementRow[] {
     const fromCollections: CashMovementRow[] = collections.map((row) => ({
       id: row.id,
@@ -1169,6 +1214,7 @@ export class CashFlowService {
       ...submissions,
       ...tillOpenings,
       ...tillInjections,
+      ...ownerCashAdds,
     ].sort((a, b) => b.at.localeCompare(a.at));
   }
 

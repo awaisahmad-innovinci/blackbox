@@ -429,6 +429,7 @@ export {
   expenseOverDrawerMessage,
   tillWithdrawalKind,
   managerDrawerBalance,
+  periodDrawerBalances,
   tillOpeningExceedsDrawer,
   tillOpeningExceedsDrawerMessage,
   businessPeriodBounds,

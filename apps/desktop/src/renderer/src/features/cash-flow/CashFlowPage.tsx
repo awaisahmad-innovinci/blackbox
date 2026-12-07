@@ -6,6 +6,7 @@ import {
   expenseExceedsDrawer,
   expenseOverDrawerMessage,
   formatMoney,
+  periodDrawerBalances,
   type CashExpenseCategory,
   type CashFlowReport,
   type CashMovementKind,
@@ -83,6 +84,7 @@ function cashMovementEventLabel(
   if (kind === "till_cash_injection") return "Add cash to till";
   if (kind === "drawer_funding") return "Give cash to manager";
   if (kind === "drawer_submission") return "Submit to owner";
+  if (kind === "owner_cash_added") return "Owner added cash";
   return kind;
 }
 
@@ -578,40 +580,79 @@ export function CashFlowPage() {
 
   const ownerDisplayName =
     user?.fullName?.trim() || user?.username || "Owner";
+  // Balance = net of the Cash movements and Expenses tables for the selected dates.
+  // "Current drawer" is the live running balance that the actions below use.
+  const periodBalances = periodDrawerBalances(
+    {
+      cashMovements: report?.cashMovements ?? [],
+      expenses: report?.expenses ?? [],
+    },
+    {
+      seeAll,
+      viewerUserId: user?.id ?? "",
+      viewerName: ownerDisplayName,
+    },
+  );
+  const balanceDrawers = periodBalances.drawers;
+  const balanceOwnerCash = periodBalances.ownerBalance;
+  const currentOwnerCash = report?.ownerCashBalance ?? 0;
+  const currentDrawerBalance = (managerUserId: string): number =>
+    report?.drawers.find((row) => row.managerUserId === managerUserId)
+      ?.balance ?? 0;
   const drawerBalanceRows: DrawerBalanceTableRow[] = [];
   if (seeAll && user) {
     drawerBalanceRows.push({
       kind: "owner",
       designation: "Owner",
       name: ownerDisplayName,
-      balance: money(report?.ownerCashBalance ?? 0),
+      balance: money(balanceOwnerCash),
+      current: money(currentOwnerCash),
     });
   }
-  for (const drawer of report?.drawers ?? []) {
+  for (const drawer of balanceDrawers) {
     drawerBalanceRows.push({
       kind: "manager",
       designation: "Manager",
       name: drawer.managerName,
       balance: money(drawer.balance),
+      current: money(currentDrawerBalance(drawer.managerUserId)),
       managerUserId: drawer.managerUserId,
+    });
+  }
+  // Managers with live cash but no activity in the range still show their current drawer.
+  for (const live of report?.drawers ?? []) {
+    if (balanceDrawers.some((row) => row.managerUserId === live.managerUserId)) {
+      continue;
+    }
+    drawerBalanceRows.push({
+      kind: "manager",
+      designation: "Manager",
+      name: live.managerName,
+      balance: money(0),
+      current: money(live.balance),
+      managerUserId: live.managerUserId,
     });
   }
   // New managers have no cash records yet: still list them so the owner can give cash.
   if (seeAll) {
     for (const manager of managers) {
-      if (report?.drawers.some((row) => row.managerUserId === manager.id)) continue;
+      if (drawerBalanceRows.some((row) => row.kind === "manager" && row.managerUserId === manager.id)) continue;
       drawerBalanceRows.push({
         kind: "manager",
         designation: "Manager",
         name: manager.fullName.trim() || manager.username,
         balance: money(0),
+        current: money(0),
         managerUserId: manager.id,
       });
     }
   }
 
   const drawerBalanceSubtotal =
-    (seeAll ? (report?.ownerCashBalance ?? 0) : 0) +
+    (seeAll ? balanceOwnerCash : 0) +
+    balanceDrawers.reduce((sum, drawer) => sum + drawer.balance, 0);
+  const drawerCurrentSubtotal =
+    (seeAll ? currentOwnerCash : 0) +
     (report?.drawers ?? []).reduce((sum, drawer) => sum + drawer.balance, 0);
 
   const cashMovementsAll = report?.cashMovements ?? [];
@@ -740,7 +781,8 @@ export function CashFlowPage() {
         <div>
           <h2 className="text-lg font-medium">Drawer balance</h2>
           <p className="text-muted-foreground text-xs">
-            All time. The date filter changes the lists below, not this balance.
+            Balance is the net of Cash movements and Expenses for the selected
+            dates. Current drawer is the running balance right now.
           </p>
         </div>
         {seeAll ? (
@@ -776,6 +818,7 @@ export function CashFlowPage() {
           loading={loading}
           empty="No drawer activity yet."
           balanceSubtotal={drawerBalanceSubtotal}
+          currentSubtotal={drawerCurrentSubtotal}
         />
         {ownerCashError ? (
           <p className="text-destructive text-sm" role="alert">
@@ -942,6 +985,9 @@ export function CashFlowPage() {
               <option value="till_cash_injection">Add cash</option>
               <option value="drawer_funding">Give cash</option>
               <option value="drawer_submission">Submit to owner</option>
+              {seeAll ? (
+                <option value="owner_cash_added">Owner added cash</option>
+              ) : null}
             </select>
           </label>
           {seeAll ? (
@@ -1138,12 +1184,14 @@ type DrawerBalanceTableRow =
       designation: string;
       name: string;
       balance: string;
+      current: string;
     }
   | {
       kind: "manager";
       designation: string;
       name: string;
       balance: string;
+      current: string;
       managerUserId: string;
     };
 
@@ -1168,6 +1216,7 @@ function DrawerBalanceTable({
   empty,
   loading,
   balanceSubtotal,
+  currentSubtotal,
 }: {
   rows: DrawerBalanceTableRow[];
   seeAll: boolean;
@@ -1189,9 +1238,15 @@ function DrawerBalanceTable({
   empty: string;
   loading: boolean;
   balanceSubtotal: number;
+  currentSubtotal: number;
 }) {
   const showActionsColumn = seeAll || managerCanSubmit;
-  const labeledColumns = ["Designation", "Name", "Balance"] as const;
+  const labeledColumns = [
+    "Designation",
+    "Name",
+    "Closing Balance",
+    "Current drawer",
+  ] as const;
   if (loading) {
     return <p className="text-muted-foreground text-sm">Loading…</p>;
   }
@@ -1206,7 +1261,7 @@ function DrawerBalanceTable({
             {labeledColumns.map((column) => (
               <th
                 key={column}
-                className={`px-3 py-2 font-medium ${column === "Balance" ? "text-right" : ""}`}
+                className={`px-3 py-2 font-medium ${column === "Closing Balance" || column === "Current drawer" ? "text-right" : ""}`}
               >
                 {column}
               </th>
@@ -1231,6 +1286,9 @@ function DrawerBalanceTable({
               <td className="px-3 py-2">{row.name}</td>
               <td className="px-3 py-2 text-right font-medium tabular-nums">
                 {row.balance}
+              </td>
+              <td className="px-3 py-2 text-right tabular-nums">
+                {row.current}
               </td>
               {showActionsColumn ? (
                 <td className="px-3 py-2">
@@ -1316,6 +1374,9 @@ function DrawerBalanceTable({
             <td className="px-3 py-2 text-muted-foreground">—</td>
             <td className="px-3 py-2 text-right font-medium tabular-nums">
               {money(balanceSubtotal)}
+            </td>
+            <td className="px-3 py-2 text-right tabular-nums">
+              {money(currentSubtotal)}
             </td>
             {showActionsColumn ? <td className="px-3 py-2" /> : null}
           </tr>
