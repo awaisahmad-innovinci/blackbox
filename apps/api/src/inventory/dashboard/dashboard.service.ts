@@ -152,6 +152,7 @@ export class DashboardService {
         statuses: ["PENDING", "COMPLETED"],
       })
       .andWhere("r.return_date = :today", { today })
+      .andWhere("COALESCE(r.issued_by, r.processed_by) = :userId", { userId })
       .getCount();
 
     const [salesRow, paymentRows, refundRow] = await Promise.all([

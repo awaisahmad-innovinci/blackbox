@@ -812,9 +812,10 @@ export function getManagerDashboardSummaryLocal(
        from sale_returns
        where tenant_id = @tenantId
          and status in ('PENDING', 'COMPLETED')
-         and return_date = @today`,
+         and return_date = @today
+         and coalesce(issued_by, processed_by) = @userId`,
     )
-    .get({ tenantId, today }) as { cnt: number };
+    .get({ tenantId, today, userId }) as { cnt: number };
 
   const tillCashCollectedAmount = roundMoney(Number(tillRow.amount));
   const drawers = listDrawerBalancesLocal({
