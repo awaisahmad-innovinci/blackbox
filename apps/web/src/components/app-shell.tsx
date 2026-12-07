@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { importantPageName, type Permission } from "@blackbox/shared";
-import { createActivityLog } from "@/lib/activity-logs-api";
+import { useEffect, useState, type ReactNode } from "react";
+import type { Permission } from "@blackbox/shared";
 import {
   LayoutDashboard,
   Users,
@@ -180,21 +179,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [onboardingChecked, setOnboardingChecked] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
-
-  // Activity log: "Ali opened the Users page" (important pages only, once per open).
-  const lastLoggedPath = useRef<string | null>(null);
-  useEffect(() => {
-    const page = importantPageName(pathname);
-    if (!page || !user || lastLoggedPath.current === pathname) return;
-    lastLoggedPath.current = pathname;
-    const actorName = user.fullName?.trim() || user.username;
-    void createActivityLog({
-      eventType: "page.viewed",
-      actorUserId: user.id,
-      summary: `${actorName} opened the ${page} page`,
-      metadata: { path: pathname, app: "web" },
-    }).catch(() => undefined);
-  }, [pathname, user]);
 
   useEffect(() => {
     if (status === "anonymous") {

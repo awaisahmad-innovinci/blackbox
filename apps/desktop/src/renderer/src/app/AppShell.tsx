@@ -11,8 +11,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@blackbox/ui/dropdown-menu";
-import { importantPageName } from "@blackbox/shared";
-import { logActivityEvent } from "@renderer/lib/api/activity-logs";
 import { useSession } from "@renderer/lib/session/context";
 import {
   enqueueMasterDataLocalSync,
@@ -113,24 +111,6 @@ export function AppShell() {
     retryInitialDeviceSync,
     initialBootstrapIncomplete,
   } = useSession();
-
-  // Activity log: "Ali opened the Tax report page" (important pages only, once per open).
-  const lastLoggedPath = useRef<string | null>(null);
-  useEffect(() => {
-    const page = importantPageName(location.pathname);
-    if (!page || !user || lastLoggedPath.current === location.pathname) return;
-    lastLoggedPath.current = location.pathname;
-    const actorName = user.fullName?.trim() || user.username;
-    void logActivityEvent(
-      {
-        eventType: "page.viewed",
-        actorUserId: user.id,
-        summary: `${actorName} opened the ${page} page`,
-        metadata: { path: location.pathname, app: "desktop" },
-      },
-      { actorName },
-    ).catch(() => undefined);
-  }, [location.pathname, user]);
   const sync = useSyncStatus();
   const appVersion = useAppVersion();
   const catalog = useCatalogSync();

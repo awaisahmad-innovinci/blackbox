@@ -162,31 +162,3 @@ export const ACTIVITY_LOG_EVENT_LABELS: Record<ActivityLogEventType, string> = {
   ...EXTRA_ACTIVITY_LOG_EVENTS,
   ...CRUD_ACTIVITY_LOG_EVENT_LABELS,
 };
-
-/** Pages whose opening is logged ("Ali opened the Tax report page"). Lists, forms and the POS screen are not. */
-const IMPORTANT_PAGES: [RegExp, string][] = [
-  [/^\/reports\/taxes$/, "Tax report"],
-  [/^\/inventory\/reports$/, "Inventory In/Out report"],
-  [/^\/sales\/stock-overview$/, "Stock overview"],
-  [/^\/cash-flow$/, "Cash flow"],
-  [/^\/activity$/, "Activity log"],
-  [/^\/sales\/returns\/(?!new)[^/]+$/, "Return details"],
-  [/^\/sales\/(?!new|held|till|returns|refund-return|stock-overview)[^/]+$/, "Sale details"],
-  [/^\/purchase-orders\/(?!new)[^/]+$/, "Purchase order details"],
-  [/^\/goods-receipts\/[^/]+$/, "Purchase voucher details"],
-  [/^\/products\/(?!new)[^/]+$/, "Product details"],
-  [/^\/skus\/[^/]+$/, "Product size details"],
-  [/^\/vendors\/payments$/, "Vendor payments"],
-  [/^\/vendors\/(?!new)[^/]+$/, "Vendor details"],
-  [/^\/users$/, "Users"],
-  [/^\/users\/[^/]+$/, "User details"],
-  [/^\/devices$/, "Devices"],
-  [/^\/devices\/[^/]+$/, "Device details"],
-  [/^\/settings$/, "Settings"],
-];
-
-/** Readable page name if opening this path should be logged, else null. Works for desktop and web (/app/...) paths. */
-export function importantPageName(path: string): string | null {
-  const p = path.replace(/^\/app(?=\/|$)/, "").replace(/\/$/, "") || "/";
-  return IMPORTANT_PAGES.find(([re]) => re.test(p))?.[1] ?? null;
-}
