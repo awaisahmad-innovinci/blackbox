@@ -23,7 +23,6 @@ import {
   formSelectPickerProps,
 } from "@renderer/components/form-enter-nav";
 import { usePageKeyboard } from "@renderer/lib/use-page-keyboard";
-import { useConfirm } from "@renderer/components/confirm-provider";
 import type { Brand, Category, VendorGroup } from "@blackbox/shared";
 import type { TaxonomyRow } from "./TaxonomyListPage";
 import { notify, useNotifyError } from "@blackbox/ui/notify";
@@ -54,7 +53,6 @@ export function TaxonomyFormPage({
   create,
   update,
   deactivate,
-  remove,
   restore,
   syncEntityType,
 }: {
@@ -73,7 +71,6 @@ export function TaxonomyFormPage({
     body: { name: string; description?: string; status?: EntityStatus },
   ) => Promise<TaxonomyRow>;
   deactivate: (id: string) => Promise<TaxonomyRow>;
-  remove: (id: string) => Promise<TaxonomyRow>;
   restore: (id: string) => Promise<TaxonomyRow>;
   syncEntityType?: Extract<
     SyncEntityType,
@@ -83,7 +80,6 @@ export function TaxonomyFormPage({
   const { id } = useParams<{ id: string }>();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
-  const confirm = useConfirm();
   const label = entityLabel.charAt(0).toUpperCase() + entityLabel.slice(1);
 
   const [name, setName] = useState("");
@@ -237,48 +233,6 @@ export function TaxonomyFormPage({
     }
   }
 
-  async function onDelete() {
-    if (!id) return;
-    const ok = await confirm({
-      title: `Delete ${entityLabel}?`,
-      description: `${name} will be hidden from lists and pickers. Past records keep it, and you can restore it from the Deleted filter.`,
-      confirmLabel: "Delete",
-    });
-    if (!ok) return;
-    setError(null);
-    setSaving(true);
-    try {
-      if (syncEntityType && (await isDeviceBound())) {
-        await commitLocalChange({
-          entityType: syncEntityType,
-          entityId: id,
-          operation: "DELETE",
-          payload: {
-            id,
-            name: normalizeStoredText(name),
-            description: normalizeOptionalStoredText(description),
-            status: "inactive",
-            deletedAt: new Date().toISOString(),
-          },
-        });
-        void syncNow();
-        notify.success(`${label} deleted.`);
-        navigate(basePath);
-        return;
-      }
-      const saved = await remove(id);
-      if (syncEntityType) {
-        await upsertTaxonomyCache(syncEntityType, saved);
-      }
-      notify.success(`${label} deleted.`);
-      navigate(basePath);
-    } catch (err: unknown) {
-      setError(getApiErrorMessage(err, `Failed to delete ${entityLabel}`));
-    } finally {
-      setSaving(false);
-    }
-  }
-
   async function onRestore() {
     if (!id) return;
     setError(null);
@@ -415,16 +369,6 @@ export function TaxonomyFormPage({
             onClick={() => void onActivate()}
           >
             Activate
-          </Button>
-        ) : null}
-        {isEdit && !deletedAt ? (
-          <Button
-            type="button"
-            variant="destructive"
-            disabled={saving}
-            onClick={() => void onDelete()}
-          >
-            Delete
           </Button>
         ) : null}
         {isEdit && deletedAt ? (

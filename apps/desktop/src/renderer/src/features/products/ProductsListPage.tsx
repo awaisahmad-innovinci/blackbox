@@ -188,7 +188,6 @@ export function ProductsListPage() {
           <option value="">All statuses</option>
           <option value="active">Active</option>
           <option value="inactive">Inactive</option>
-          <option value="deleted">Deleted</option>
         </select>
         <select
           className={FILTER_SELECT_CLASS}

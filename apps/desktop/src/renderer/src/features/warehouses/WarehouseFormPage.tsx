@@ -15,7 +15,6 @@ import { resolveCanonicalEntityId } from "@renderer/lib/local-db/resolve-canonic
 import { loadWarehouse } from "@renderer/lib/local-db/entity-source";
 import { useSession } from "@renderer/lib/session/context";
 import { syncNow } from "@renderer/lib/sync/sync-status";
-import { useConfirm } from "@renderer/components/confirm-provider";
 import {
   FormEnterNav,
   formSelectPickerProps,
@@ -27,7 +26,6 @@ export function WarehouseFormPage() {
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const { user } = useSession();
-  const confirm = useConfirm();
   const canWrite = Boolean(user?.permissions.includes("warehouses.write"));
 
   const [name, setName] = useState("");
@@ -194,51 +192,6 @@ export function WarehouseFormPage() {
       navigate("/warehouses");
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to activate warehouse"));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function onDelete() {
-    if (!id || !canWrite) return;
-    const ok = await confirm({
-      title: "Delete warehouse?",
-      description: `${name} will be hidden from lists and pickers. Past documents keep it, and you can restore it from the Deleted filter.`,
-      confirmLabel: "Delete",
-    });
-    if (!ok) return;
-    setError(null);
-    setSaving(true);
-    try {
-      if (await isDeviceBound()) {
-        await commitLocalChange({
-          entityType: "warehouse",
-          entityId: id,
-          operation: "DELETE",
-          payload: {
-            id,
-            name: normalizeStoredText(name),
-            code,
-            location: location.trim() || null,
-            status: "inactive",
-            deletedAt: new Date().toISOString(),
-          },
-        });
-        void syncNow();
-        notify.success("Warehouse saved.");
-        navigate("/warehouses");
-        return;
-      }
-      const saved = await warehousesApi.delete(id);
-      try {
-        await window.blackbox?.localDb?.upsertWarehouses?.([saved]);
-      } catch {
-        /* optional cache */
-      }
-      notify.success("Warehouse saved.");
-      navigate("/warehouses");
-    } catch (err: unknown) {
-      setError(getApiErrorMessage(err, "Failed to delete warehouse"));
     } finally {
       setSaving(false);
     }
@@ -411,16 +364,6 @@ export function WarehouseFormPage() {
             onClick={() => void onActivate()}
           >
             Activate
-          </Button>
-        ) : null}
-        {canWrite && isEdit && !deletedAt ? (
-          <Button
-            type="button"
-            variant="destructive"
-            disabled={saving}
-            onClick={() => void onDelete()}
-          >
-            Delete
           </Button>
         ) : null}
         {canWrite && isEdit && deletedAt ? (
