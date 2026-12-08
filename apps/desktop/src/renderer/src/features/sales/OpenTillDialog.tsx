@@ -15,6 +15,7 @@ import { Label } from "@blackbox/ui/label";
 import { useSupervisorTotp } from "@renderer/components/supervisor-totp-provider";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { openTill } from "@renderer/lib/local-db/till-source";
+import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 type Step = "authorize" | "balance";
 
@@ -43,6 +44,7 @@ export function OpenTillDialog({
   >();
   const [openingBalance, setOpeningBalance] = useState("");
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -95,6 +97,7 @@ export function OpenTillDialog({
       });
       onSuccess(detail);
       onOpenChange(false);
+      notify.success("Till opened.");
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to open till"));
     } finally {

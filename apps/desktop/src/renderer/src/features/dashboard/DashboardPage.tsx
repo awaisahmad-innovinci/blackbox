@@ -1,65 +1,31 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type {
   CashierDashboardSummary,
   DashboardSummary,
   ManagerDashboardSummary,
   OwnerBusinessOverview,
 } from "@blackbox/shared";
-import { formatMoney } from "@blackbox/shared";
-import { Button } from "@blackbox/ui/button";
+import { businessDateIso, formatMoney } from "@blackbox/shared";
 import { Card, CardContent, CardHeader, CardTitle } from "@blackbox/ui/card";
-import { Input } from "@blackbox/ui/input";
+import { cn } from "@blackbox/ui/lib/utils";
 import { Skeleton } from "@blackbox/ui/skeleton";
-import { cashFlowApi } from "@renderer/lib/api/cash-flow";
 import { dashboardApi } from "@renderer/lib/api/dashboard";
-import {
-  commitLocalChange,
-  isDeviceBound,
-} from "@renderer/lib/local-db/local-write";
 import { ApiError } from "@renderer/lib/api/client";
 import { useCatalogSync } from "@renderer/lib/sync/catalog-sync";
 import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
-import {
-  resolveDataSourceMode,
-  type DataSourceMode,
-} from "@renderer/lib/local-db/data-source";
+import { resolveDataSourceMode } from "@renderer/lib/local-db/data-source";
 import { useSession } from "@renderer/lib/session/context";
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
 import {
   KEYBOARD_HINT_APP_NAV,
   KeyboardHints,
 } from "@renderer/components/keyboard-hints";
+import { DashboardHeaderActions } from "@renderer/components/dashboard-header-actions";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 type LocalDbStatus = Awaited<
   ReturnType<NonNullable<NonNullable<Window["blackbox"]>["localDb"]>["getStatus"]>
 >;
-
-const MANAGER_CARDS: {
-  key: "tillCashCollectedAmount" | "customerReturnCount" | "drawerBalance";
-  label: string;
-  hint: string;
-  format: "money" | "count";
-}[] = [
-  {
-    key: "tillCashCollectedAmount",
-    label: "Till cash collected (today)",
-    hint: "Cash you collected from tills today",
-    format: "money",
-  },
-  {
-    key: "customerReturnCount",
-    label: "Returns issued (today)",
-    hint: "Pending and completed return vouchers today",
-    format: "count",
-  },
-  {
-    key: "drawerBalance",
-    label: "Drawer balance",
-    hint: "Cash in hand",
-    format: "money",
-  },
-];
 
 const CARDS: {
   key: keyof DashboardSummary;
@@ -67,27 +33,94 @@ const CARDS: {
   hint: string;
 }[] = [
   { key: "totalProducts", label: "Products", hint: "Catalog products" },
-  { key: "totalSkus", label: "SKUs", hint: "Sellable variants" },
-  { key: "totalStockLines", label: "Stock lines", hint: "Warehouse stock rows" },
-  { key: "lowStockItems", label: "Low stock", hint: "At or below reorder" },
+  {
+    key: "lowStockItems",
+    label: "Low stock",
+    hint: "At or below reorder",
+  },
   {
     key: "pendingPurchaseOrders",
-    label: "Pending POs",
-    hint: "Draft / submitted / partial",
+    label: "Open purchase orders",
+    hint: "Not fully received yet",
   },
   {
     key: "recentReceipts",
-    label: "Recent receipts",
-    hint: "Posted in last 30 days",
+    label: "Purchase vouchers",
+    hint: "Finished in the last 30 days",
   },
 ];
 
-const CASHIER_CARDS: {
+function MetricStrip({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className="overflow-hidden rounded-2xl border border-border/80 bg-border/70 shadow-[0_12px_32px_-18px_oklch(0.32_0.03_262/0.16)]">
+      <div className={cn("grid gap-px", className)}>{children}</div>
+    </div>
+  );
+}
+
+function MetricCell({
+  label,
+  value,
+  hint,
+  loading,
+}: {
+  label: string;
+  value: ReactNode;
+  hint?: string;
+  loading?: boolean;
+}) {
+  return (
+    <div className="bg-card px-6 py-5">
+      <p className="text-muted-foreground text-sm font-medium">{label}</p>
+      {loading ? (
+        <Skeleton className="mt-3 h-9 w-28" />
+      ) : (
+        <p className="mt-2 text-3xl font-bold tracking-tight tabular-nums">
+          {value}
+        </p>
+      )}
+      {hint ? (
+        <p className="text-muted-foreground mt-1 text-xs">{hint}</p>
+      ) : null}
+    </div>
+  );
+}
+
+type CashierCard = {
   key: keyof CashierDashboardSummary;
   label: string;
   hint: string;
   format: "money" | "count";
-}[] = [
+};
+
+const CASHIER_PRIMARY_CARDS: CashierCard[] = [
+  {
+    key: "cashInHandAmount",
+    label: "Cash in hand",
+    hint: "Cash in the open till",
+    format: "money",
+  },
+  {
+    key: "totalSalesAmount",
+    label: "Total sales",
+    hint: "Posted sales on the open till",
+    format: "money",
+  },
+  {
+    key: "heldBillsCount",
+    label: "Held bills",
+    hint: "Your held bills on this device",
+    format: "count",
+  },
+];
+
+const CASHIER_DETAIL_CARDS: CashierCard[] = [
   {
     key: "openingBalanceAmount",
     label: "Opening balance",
@@ -95,9 +128,9 @@ const CASHIER_CARDS: {
     format: "money",
   },
   {
-    key: "totalSalesAmount",
-    label: "Total sales",
-    hint: "Posted sales on the open till",
+    key: "cashInjectedAmount",
+    label: "Cash added",
+    hint: "Extra cash a manager put in this till.",
     format: "money",
   },
   {
@@ -113,12 +146,6 @@ const CASHIER_CARDS: {
     format: "money",
   },
   {
-    key: "heldBillsCount",
-    label: "Held bills",
-    hint: "Your held bills on this device",
-    format: "count",
-  },
-  {
     key: "refundTotalAmount",
     label: "Refunds paid",
     hint: "Cash refunds on the open till",
@@ -126,14 +153,8 @@ const CASHIER_CARDS: {
   },
   {
     key: "cashWithdrawnAmount",
-    label: "Cash withdrawn (today)",
-    hint: "Cash collected from your tills today. It stays until the day ends.",
-    format: "money",
-  },
-  {
-    key: "cashInHandAmount",
-    label: "Cash in hand",
-    hint: "Cash in the open till",
+    label: "Cash taken out today",
+    hint: "Cash a manager took out of your till today.",
     format: "money",
   },
 ];
@@ -145,34 +166,27 @@ export function DashboardPage() {
     cashierOnly,
     showManagerDashboard,
     showInventoryDashboard,
-    canAccessStockOverview,
-  } =
-    useSalesAccess();
+  } = useSalesAccess();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [cashierSummary, setCashierSummary] =
     useState<CashierDashboardSummary | null>(null);
   const [managerSummary, setManagerSummary] =
     useState<ManagerDashboardSummary | null>(null);
-  const [ownerOverview, setOwnerOverview] =
-    useState<OwnerBusinessOverview | null>(null);
+  const [, setOwnerOverview] = useState<OwnerBusinessOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [loading, setLoading] = useState(true);
-  const [dataSource, setDataSource] = useState<DataSourceMode>("api");
   const [localDbStatus, setLocalDbStatus] = useState<LocalDbStatus | null>(
     null,
   );
   const [localDbLoading, setLocalDbLoading] = useState(true);
   const catalog = useCatalogSync();
-  const [ownerCashAmount, setOwnerCashAmount] = useState("");
-  const [ownerCashSaving, setOwnerCashSaving] = useState(false);
-  const [ownerCashError, setOwnerCashError] = useState<string | null>(null);
 
   const loadSummary = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
       const mode = await resolveDataSourceMode();
-      setDataSource(mode);
       const localDb = window.blackbox?.localDb;
       let localDbConnected = false;
       if (localDb?.getStatus) {
@@ -190,7 +204,7 @@ export function DashboardPage() {
           );
         } else {
           setCashierSummary({
-            date: new Date().toISOString().slice(0, 10),
+            date: businessDateIso(),
             totalSalesAmount: 0,
             nonFbrSalesAmount: 0,
             cashReceivedAmount: 0,
@@ -198,6 +212,7 @@ export function DashboardPage() {
             heldBillsCount: 0,
             refundTotalAmount: 0,
             openingBalanceAmount: 0,
+            cashInjectedAmount: 0,
             cashWithdrawnAmount: 0,
             cashInHandAmount: 0,
           });
@@ -209,7 +224,7 @@ export function DashboardPage() {
 
         if (showManagerDashboard && user?.id) {
           const emptyManagerSummary = (): ManagerDashboardSummary => ({
-            date: new Date().toISOString().slice(0, 10),
+            date: businessDateIso(),
             tillCashCollectedAmount: 0,
             customerReturnCount: 0,
             drawerBalance: 0,
@@ -283,49 +298,6 @@ export function DashboardPage() {
     }
   }, [cashierOnly, showInventoryDashboard, showManagerDashboard, user?.id]);
 
-  async function onAddOwnerCash(event: FormEvent) {
-    event.preventDefault();
-    if (!user) return;
-    const parsed = Number(ownerCashAmount);
-    if (!(parsed > 0)) {
-      setOwnerCashError("Enter an amount greater than zero");
-      return;
-    }
-    setOwnerCashSaving(true);
-    setOwnerCashError(null);
-    const name = user.fullName?.trim() || user.username;
-    try {
-      const bound = await isDeviceBound();
-      if (bound) {
-        const now = new Date().toISOString();
-        await commitLocalChange({
-          entityType: "owner_cash_entry",
-          entityId: crypto.randomUUID(),
-          operation: "UPSERT",
-          payload: {
-            recordedByUserId: user.id,
-            recordedByName: name,
-            amount: parsed,
-            note: "",
-            recordedAt: now,
-            createdAt: now,
-            updatedAt: now,
-          },
-        });
-      } else {
-        await cashFlowApi.recordOwnerCash(parsed);
-      }
-      setOwnerCashAmount("");
-      await loadSummary();
-    } catch (err: unknown) {
-      setOwnerCashError(
-        err instanceof Error ? err.message : "Could not add the cash",
-      );
-    } finally {
-      setOwnerCashSaving(false);
-    }
-  }
-
   useEffect(() => {
     void loadSummary();
   }, [loadSummary, dataVersion]);
@@ -390,32 +362,21 @@ export function DashboardPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
           <p className="text-muted-foreground mt-1 text-sm">
             {cashierOnly
-              ? "Today's sales summary."
+              ? "This open till."
               : showManagerDashboard && showInventoryDashboard
                 ? "Today's till summary and inventory overview."
                 : showManagerDashboard
                   ? "Today's till and refund summary."
                   : "Inventory overview."}
           </p>
-          {/* {cashierOnly ? (
+          {cashierOnly && cashierSummary ? (
             <p className="text-muted-foreground mt-1 text-xs">
-              {cashierSummary
-                ? new Date(`${cashierSummary.date}T12:00:00`).toLocaleDateString()
-                : null}
-              {cashierSummary ? " · " : ""}
-              {localDbStatus?.connected
-                ? "Showing local sales data"
-                : "Local database unavailable — totals may be incomplete"}
+              {new Date(`${cashierSummary.date}T12:00:00`).toLocaleDateString()}
             </p>
-          ) : showManagerDashboard && managerSummary ? (
-            <p className="text-muted-foreground mt-1 text-xs">
-              {new Date(`${managerSummary.date}T12:00:00`).toLocaleDateString()}
-            </p>
-          ) : !cashierOnly ? (
-            <p className="text-muted-foreground mt-1 text-xs">
-              {dataSource === "local" ? "Showing local data" : "Showing API data"}
-            </p>
-          ) : null} */}
+          ) : null}
+        </div>
+        <div className="shrink-0">
+          <DashboardHeaderActions />
         </div>
       </div>
 
@@ -458,145 +419,172 @@ export function DashboardPage() {
 
       {cashierOnly ? (
         <div className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {CASHIER_CARDS.map((card) => (
-            <Card key={card.key} className="gap-3 py-5">
-              <CardHeader className="px-5 pb-0">
-                <CardTitle className="text-muted-foreground text-sm font-medium">
-                  {card.label}
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="px-5">
-                {loading ? (
-                  <Skeleton className="h-9 w-24" />
-                ) : (
-                  <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                    {card.format === "money"
+          {[
+            { cards: CASHIER_PRIMARY_CARDS, className: "sm:grid-cols-3" },
+            {
+              cards: CASHIER_DETAIL_CARDS,
+              className: "sm:grid-cols-2 lg:grid-cols-3",
+            },
+          ].map((row) => (
+            <MetricStrip key={row.cards[0]?.key} className={row.className}>
+              {row.cards.map((card) => (
+                <MetricCell
+                  key={card.key}
+                  label={card.label}
+                  hint={card.hint}
+                  loading={loading}
+                  value={
+                    card.format === "money"
                       ? `Rs ${formatMoney(Number(cashierSummary?.[card.key] ?? 0))}`
-                      : (cashierSummary?.[card.key] ?? "—")}
-                  </p>
-                )}
-                <p className="text-muted-foreground mt-1 text-xs">{card.hint}</p>
-              </CardContent>
-            </Card>
+                      : (cashierSummary?.[card.key] ?? "—")
+                  }
+                />
+              ))}
+            </MetricStrip>
           ))}
-        </div>
-        <Button variant="outline" asChild>
-          <Link to="/sales/till">Open till</Link>
-        </Button>
         </div>
       ) : (
         <div className="space-y-8">
           {showManagerDashboard ? (
             <div className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {isOwner ? (
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                 <Card className="gap-3 py-5">
                   <CardHeader className="px-5 pb-0">
-                    <CardTitle className="text-muted-foreground text-sm font-medium">
-                      Sales
+                    <CardTitle className="text-sm font-medium">
+                      Owner Drawer Balance
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="px-5">
                     {loading ? (
-                      <Skeleton className="h-9 w-24" />
+                      <Skeleton className="h-8 w-full" />
                     ) : (
-                      <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                        Rs {formatMoney(managerSummary?.salesTotal ?? 0)}
-                      </p>
-                    )}
-                    <p className="text-muted-foreground mt-1 text-xs">
-                      {(managerSummary?.salesCount ?? 0) === 1
-                        ? "1 posted bill today, all cashiers"
-                        : `${managerSummary?.salesCount ?? 0} posted bills today, all cashiers`}
-                    </p>
-                  </CardContent>
-                </Card>
-                <Card className="gap-3 py-5">
-                  <CardHeader className="px-5 pb-0">
-                    <CardTitle className="text-muted-foreground text-sm font-medium">
-                      Cash payments
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-5">
-                    {loading ? (
-                      <Skeleton className="h-9 w-24" />
-                    ) : (
-                      <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                        Rs {formatMoney(managerSummary?.cashPayments ?? 0)}
-                      </p>
-                    )}
-                    <p className="text-muted-foreground mt-1 text-xs">
-                      Cash taken on posted sales
-                    </p>
-                  </CardContent>
-                </Card>
-                <Card className="gap-3 py-5">
-                  <CardHeader className="px-5 pb-0">
-                    <CardTitle className="text-muted-foreground text-sm font-medium">
-                      Card payments
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-5">
-                    {loading ? (
-                      <Skeleton className="h-9 w-24" />
-                    ) : (
-                      <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                        Rs {formatMoney(managerSummary?.cardPayments ?? 0)}
-                      </p>
-                    )}
-                    <p className="text-muted-foreground mt-1 text-xs">
-                      Card taken on posted sales
-                    </p>
-                  </CardContent>
-                </Card>
-                <Card className="gap-3 py-5">
-                  <CardHeader className="px-5 pb-0">
-                    <CardTitle className="text-muted-foreground text-sm font-medium">
-                      Refunds
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-5">
-                    {loading ? (
-                      <Skeleton className="h-9 w-24" />
-                    ) : (
-                      <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                        Rs {formatMoney(managerSummary?.refundTotal ?? 0)}
-                      </p>
-                    )}
-                    <p className="text-muted-foreground mt-1 text-xs">
-                      {(managerSummary?.refundCount ?? 0) === 1
-                        ? "1 completed refund today, all cashiers"
-                        : `${managerSummary?.refundCount ?? 0} completed refunds today, all cashiers`}
-                    </p>
-                  </CardContent>
-                </Card>
-              </div>
-              {isOwner ? null : (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {MANAGER_CARDS.map((card) => (
-                  <Card key={card.key} className="gap-3 py-5">
-                    <CardHeader className="px-5 pb-0">
-                      <CardTitle className="text-muted-foreground text-sm font-medium">
-                        {card.label}
-                      </CardTitle>
-                    </CardHeader>
-                    <CardContent className="px-5">
-                      {loading ? (
-                        <Skeleton className="h-9 w-24" />
-                      ) : (
+                      <>
                         <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                          {card.format === "money"
-                            ? `Rs ${formatMoney(Number(managerSummary?.[card.key] ?? 0))}`
-                            : (managerSummary?.[card.key] ?? "—")}
+                          Rs {formatMoney(managerSummary?.ownerCashBalance ?? 0)}
                         </p>
-                      )}
-                      <p className="text-muted-foreground mt-1 text-xs">
-                        {card.hint}
+                        <p className="text-muted-foreground mt-1 text-xs">
+                          Cash on hand. It stays until you spend it.
+                        </p>
+                      </>
+                    )}
+                  </CardContent>
+                </Card>
+                <Card className="gap-3 py-5">
+                  <CardHeader className="px-5 pb-0">
+                    <CardTitle className="text-sm font-medium">
+                      Cash in cashier tills
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="px-5">
+                    {loading ? (
+                      <Skeleton className="h-8 w-full" />
+                    ) : cashierTills.length === 0 ? (
+                      <p className="text-muted-foreground text-sm">
+                        No cash in cashier tills.
                       </p>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
+                    ) : (
+                      <ul className="divide-y text-sm">
+                        {cashierTills.map((till) => (
+                          <li
+                            key={`${till.userId}-${till.tillName}-${till.status}`}
+                            className="flex items-center justify-between gap-4 py-2"
+                          >
+                            <span>
+                              {till.userName}
+                              <span className="text-muted-foreground">
+                                {" "}
+                                · {till.tillName}
+                              </span>
+                            </span>
+                            <span className="tabular-nums">
+                              Rs {formatMoney(till.currentCashBalance)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </CardContent>
+                </Card>
+                <Card className="gap-3 py-5">
+                  <CardHeader className="px-5 pb-0">
+                    <CardTitle className="text-sm font-medium">
+                      Cash in manager drawers
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="px-5">
+                    {loading ? (
+                      <Skeleton className="h-8 w-full" />
+                    ) : (managerSummary?.drawers.length ?? 0) === 0 ? (
+                      <p className="text-muted-foreground text-sm">
+                        No cash in manager drawers.
+                      </p>
+                    ) : (
+                      <ul className="divide-y text-base">
+                        {managerSummary?.drawers.map((drawer) => (
+                          <li
+                            key={drawer.managerUserId}
+                            className="flex items-center justify-between gap-4 py-2.5"
+                          >
+                            <span className="font-medium">{drawer.managerName}</span>
+                            <span className="text-lg font-bold tabular-nums">
+                              Rs {formatMoney(drawer.balance)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </CardContent>
+                </Card>
+                <Card className="gap-3 py-5">
+                  <CardHeader className="px-5 pb-0">
+                    <CardTitle className="text-sm font-medium">
+                      Cash handed over today
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="px-5">
+                    {loading ? (
+                      <Skeleton className="h-8 w-full" />
+                    ) : (
+                      <>
+                        <p className="text-3xl font-semibold tracking-tight tabular-nums">
+                          Rs {formatMoney(managerSummary?.cashSubmittedToday ?? 0)}
+                        </p>
+                        <p className="text-muted-foreground mt-1 text-xs">
+                          Cash managers handed to the owner today.
+                        </p>
+                      </>
+                    )}
+                  </CardContent>
+                </Card>
+                </div>
+              ) : (
+                <MetricStrip className="sm:grid-cols-2 xl:grid-cols-4">
+                  <MetricCell
+                    label="Drawer balance"
+                    loading={loading}
+                    value={`Rs ${formatMoney(managerSummary?.drawerBalance ?? 0)}`}
+                    hint="Cash in hand"
+                  />
+                  <MetricCell
+                    label="Cash still in tills"
+                    loading={loading}
+                    value={`Rs ${formatMoney(uncollectedTillTotal)}`}
+                    hint="Not collected into a drawer yet"
+                  />
+                  <MetricCell
+                    label="Till cash collected (today)"
+                    loading={loading}
+                    value={`Rs ${formatMoney(managerSummary?.tillCashCollectedAmount ?? 0)}`}
+                    hint="Cash you collected from tills today"
+                  />
+                  <MetricCell
+                    label="Cash handed to the owner today"
+                    loading={loading}
+                    value={`Rs ${formatMoney(managerSummary?.cashSubmittedToday ?? 0)}`}
+                    hint="Cash you handed to the owner today"
+                  />
+                </MetricStrip>
               )}
               {isOwner ? null : (
               <Card className="gap-3 py-5">
@@ -642,170 +630,70 @@ export function DashboardPage() {
                 </CardContent>
               </Card>
               )}
-              {isOwner ? (
-                <div className="grid gap-4 lg:grid-cols-2">
-                <Card className="gap-3 py-5">
-                  <CardHeader className="px-5 pb-0">
-                    <CardTitle className="text-sm font-medium">
-                      Cash collected
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-5">
-                    {loading ? (
-                      <Skeleton className="h-8 w-full" />
-                    ) : (
-                      <>
-                        <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                          Rs {formatMoney(managerSummary?.ownerCashBalance ?? 0)}
-                        </p>
-                        <p className="text-muted-foreground mt-1 text-xs">
-                          Cash on hand. It stays until you spend it.
-                        </p>
-                        <form
-                          className="mt-4 flex items-center gap-2"
-                          onSubmit={(event) => void onAddOwnerCash(event)}
-                        >
-                          <Input
-                            inputMode="decimal"
-                            placeholder="Amount"
-                            value={ownerCashAmount}
-                            onChange={(event) =>
-                              setOwnerCashAmount(event.target.value)
-                            }
-                            aria-label="Cash to add"
-                          />
-                          <Button type="submit" disabled={ownerCashSaving}>
-                            {ownerCashSaving ? "Adding…" : "Add"}
-                          </Button>
-                        </form>
-                        {ownerCashError ? (
-                          <p className="text-destructive mt-2 text-sm">
-                            {ownerCashError}
-                          </p>
-                        ) : null}
-                      </>
-                    )}
-                  </CardContent>
-                </Card>
-                <Card className="gap-3 py-5">
-                  <CardHeader className="px-5 pb-0">
-                    <CardTitle className="text-sm font-medium">
-                      Cash in manager drawers
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-5">
-                    {loading ? (
-                      <Skeleton className="h-8 w-full" />
-                    ) : (managerSummary?.drawers.length ?? 0) === 0 ? (
-                      <p className="text-muted-foreground text-sm">
-                        No cash in manager drawers.
-                      </p>
-                    ) : (
-                      <ul className="divide-y text-base">
-                        {managerSummary?.drawers.map((drawer) => (
-                          <li
-                            key={drawer.managerUserId}
-                            className="flex items-center justify-between gap-4 py-2.5"
-                          >
-                            <span className="font-medium">{drawer.managerName}</span>
-                            <span className="text-lg font-bold tabular-nums">
-                              Rs {formatMoney(drawer.balance)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </CardContent>
-                </Card>
-                <Card className="gap-3 py-5">
-                  <CardHeader className="px-5 pb-0">
-                    <CardTitle className="text-sm font-medium">
-                      Cash in cashier tills
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-5">
-                    {loading ? (
-                      <Skeleton className="h-8 w-full" />
-                    ) : cashierTills.length === 0 ? (
-                      <p className="text-muted-foreground text-sm">
-                        No cash in cashier tills.
-                      </p>
-                    ) : (
-                      <ul className="divide-y text-sm">
-                        {cashierTills.map((till) => (
-                          <li
-                            key={`${till.userId}-${till.tillName}-${till.status}`}
-                            className="flex items-center justify-between gap-4 py-2"
-                          >
-                            <span>
-                              {till.userName}
-                              <span className="text-muted-foreground">
-                                {" "}
-                                · {till.tillName}
-                              </span>
-                            </span>
-                            <span className="tabular-nums">
-                              Rs {formatMoney(till.currentCashBalance)}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </CardContent>
-                </Card>
-                </div>
-              ) : null}
-              <div className="flex flex-wrap gap-2">
-                {isOwner ? (
-                  <Button variant="outline" asChild>
-                    <Link to="/cash-flow">Fund drawers</Link>
-                  </Button>
-                ) : (
-                  <Button variant="outline" asChild>
-                    <Link to="/cash-flow">Cash flow</Link>
-                  </Button>
+              <MetricStrip
+                className={
+                  isOwner
+                    ? "sm:grid-cols-2 xl:grid-cols-4"
+                    : "sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
+                }
+              >
+                <MetricCell
+                  label="Sales"
+                  loading={loading}
+                  value={`Rs ${formatMoney(managerSummary?.salesTotal ?? 0)}`}
+                  hint={
+                    (managerSummary?.salesCount ?? 0) === 1
+                      ? "1 completed sale today, all cashiers"
+                      : `${managerSummary?.salesCount ?? 0} completed sales today, all cashiers`
+                  }
+                />
+                <MetricCell
+                  label="Cash payments"
+                  loading={loading}
+                  value={`Rs ${formatMoney(managerSummary?.cashPayments ?? 0)}`}
+                  hint="Cash customers paid today"
+                />
+                <MetricCell
+                  label="Card payments"
+                  loading={loading}
+                  value={`Rs ${formatMoney(managerSummary?.cardPayments ?? 0)}`}
+                  hint="Card payments on posted sales"
+                />
+                <MetricCell
+                  label="Refunds"
+                  loading={loading}
+                  value={`Rs ${formatMoney(managerSummary?.refundTotal ?? 0)}`}
+                  hint={
+                    (managerSummary?.refundCount ?? 0) === 1
+                      ? "1 completed refund today, all cashiers"
+                      : `${managerSummary?.refundCount ?? 0} completed refunds today, all cashiers`
+                  }
+                />
+                {isOwner ? null : (
+                  <MetricCell
+                    label="Returns issued (today)"
+                    loading={loading}
+                    value={managerSummary?.customerReturnCount ?? "—"}
+                    hint="Pending and completed return vouchers you issued today"
+                  />
                 )}
-                <Button variant="outline" asChild>
-                  <Link to="/sales/stock-overview">View floor &amp; warehouse stock</Link>
-                </Button>
-              </div>
+              </MetricStrip>
             </div>
           ) : null}
 
           {showInventoryDashboard ? (
             <div className="space-y-4">
-              {canAccessStockOverview && !showManagerDashboard ? (
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="outline" asChild>
-                    <Link to="/sales/stock-overview">
-                      Floor &amp; warehouse stock
-                    </Link>
-                  </Button>
-                </div>
-              ) : null}
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <MetricStrip className="sm:grid-cols-2 lg:grid-cols-4">
               {CARDS.map((card) => (
-                <Card key={card.key} className="gap-3 py-5">
-                  <CardHeader className="px-5 pb-0">
-                    <CardTitle className="text-muted-foreground text-sm font-medium">
-                      {card.label}
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="px-5">
-                    {loading ? (
-                      <Skeleton className="h-9 w-16" />
-                    ) : (
-                      <p className="text-3xl font-semibold tracking-tight tabular-nums">
-                        {summary?.[card.key] ?? "—"}
-                      </p>
-                    )}
-                    <p className="text-muted-foreground mt-1 text-xs">
-                      {card.hint}
-                    </p>
-                  </CardContent>
-                </Card>
+                <MetricCell
+                  key={card.key}
+                  label={card.label}
+                  hint={card.hint}
+                  loading={loading}
+                  value={summary?.[card.key] ?? "—"}
+                />
               ))}
-              </div>
+              </MetricStrip>
             </div>
           ) : null}
         </div>

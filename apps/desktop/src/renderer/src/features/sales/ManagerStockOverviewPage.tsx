@@ -27,6 +27,7 @@ import {
 import { defaultRouteForUser } from "@renderer/lib/sales-access";
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
 import { useSession } from "@renderer/lib/session/context";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 function formatQty(value: number): string {
   return value.toLocaleString(undefined, {
@@ -79,6 +80,7 @@ export function ManagerStockOverviewPage() {
   const [pageSize, setPageSize] = useState(DEFAULT_LIST_PAGE_SIZE);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const floorQtyAtMost = useMemo(
@@ -178,7 +180,25 @@ export function ManagerStockOverviewPage() {
         </Button>
       </div>
 
-      <ListFilterNav>
+      <ListFilterNav
+        onClear={
+          warehouseId !== "" ||
+          product !== "" ||
+          sku !== "" ||
+          search !== "" ||
+          floorQtyAtMostInput !== "" ||
+          warehouseQtyAtMostInput !== ""
+            ? () => {
+                setWarehouseId("");
+                setProduct("");
+                setSku("");
+                setSearch("");
+                setFloorQtyAtMostInput("");
+                setWarehouseQtyAtMostInput("");
+              }
+            : null
+        }
+      >
         <Input
           placeholder="Product"
           value={product}
@@ -199,7 +219,7 @@ export function ManagerStockOverviewPage() {
           className={FILTER_SELECT_CLASS}
           value={warehouseId}
           onChange={(event) => setWarehouseId(event.target.value)}
-          {...filterSelectProps}
+          {...filterSelectProps()}
         >
           <option value="">All warehouses</option>
           {warehouses.map((warehouse) => (
@@ -209,7 +229,7 @@ export function ManagerStockOverviewPage() {
           ))}
         </select>
         <div className="space-y-1">
-          <Label className="text-muted-foreground text-xs">Min floor qty</Label>
+          <Label className="text-muted-foreground text-xs">Max floor qty</Label>
           <Input
             type="number"
             min={0}
@@ -221,7 +241,7 @@ export function ManagerStockOverviewPage() {
         </div>
         <div className="space-y-1">
           <Label className="text-muted-foreground text-xs">
-            Min warehouse qty
+            Max warehouse qty
           </Label>
           <Input
             type="number"
@@ -236,7 +256,7 @@ export function ManagerStockOverviewPage() {
         </div>
       </ListFilterNav>
       <p className="text-muted-foreground -mt-4 text-xs">
-        Min floor / warehouse qty filters show rows with quantity at or below
+        Max floor / warehouse qty filters show rows with quantity at or below
         the value you enter.
       </p>
 
@@ -247,7 +267,7 @@ export function ManagerStockOverviewPage() {
       ) : null}
 
       <div className="border-border overflow-hidden rounded-lg border">
-        <table className="w-full text-left text-sm">
+        <table className="bb-table w-full text-left text-sm">
           <thead className="bg-muted/40 text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Product</th>

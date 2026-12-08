@@ -88,6 +88,16 @@ export class CollectTillCashByAmountDto {
   supervisorUserId?: string;
 }
 
+export class InjectTillCashDto {
+  @IsNumber()
+  @Min(0.0001)
+  amount!: number;
+
+  @IsOptional()
+  @IsUUID()
+  supervisorUserId?: string;
+}
+
 export class CloseTillDto {
   @IsOptional()
   @IsUUID()

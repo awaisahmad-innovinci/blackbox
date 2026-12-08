@@ -9,7 +9,7 @@ import type {
   WarehouseStockRow,
 } from "@blackbox/shared";
 import { formatMoney, hsCodeError } from "@blackbox/shared";
-import { BackButton } from "@renderer/app/BackButton";
+import { DetailHeader } from "@renderer/components/detail-page";
 import {
   FORM_DIALOG_FIELD_FULL,
   FORM_DIALOG_GRID,
@@ -40,6 +40,8 @@ import { skusApi } from "@renderer/lib/api/skus";
 import type { UnitListItem } from "@blackbox/shared";
 import {
   costWithGst,
+  FBR_SALE_TYPES,
+  FBR_STANDARD_SALE_TYPE,
   normalizeStoredText,
   purchaseUnitAllowsPackSize,
   normalizeUnitsPerPurchaseUnit,
@@ -60,6 +62,7 @@ import { useConfirm } from "@renderer/components/confirm-provider";
 import { wrapDialogOpenChange } from "@renderer/lib/on-dialog-open-change";
 import { AddCapitalDialog } from "./AddCapitalDialog";
 import { AddSkuBarcodeDialog } from "./AddSkuBarcodeDialog";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 function toProductSkuRow(
   sku: SkuDetail,
@@ -81,6 +84,7 @@ function toProductSkuRow(
     costPrice: sku.costPrice,
     gstPercent: sku.gstPercent,
     hsCode: sku.hsCode ?? null,
+    saleType: sku.saleType ?? FBR_STANDARD_SALE_TYPE,
     sellingPrice: sku.sellingPrice,
     sellingPricePerPurchaseUnit: sku.sellingPricePerPurchaseUnit,
     saleDiscountPercent: sku.saleDiscountPercent,
@@ -107,12 +111,14 @@ export function SkuProfilePage() {
   const [suppliers, setSuppliers] = useState<SkuSupplier[]>([]);
   const [inventory, setInventory] = useState<WarehouseStockRow[]>([]);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [editOpen, setEditOpen] = useState(false);
   const [addBarcodeOpen, setAddBarcodeOpen] = useState(false);
   const [addCapitalOpen, setAddCapitalOpen] = useState(false);
   const [units, setUnits] = useState<UnitListItem[]>([]);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  useNotifyError(formError);
 
   const [variantName, setVariantName] = useState("");
   const [skuCode, setSkuCode] = useState("");
@@ -124,13 +130,10 @@ export function SkuProfilePage() {
   const [costPrice, setCostPrice] = useState("0");
   const [gstPercent, setGstPercent] = useState("0");
   const [hsCode, setHsCode] = useState("");
+  const [saleType, setSaleType] = useState(FBR_STANDARD_SALE_TYPE);
   const [marginPercent, setMarginPercent] = useState("");
   const [sellingPrice, setSellingPrice] = useState("0");
   const [saleDiscountPercent, setSaleDiscountPercent] = useState("0");
-  const [reorderLevel, setReorderLevel] = useState("0");
-  const [minimumStockLevel, setMinimumStockLevel] = useState("0");
-  const [maximumStockLevel, setMaximumStockLevel] = useState("");
-  const [trackInventory, setTrackInventory] = useState(true);
   const [status, setStatus] = useState<EntityStatus>("active");
 
   const barcodes = sku?.barcodes ?? [];
@@ -178,6 +181,7 @@ export function SkuProfilePage() {
     setCostPrice(String(sku.costPrice));
     setGstPercent(String(sku.gstPercent ?? 0));
     setHsCode(sku.hsCode ?? "");
+    setSaleType(sku.saleType ?? FBR_STANDARD_SALE_TYPE);
     setSellingPrice(String(sku.sellingPrice));
     setMarginPercent(
       marginFromSellingGst(
@@ -187,12 +191,6 @@ export function SkuProfilePage() {
       ) ?? "",
     );
     setSaleDiscountPercent(String(sku.saleDiscountPercent ?? 0));
-    setReorderLevel(String(sku.reorderLevel));
-    setMinimumStockLevel(String(sku.minimumStockLevel));
-    setMaximumStockLevel(
-      sku.maximumStockLevel == null ? "" : String(sku.maximumStockLevel),
-    );
-    setTrackInventory(sku.trackInventory);
     setStatus(sku.status);
     setFormError(null);
     setEditOpen(true);
@@ -323,14 +321,14 @@ export function SkuProfilePage() {
       costPrice: costPriceN,
       gstPercent: Number.isNaN(gstPercentN) ? 0 : gstPercentN,
       hsCode: hsCode.trim() || sku.hsCode || null,
+      saleType,
       sellingPrice: sellingPriceN,
       sellingPricePerPurchaseUnit: null,
       saleDiscountPercent: saleDiscountPercentValue,
-      reorderLevel: Number(reorderLevel),
-      minimumStockLevel: Number(minimumStockLevel),
-      maximumStockLevel:
-        maximumStockLevel.trim() === "" ? null : Number(maximumStockLevel),
-      trackInventory,
+      reorderLevel: sku.reorderLevel,
+      minimumStockLevel: sku.minimumStockLevel,
+      maximumStockLevel: sku.maximumStockLevel,
+      trackInventory: sku.trackInventory,
       status,
     };
     try {
@@ -360,13 +358,14 @@ export function SkuProfilePage() {
         costPrice: costPriceN,
         gstPercent: Number.isNaN(gstPercentN) ? 0 : gstPercentN,
         hsCode: hsCode.trim() || undefined,
+        saleType,
         sellingPrice: sellingPriceN,
         sellingPricePerPurchaseUnit: null,
         saleDiscountPercent: saleDiscountPercentValue,
         reorderLevel: next.reorderLevel,
         minimumStockLevel: next.minimumStockLevel,
         maximumStockLevel: next.maximumStockLevel,
-        trackInventory,
+        trackInventory: sku.trackInventory,
         status,
       });
       try {
@@ -513,6 +512,9 @@ export function SkuProfilePage() {
         purchaseUnitId,
         unitsPerPurchaseUnit: active.unitsPerPurchaseUnit,
         costPrice: active.costPrice,
+        gstPercent: active.gstPercent,
+        hsCode: active.hsCode ?? undefined,
+        saleType: active.saleType ?? FBR_STANDARD_SALE_TYPE,
         sellingPrice: active.sellingPrice,
         saleDiscountPercent: active.saleDiscountPercent,
         reorderLevel: active.reorderLevel,
@@ -531,45 +533,6 @@ export function SkuProfilePage() {
       setSku(updated);
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to activate"));
-    }
-  }
-
-  async function onDelete() {
-    if (!id || !sku) return;
-    const ok = await confirm({
-      title: "Delete SKU?",
-      description: `SKU ${sku.sku} will be hidden from lists, pickers, and the sale screen. Past sales and documents keep it, and you can restore it later.`,
-      confirmLabel: "Delete",
-    });
-    if (!ok) return;
-    try {
-      if (await isDeviceBound()) {
-        const deletedAt = new Date().toISOString();
-        await commitLocalChange({
-          entityType: "product_sku",
-          entityId: id,
-          operation: "DELETE",
-          payload: {
-            ...toProductSkuRow(sku, "inactive"),
-            deletedAt,
-          } as unknown as Record<string, unknown>,
-        });
-        void syncNow();
-        navigate(`/products/${sku.productId}`);
-        return;
-      }
-      const updated = await skusApi.delete(id);
-      try {
-        await window.blackbox?.localDb?.upsertProductSku({
-          ...toProductSkuRow(updated, "inactive"),
-          deletedAt: updated.deletedAt ?? null,
-        });
-      } catch {
-        /* optional cache */
-      }
-      navigate(`/products/${sku.productId}`);
-    } catch (err: unknown) {
-      setError(getApiErrorMessage(err, "Failed to delete"));
     }
   }
 
@@ -621,30 +584,22 @@ export function SkuProfilePage() {
   }
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <p className="text-muted-foreground text-sm">
-            <Link
-              to={`/products/${sku.productId}`}
-              className="text-primary hover:underline"
-            >
+    <div className="bb-detail">
+      <DetailHeader
+        backTo={`/products/${sku.productId}`}
+        backLabel={sku.productName}
+        above={
+          <span className="text-muted-foreground">
+            <Link to={`/products/${sku.productId}`} className="text-primary hover:underline">
               {sku.productName}
             </Link>{" "}
             · {sku.productCode}
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight">
-            {sku.variantName || sku.sku}
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            {sku.sku}
-            {barcodeSubtitle ? ` · ${barcodeSubtitle}` : ""} ·{" "}
-            <span className="capitalize">
-              {sku.deletedAt ? "Deleted" : sku.status}
-            </span>
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
+          </span>
+        }
+        title={sku.variantName || sku.sku}
+        status={sku.deletedAt ? "deleted" : sku.status}
+        subtitle={`${sku.sku}${barcodeSubtitle ? ` · ${barcodeSubtitle}` : ""}`}
+      >
           {sku.deletedAt ? (
             <Button variant="outline" onClick={() => void onRestore()}>
               Restore
@@ -663,16 +618,11 @@ export function SkuProfilePage() {
                   Activate
                 </Button>
               )}
-              <Button variant="destructive" onClick={() => void onDelete()}>
-                Delete
-              </Button>
             </>
           )}
-          <BackButton to="/products" />
-        </div>
-      </div>
+      </DetailHeader>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Overview</h2>
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
           <div>
@@ -724,7 +674,7 @@ export function SkuProfilePage() {
         </dl>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-medium">Barcodes</h2>
           <Button
@@ -735,8 +685,8 @@ export function SkuProfilePage() {
             + Add barcode
           </Button>
         </div>
-        <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+        <div className="border-border overflow-x-auto rounded-lg border">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Barcode</th>
@@ -780,7 +730,7 @@ export function SkuProfilePage() {
         </div>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-medium">Inventory by warehouse</h2>
           {sku.trackInventory &&
@@ -794,8 +744,8 @@ export function SkuProfilePage() {
             </Button>
           ) : null}
         </div>
-        <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+        <div className="border-border overflow-x-auto rounded-lg border">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Warehouse</th>
@@ -835,10 +785,10 @@ export function SkuProfilePage() {
         </div>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <h2 className="text-lg font-medium">Suppliers</h2>
-        <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+        <div className="border-border overflow-x-auto rounded-lg border">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Vendor</th>
@@ -1036,6 +986,21 @@ export function SkuProfilePage() {
               ) : null}
             </div>
             <div className="space-y-1.5">
+              <Label>Sale type (FBR)</Label>
+              <select
+                className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
+                {...formSelectPickerProps()}
+                value={saleType}
+                onChange={(e) => setSaleType(e.target.value)}
+              >
+                {FBR_SALE_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
               <Label>Margin %</Label>
               <Input
                 value={marginPercent}
@@ -1074,27 +1039,6 @@ export function SkuProfilePage() {
               ) : null}
             </div>
             <div className="space-y-1.5">
-              <Label>Reorder level</Label>
-              <Input
-                value={reorderLevel}
-                onChange={(e) => setReorderLevel(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Minimum stock</Label>
-              <Input
-                value={minimumStockLevel}
-                onChange={(e) => setMinimumStockLevel(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label>Maximum stock</Label>
-              <Input
-                value={maximumStockLevel}
-                onChange={(e) => setMaximumStockLevel(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
               <Label htmlFor="sku-status">Status</Label>
               <select
                 id="sku-status"
@@ -1107,14 +1051,6 @@ export function SkuProfilePage() {
                 <option value="inactive">Inactive</option>
               </select>
             </div>
-            <label className={`flex items-center gap-2 text-sm ${FORM_DIALOG_FIELD_FULL}`}>
-              <input
-                type="checkbox"
-                checked={trackInventory}
-                onChange={(e) => setTrackInventory(e.target.checked)}
-              />
-              Track inventory
-            </label>
           </FormEnterNav>
           <KeyboardHints hints={[KEYBOARD_HINT_ENTER, KEYBOARD_HINT_SAVE]} />
           <DialogFooter>

@@ -11,8 +11,10 @@ import {
   type CashExpenseCategory,
   type CashExpenseRow,
   type CashFlowReport,
+  type CashMovementRow,
   type CashierCashSaleRow,
   type ManagerDrawerBalance,
+  type PendingOwnerPaymentRow,
 } from "@blackbox/shared";
 import { getLocalDb } from "./index";
 
@@ -52,10 +54,14 @@ export function assertCashExpenseWithinDrawer(input: {
          coalesce((
            select sum(opening_balance) from till_sessions
            where tenant_id = @tenantId and funded_by_user_id = @userId
+         ), 0) + coalesce((
+           select sum(amount) from till_cash_injections
+           where tenant_id = @tenantId and funded_by_user_id = @userId
          ), 0) as till_floats,
          coalesce((
            select sum(amount) from manager_drawer_submissions
            where tenant_id = @tenantId and manager_user_id = @userId
+             and coalesce(status, 'accepted') in ('pending', 'accepted')
          ), 0) as submitted`,
     )
     .get({
@@ -92,6 +98,7 @@ export function getOwnerCashBalanceLocal(
          coalesce((
            select sum(amount) from manager_drawer_submissions
            where tenant_id = @tenantId
+             and coalesce(status, 'accepted') = 'accepted'
          ), 0)
          + coalesce((
            select sum(amount) from owner_cash_entries
@@ -368,12 +375,12 @@ export function listDrawerBalancesLocal(input: {
     opening_float: number;
   }[];
 
-  const tillFloats = db
+  const tillSessionFloats = db
     .prepare(
       `select funded_by_user_id as manager_user_id,
               '' as manager_name,
               max(opened_at) as named_at,
-              coalesce(sum(opening_balance), 0) as till_floats
+              coalesce(sum(opening_balance), 0) as float_part
        from till_sessions
        where tenant_id = @tenantId
          and funded_by_user_id is not null
@@ -389,8 +396,63 @@ export function listDrawerBalancesLocal(input: {
     manager_user_id: string;
     manager_name: string;
     named_at: string;
-    till_floats: number;
+    float_part: number;
   }[];
+
+  const tillInjectionFloats = db
+    .prepare(
+      `select funded_by_user_id as manager_user_id,
+              '' as manager_name,
+              max(created_at) as named_at,
+              coalesce(sum(amount), 0) as float_part
+       from till_cash_injections
+       where tenant_id = @tenantId
+         and (@seeAll = 1 or funded_by_user_id = @userId)
+         ${cashierExcludedWhenSeeAll.replaceAll("manager_user_id", "funded_by_user_id")}
+       group by funded_by_user_id`,
+    )
+    .all({
+      tenantId,
+      userId: input.userId,
+      seeAll: input.seeAll ? 1 : 0,
+    }) as {
+    manager_user_id: string;
+    manager_name: string;
+    named_at: string;
+    float_part: number;
+  }[];
+
+  const tillFloatMap = new Map<
+    string,
+    { manager_name: string; named_at: string; till_floats: number }
+  >();
+  const addTillFloat = (
+    managerId: string,
+    managerName: string,
+    namedAt: string,
+    part: number,
+  ) => {
+    const current = tillFloatMap.get(managerId) ?? {
+      manager_name: managerName,
+      named_at: namedAt,
+      till_floats: 0,
+    };
+    if (namedAt > current.named_at) current.named_at = namedAt;
+    current.till_floats += num(part);
+    tillFloatMap.set(managerId, current);
+  };
+  for (const row of tillSessionFloats) {
+    addTillFloat(row.manager_user_id, row.manager_name, row.named_at, row.float_part);
+  }
+  for (const row of tillInjectionFloats) {
+    addTillFloat(row.manager_user_id, row.manager_name, row.named_at, row.float_part);
+  }
+  const tillFloats = [...tillFloatMap.entries()].map(([manager_user_id, row]) => ({
+    manager_user_id,
+    manager_name: row.manager_name,
+    named_at: row.named_at,
+    till_floats: row.till_floats,
+  }));
 
   const submissions = db
     .prepare(
@@ -408,6 +470,7 @@ export function listDrawerBalancesLocal(input: {
               coalesce(sum(amount), 0) as submitted
        from manager_drawer_submissions
        where tenant_id = @tenantId
+         and coalesce(status, 'accepted') in ('pending', 'accepted')
          and (@seeAll = 1 or manager_user_id = @userId)
          ${cashierExcludedWhenSeeAll.replaceAll("manager_user_id", "manager_user_id")}
        group by manager_user_id`,
@@ -610,12 +673,16 @@ export function assertDrawerSubmissionLocal(input: {
          coalesce((
            select sum(opening_balance) from till_sessions
            where tenant_id = @tenantId and funded_by_user_id = @userId
+         ), 0) + coalesce((
+           select sum(amount) from till_cash_injections
+           where tenant_id = @tenantId and funded_by_user_id = @userId
          ), 0) as till_floats,
          coalesce((
            select sum(amount) from manager_drawer_submissions
            where tenant_id = @tenantId
              and manager_user_id = @userId
              and id != @id
+             and coalesce(status, 'accepted') in ('pending', 'accepted')
          ), 0) as submitted`,
     )
     .get({
@@ -645,6 +712,41 @@ export function assertDrawerSubmissionLocal(input: {
   }
 }
 
+export function listPendingOwnerPaymentsLocal(input: {
+  userId: string;
+  seeAll: boolean;
+}): PendingOwnerPaymentRow[] {
+  const db = getLocalDb();
+  const rows = db
+    .prepare(
+      `select id, submitted_at, manager_user_id, manager_name, amount
+       from manager_drawer_submissions
+       where tenant_id = @tenantId
+         and coalesce(status, 'accepted') = 'pending'
+         and (@seeAll = 1 or manager_user_id = @userId)
+       order by submitted_at desc`,
+    )
+    .all({
+      tenantId: DEMO_STORE_TENANT_ID,
+      userId: input.userId,
+      seeAll: input.seeAll ? 1 : 0,
+    }) as {
+    id: string;
+    submitted_at: string;
+    manager_user_id: string;
+    manager_name: string;
+    amount: number;
+  }[];
+  return rows.map((row) => ({
+    id: row.id,
+    submittedAt: row.submitted_at,
+    managerUserId: row.manager_user_id,
+    managerName: row.manager_name?.trim() || "Manager",
+    amount: roundMoney(num(row.amount)),
+    status: "pending" as const,
+  }));
+}
+
 export function upsertManagerDrawerSubmissionLocal(input: {
   id: string;
   managerUserId: string;
@@ -653,23 +755,68 @@ export function upsertManagerDrawerSubmissionLocal(input: {
   submittedAt: string;
   createdAt: string;
   updatedAt: string;
+  status?: string;
+  resolvedAt?: string | null;
+  resolvedByUserId?: string | null;
+  resolvedByName?: string;
 }): void {
   const db = getLocalDb();
   const now = new Date().toISOString();
+  // #region agent log
+  try {
+    const columns = db
+      .prepare("pragma table_info(manager_drawer_submissions)")
+      .all() as { name: string }[];
+    const applied = db
+      .prepare(
+        "select id from schema_migrations where id like '%drawer_submission%'",
+      )
+      .all() as { id: string }[];
+    fetch("http://127.0.0.1:7686/ingest/ab68d8f7-59f7-4472-9baa-3354161bb732", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Debug-Session-Id": "8e6c15",
+      },
+      body: JSON.stringify({
+        sessionId: "8e6c15",
+        runId: "pre-fix",
+        hypothesisId: "A",
+        location: "cash-flow-local.ts:upsertManagerDrawerSubmissionLocal",
+        message: "local manager_drawer_submissions schema before insert",
+        data: {
+          columns: columns.map((column) => column.name),
+          hasStatus: columns.some((column) => column.name === "status"),
+          drawerSubmissionMigrations: applied.map((row) => row.id),
+          insertNamesStatus: true,
+        },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+  } catch {
+    /* schema probe must not hide the original sqlite error */
+  }
+  // #endregion
   db.prepare(
     `
     insert into manager_drawer_submissions (
       id, tenant_id, manager_user_id, manager_name, amount,
-      submitted_at, created_at, updated_at, sync_status
+      submitted_at, status, resolved_at, resolved_by_user_id, resolved_by_name,
+      created_at, updated_at, sync_status
     ) values (
       @id, @tenantId, @managerUserId, @managerName, @amount,
-      @submittedAt, @createdAt, @updatedAt, 'synced'
+      @submittedAt, @status, @resolvedAt, @resolvedByUserId, @resolvedByName,
+      @createdAt, @updatedAt, 'synced'
     )
     on conflict(id) do update set
       manager_user_id = excluded.manager_user_id,
       manager_name = excluded.manager_name,
       amount = excluded.amount,
       submitted_at = excluded.submitted_at,
+      status = excluded.status,
+      resolved_at = excluded.resolved_at,
+      resolved_by_user_id = excluded.resolved_by_user_id,
+      resolved_by_name = excluded.resolved_by_name,
       updated_at = excluded.updated_at,
       sync_status = 'synced'
   `,
@@ -680,6 +827,10 @@ export function upsertManagerDrawerSubmissionLocal(input: {
     managerName: input.managerName,
     amount: input.amount,
     submittedAt: input.submittedAt || now,
+    status: input.status ?? "pending",
+    resolvedAt: input.resolvedAt ?? null,
+    resolvedByUserId: input.resolvedByUserId ?? null,
+    resolvedByName: input.resolvedByName ?? "",
     createdAt: input.createdAt || now,
     updatedAt: input.updatedAt || now,
   });
@@ -698,7 +849,8 @@ export function listDrawerSubmissionsTodayLocal(): {
               coalesce(sum(amount), 0) as amount
        from manager_drawer_submissions
        where tenant_id = @tenantId
-         and date(replace(substr(submitted_at, 1, 19), 'T', ' '), 'localtime')
+         and coalesce(status, 'accepted') = 'accepted'
+         and date(replace(substr(coalesce(resolved_at, submitted_at), 1, 19), 'T', ' '), 'localtime')
              = date('now', 'localtime')
        group by manager_user_id
        order by managerName`,
@@ -829,22 +981,242 @@ export function getCashFlowLocal(input: {
     note: string;
   }[];
 
+  const openingRows = db
+    .prepare(
+      `select id, opened_at, manager_user_id, manager_name, amount
+       from manager_drawer_openings
+       where tenant_id = @tenantId
+         and opened_at >= @startIso
+         and opened_at < @endIso
+         and (@seeAll = 1 or manager_user_id = @userId)
+       order by opened_at desc`,
+    )
+    .all({
+      tenantId,
+      startIso: bounds.startIso,
+      endIso: bounds.endIso,
+      seeAll,
+      userId: input.userId,
+    }) as {
+    id: string;
+    opened_at: string;
+    manager_user_id: string;
+    manager_name: string;
+    amount: number;
+  }[];
+
+  const submissionRows = db
+    .prepare(
+      `select id, submitted_at, resolved_at, manager_user_id, manager_name, amount
+       from manager_drawer_submissions
+       where tenant_id = @tenantId
+         and coalesce(status, 'accepted') = 'accepted'
+         and coalesce(resolved_at, submitted_at) >= @startIso
+         and coalesce(resolved_at, submitted_at) < @endIso
+         and (@seeAll = 1 or manager_user_id = @userId)
+       order by coalesce(resolved_at, submitted_at) desc`,
+    )
+    .all({
+      tenantId,
+      startIso: bounds.startIso,
+      endIso: bounds.endIso,
+      seeAll,
+      userId: input.userId,
+    }) as {
+    id: string;
+    submitted_at: string;
+    resolved_at: string | null;
+    manager_user_id: string;
+    manager_name: string;
+    amount: number;
+  }[];
+
+  const collections = collectionRows.map(
+    (row): CashCollectionRow => ({
+      id: row.id,
+      at: row.created_at,
+      managerUserId: row.withdrawn_by_user_id,
+      managerName: row.withdrawn_by_name?.trim() || "Manager",
+      cashierUserId: row.cashier_user_id,
+      cashierName: row.cashier_name?.trim() || "Cashier",
+      status: row.kind === "partial" ? "partial" : "full",
+      amount: roundMoney(num(row.withdrawal_total)),
+    }),
+  );
+
+  const fundings: CashMovementRow[] = openingRows.map((row) => ({
+    id: row.id,
+    at: row.opened_at,
+    kind: "drawer_funding",
+    managerUserId: row.manager_user_id,
+    managerName: row.manager_name?.trim() || "Manager",
+    counterpartyName: "Owner",
+    ownerSide: "out",
+    managerSide: "in",
+    amount: roundMoney(num(row.amount)),
+  }));
+
+  const submissions: CashMovementRow[] = submissionRows.map((row) => ({
+    id: row.id,
+    at: row.resolved_at ?? row.submitted_at,
+    kind: "drawer_submission",
+    managerUserId: row.manager_user_id,
+    managerName: row.manager_name?.trim() || "Manager",
+    counterpartyName: "Owner",
+    ownerSide: "in",
+    managerSide: "out",
+    amount: roundMoney(num(row.amount)),
+  }));
+
+  const tillOpeningRows = db
+    .prepare(
+      `select ts.id,
+              coalesce(ts.approved_at, ts.opened_at, ts.created_at) as at,
+              ts.funded_by_user_id as manager_user_id,
+              coalesce(
+                (
+                  select w.withdrawn_by_name
+                  from till_withdrawals w
+                  where w.tenant_id = ts.tenant_id
+                    and w.withdrawn_by_user_id = ts.funded_by_user_id
+                    and trim(coalesce(w.withdrawn_by_name, '')) != ''
+                  order by w.created_at desc
+                  limit 1
+                ),
+                'Manager'
+              ) as manager_name,
+              coalesce(nullif(trim(ts.user_name), ''), nullif(trim(ts.till_name), ''), 'Cashier') as cashier_name,
+              ts.opening_balance as amount
+       from till_sessions ts
+       where ts.tenant_id = @tenantId
+         and ts.funded_by_user_id is not null
+         and trim(ts.funded_by_user_id) != ''
+         and ts.opening_balance > 0
+         and coalesce(ts.approved_at, ts.opened_at, ts.created_at) >= @startIso
+         and coalesce(ts.approved_at, ts.opened_at, ts.created_at) < @endIso
+         and (@seeAll = 1 or ts.funded_by_user_id = @userId)
+       order by coalesce(ts.approved_at, ts.opened_at, ts.created_at) desc`,
+    )
+    .all({
+      tenantId,
+      startIso: bounds.startIso,
+      endIso: bounds.endIso,
+      seeAll,
+      userId: input.userId,
+    }) as {
+    id: string;
+    at: string;
+    manager_user_id: string;
+    manager_name: string;
+    cashier_name: string;
+    amount: number;
+  }[];
+
+  const tillInjectionRows = db
+    .prepare(
+      `select i.id,
+              i.created_at as at,
+              i.funded_by_user_id as manager_user_id,
+              i.funded_by_name as manager_name,
+              coalesce(nullif(trim(ts.user_name), ''), nullif(trim(ts.till_name), ''), 'Cashier') as cashier_name,
+              i.amount
+       from till_cash_injections i
+       join till_sessions ts on ts.id = i.till_session_id and ts.tenant_id = i.tenant_id
+       where i.tenant_id = @tenantId
+         and i.created_at >= @startIso
+         and i.created_at < @endIso
+         and (@seeAll = 1 or i.funded_by_user_id = @userId)
+       order by i.created_at desc`,
+    )
+    .all({
+      tenantId,
+      startIso: bounds.startIso,
+      endIso: bounds.endIso,
+      seeAll,
+      userId: input.userId,
+    }) as {
+    id: string;
+    at: string;
+    manager_user_id: string;
+    manager_name: string;
+    cashier_name: string;
+    amount: number;
+  }[];
+
+  const tillOpenings: CashMovementRow[] = tillOpeningRows.map((row) => ({
+    id: row.id,
+    at: row.at,
+    kind: "till_opening",
+    managerUserId: row.manager_user_id,
+    managerName: row.manager_name?.trim() || "Manager",
+    counterpartyName: row.cashier_name?.trim() || "Cashier",
+    ownerSide: null,
+    managerSide: "out",
+    amount: roundMoney(num(row.amount)),
+  }));
+
+  const tillInjections: CashMovementRow[] = tillInjectionRows.map((row) => ({
+    id: row.id,
+    at: row.at,
+    kind: "till_cash_injection",
+    managerUserId: row.manager_user_id,
+    managerName: row.manager_name?.trim() || "Manager",
+    counterpartyName: row.cashier_name?.trim() || "Cashier",
+    ownerSide: null,
+    managerSide: "out",
+    amount: roundMoney(num(row.amount)),
+  }));
+
+  const ownerCashAddRows = input.seeAll
+    ? (db
+        .prepare(
+          `select id, recorded_at as at, recorded_by_user_id as user_id,
+                  recorded_by_name as user_name, amount
+           from owner_cash_entries
+           where tenant_id = @tenantId
+             and recorded_at >= @startIso
+             and recorded_at < @endIso
+           order by recorded_at desc`,
+        )
+        .all({
+          tenantId,
+          startIso: bounds.startIso,
+          endIso: bounds.endIso,
+        }) as {
+        id: string;
+        at: string;
+        user_id: string;
+        user_name: string;
+        amount: number;
+      }[])
+    : [];
+  const ownerCashAdds: CashMovementRow[] = ownerCashAddRows.map((row) => ({
+    id: row.id,
+    at: row.at,
+    kind: "owner_cash_added",
+    managerUserId: row.user_id,
+    managerName: row.user_name?.trim() || "Owner",
+    counterpartyName: "Owner",
+    ownerSide: "in",
+    managerSide: null,
+    amount: roundMoney(num(row.amount)),
+  }));
+
+  const cashMovements = mergeCashMovementsLocal(
+    collections,
+    fundings,
+    submissions,
+    tillOpenings,
+    tillInjections,
+    ownerCashAdds,
+  );
+
   return {
     periodFrom: bounds.from,
     periodTo: bounds.to,
     cashierCashSales: mergeCashierCash(sales, refunds),
-    collections: collectionRows.map(
-      (row): CashCollectionRow => ({
-        id: row.id,
-        at: row.created_at,
-        managerUserId: row.withdrawn_by_user_id,
-        managerName: row.withdrawn_by_name?.trim() || "Manager",
-        cashierUserId: row.cashier_user_id,
-        cashierName: row.cashier_name?.trim() || "Cashier",
-        status: row.kind === "partial" ? "partial" : "full",
-        amount: roundMoney(num(row.withdrawal_total)),
-      }),
-    ),
+    collections,
+    cashMovements,
     expenses: expenseRows.map((row): CashExpenseRow => {
       const category: CashExpenseCategory = isCashExpenseCategory(row.category)
         ? row.category
@@ -860,10 +1232,44 @@ export function getCashFlowLocal(input: {
       };
     }),
     drawers: listDrawerBalancesLocal(input),
+    pendingOwnerPayments: listPendingOwnerPaymentsLocal({
+      userId: input.userId,
+      seeAll: input.seeAll,
+    }),
     ownerCashBalance: input.seeAll
       ? getOwnerCashBalanceLocal(input.userId)
       : 0,
   };
+}
+
+function mergeCashMovementsLocal(
+  collections: CashCollectionRow[],
+  fundings: CashMovementRow[],
+  submissions: CashMovementRow[],
+  tillOpenings: CashMovementRow[],
+  tillInjections: CashMovementRow[],
+  ownerCashAdds: CashMovementRow[],
+): CashMovementRow[] {
+  const fromCollections: CashMovementRow[] = collections.map((row) => ({
+    id: row.id,
+    at: row.at,
+    kind: "till_collection",
+    managerUserId: row.managerUserId,
+    managerName: row.managerName,
+    counterpartyName: row.cashierName,
+    ownerSide: null,
+    managerSide: "in",
+    amount: row.amount,
+    status: row.status,
+  }));
+  return [
+    ...fromCollections,
+    ...fundings,
+    ...submissions,
+    ...tillOpenings,
+    ...tillInjections,
+    ...ownerCashAdds,
+  ].sort((a, b) => b.at.localeCompare(a.at));
 }
 
 function mergeCashierCash(

@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { escapeLike } from "@blackbox/shared";
 import { InjectRepository } from "@nestjs/typeorm";
 import type {
   EntityStatus,
@@ -39,7 +40,7 @@ export class VendorGroupsService {
 
     applyStatusFilter(qb, "g", query.status);
     if (query.q?.trim()) {
-      const term = `%${query.q.trim().toLowerCase()}%`;
+      const term = `%${escapeLike(query.q.trim().toLowerCase())}%`;
       qb.andWhere(
         "(LOWER(g.name) LIKE :term OR LOWER(COALESCE(g.description, '')) LIKE :term)",
         { term },

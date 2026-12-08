@@ -13,8 +13,7 @@ import { Input } from "@blackbox/ui/input";
 import { Skeleton } from "@blackbox/ui/skeleton";
 import { ApiError } from "@renderer/lib/api/client";
 import { purchaseOrdersApi } from "@renderer/lib/api/purchase-orders";
-import { vendorsApi } from "@renderer/lib/api/vendors";
-import { loadWarehouses } from "@renderer/lib/local-db/entity-source";
+import { loadAllVendors, loadWarehouses } from "@renderer/lib/local-db/entity-source";
 import {
   resolveDataSourceMode,
   type DataSourceMode,
@@ -39,6 +38,7 @@ import {
   ListPagination,
   useResetPageOnFilterChange,
 } from "@renderer/components/list-pagination";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function PurchaseOrdersListPage() {
   const navigate = useNavigate();
@@ -57,6 +57,7 @@ export function PurchaseOrdersListPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [dataSource, setDataSource] = useState<DataSourceMode>("api");
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -82,21 +83,8 @@ export function PurchaseOrdersListPage() {
       if (cancelled) return;
       setDataSource(mode);
       try {
-        if (mode === "local" && window.blackbox?.localDb?.listVendors) {
-          const vendorsRes = await window.blackbox.localDb.listVendors({
-            status: "active",
-            pageSize: 100,
-          });
-          setVendors(vendorsRes.items);
-          setWarehouses(await loadWarehouses("all"));
-        } else {
-          const vendorsRes = await vendorsApi.list({
-            status: "active",
-            pageSize: 100,
-          });
-          setVendors(vendorsRes.items);
-          setWarehouses(await loadWarehouses("all"));
-        }
+        setVendors(await loadAllVendors({ status: "active" }));
+        setWarehouses(await loadWarehouses("all"));
       } catch {
         /* filters optional */
       }
@@ -113,7 +101,6 @@ export function PurchaseOrdersListPage() {
     warehouseId,
     dateFrom,
     dateTo,
-    dataVersion,
   ]);
 
   useEffect(() => {
@@ -193,7 +180,25 @@ export function PurchaseOrdersListPage() {
         </Button>
       </div>
 
-      <ListFilterNav>
+      <ListFilterNav
+        onClear={
+          search !== "" ||
+          status !== "" ||
+          vendorId !== "" ||
+          warehouseId !== "" ||
+          dateFrom !== "" ||
+          dateTo !== ""
+            ? () => {
+                setSearch("");
+                setStatus("");
+                setVendorId("");
+                setWarehouseId("");
+                setDateFrom("");
+                setDateTo("");
+              }
+            : null
+        }
+      >
         <Input
           ref={searchRef}
           {...barcodeScanInputProps()}
@@ -213,7 +218,7 @@ export function PurchaseOrdersListPage() {
           <option value="">All statuses</option>
           {PURCHASE_ORDER_STATUSES.map((s) => (
             <option key={s} value={s}>
-              {s.replaceAll("_", " ")}
+              {s.charAt(0) + s.slice(1).toLowerCase().replaceAll("_", " ")}
             </option>
           ))}
         </select>
@@ -249,6 +254,8 @@ export function PurchaseOrdersListPage() {
           {...filterDateProps()}
           value={dateFrom}
           onChange={(e) => setDateFrom(e.target.value)}
+          aria-label="From date"
+          title="From date"
         />
         <Input
           type="date"
@@ -256,6 +263,8 @@ export function PurchaseOrdersListPage() {
           {...filterDateProps()}
           value={dateTo}
           onChange={(e) => setDateTo(e.target.value)}
+          aria-label="To date"
+          title="To date"
         />
       </ListFilterNav>
 
@@ -269,7 +278,7 @@ export function PurchaseOrdersListPage() {
       ) : null}
 
       <div className="border-border overflow-hidden rounded-lg border">
-        <table className="w-full text-left text-sm">
+        <table className="bb-table w-full text-left text-sm">
           <thead className="bg-muted/50 text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">PO Number</th>

@@ -20,8 +20,9 @@ import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { downloadTextFile } from "@renderer/lib/download-file";
 import {
   loadTaxReportSummary,
-  loadVendors,
+  loadAllVendors,
 } from "@renderer/lib/local-db/entity-source";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 const TAX_KIND_LABELS: Record<TaxReportKind, string> = {
   all: "All taxes",
@@ -42,7 +43,9 @@ export function TaxReportPage() {
   const [report, setReport] = useState<TaxReportSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [periodError, setPeriodError] = useState<string | null>(null);
+  useNotifyError(periodError);
   const [downloading, setDownloading] = useState(false);
 
   const resolvedRange = useMemo(
@@ -51,8 +54,8 @@ export function TaxReportPage() {
   );
 
   useEffect(() => {
-    void loadVendors({ status: "active", page: 1, pageSize: 200 })
-      .then((r) => setVendors(r.items.map((v) => ({ id: v.id, name: v.name }))))
+    void loadAllVendors({ status: "active" })
+      .then((rows) => setVendors(rows.map((v) => ({ id: v.id, name: v.name }))))
       .catch(() => undefined);
   }, []);
 
@@ -109,7 +112,7 @@ export function TaxReportPage() {
           <h1 className="text-2xl font-semibold tracking-tight">Tax report</h1>
           <p className="text-muted-foreground mt-1 text-sm">
             Taxes paid on posted purchase vouchers and collected on posted sales
-            (net of returns). Requires connection to the cloud API.
+            (net of returns).
           </p>
         </div>
         {report && !loading && !periodError ? (
@@ -309,7 +312,7 @@ export function TaxReportPage() {
 
           {report.paidToVendors.byVendor.length > 0 ? (
             <div className="border-border overflow-auto rounded-lg border">
-              <table className="w-full text-left text-sm">
+              <table className="bb-table w-full text-left text-sm">
                 <thead className="bg-muted/40 text-muted-foreground">
                   <tr>
                     <th className="px-3 py-2 font-medium">Vendor</th>

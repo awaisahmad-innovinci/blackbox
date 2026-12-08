@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
-import { formatMoney } from "@blackbox/shared";
+import {
+  businessDateIso,
+  formatMoney,
+  formatSkuVariantSizeLabel,
+} from "@blackbox/shared";
 import { useNavigate, useParams } from "react-router-dom";
 import type {
   ReturnableSaleLine,
@@ -45,11 +49,12 @@ import {
   type DraftReturnLine,
 } from "./sale-return-draft-detail";
 import { SaleReturnThermalReceipt } from "./sale-return-thermal-receipt";
+import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 const NOT_ON_BILL_ERROR = "This SKU is not on this bill";
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return businessDateIso();
 }
 
 function round4(n: number): number {
@@ -88,6 +93,7 @@ export function SaleReturnFormPage() {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
 
   const returnableByLineId = useMemo(
     () => new Map(returnableLines.map((line) => [line.saleLineId, line])),
@@ -327,6 +333,7 @@ export function SaleReturnFormPage() {
         );
 
         void syncNow();
+        notify.success("Return saved.");
         navigate(`/sales/returns/${localId}`);
         return;
       }
@@ -373,6 +380,7 @@ export function SaleReturnFormPage() {
         { actorName: processorName },
       );
 
+      notify.success("Return saved.");
       navigate(`/sales/returns/${detail.id}`);
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to post return"));
@@ -506,7 +514,7 @@ export function SaleReturnFormPage() {
           </div>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[56rem] text-sm">
+          <table className="bb-table w-full min-w-[56rem] text-sm">
             <thead>
               <tr className="border-b bg-muted/20 text-left">
                 <th className="px-4 py-2">Item</th>
@@ -543,7 +551,12 @@ export function SaleReturnFormPage() {
                     <td className="px-4 py-2">
                       <div className="font-medium">{item.sku}</div>
                       <div className="text-muted-foreground text-xs">
-                        {item.productName} {item.variantName}
+                        {formatSkuVariantSizeLabel({
+                          productName: item.productName,
+                          variantName: item.variantName,
+                          sizeValue: item.sizeValue,
+                          sizeUnit: item.sizeUnit,
+                        })}
                       </div>
                     </td>
                     <td className="px-4 py-2 text-right tabular-nums">

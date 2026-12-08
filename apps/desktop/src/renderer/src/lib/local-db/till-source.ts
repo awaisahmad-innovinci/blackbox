@@ -9,6 +9,7 @@ import type {
   WithdrawTillRequest,
 } from "@blackbox/shared";
 import { computeTillDenominationTotal, tillLogoutBlockMessage, tillSessionBlocksLogout } from "@blackbox/shared";
+import { normalizeIpcErrorMessage } from "@renderer/lib/api/client";
 import { tillsApi } from "@renderer/lib/api/tills";
 import { logActivityEvent } from "@renderer/lib/api/activity-logs";
 
@@ -58,10 +59,6 @@ export async function loadTills(query: {
     /* fall through */
   }
   return tillsApi.list(query);
-}
-
-function normalizeIpcErrorMessage(message: string): string {
-  return message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 }
 
 function rethrowDrawerError(err: unknown): void {
@@ -203,6 +200,58 @@ export async function collectCashTill(input: {
     /* fall through */
   }
   return tillsApi.collectCash(input.id, input.body);
+}
+
+export async function injectCashTill(input: {
+  id: string;
+  managerId: string;
+  managerName: string;
+  fundedByUserId: string;
+  fundedByName: string;
+  amount: number;
+  supervisorDisplayName?: string;
+}): Promise<TillSessionDetail> {
+  try {
+    if (window.blackbox?.localDb?.injectCashTill) {
+      const detail = await window.blackbox.localDb.injectCashTill({
+        id: input.id,
+        managerId: input.managerId,
+        managerName: input.managerName,
+        fundedByUserId: input.fundedByUserId,
+        fundedByName: input.fundedByName,
+        amount: input.amount,
+      });
+      const authenticatorName =
+        input.supervisorDisplayName?.trim() || input.fundedByName;
+      await logActivityEvent(
+        {
+          eventType: "till.cash_injected",
+          actorUserId: input.fundedByUserId,
+          supervisorUserId: input.fundedByUserId,
+          subjectUserId: detail.userId,
+          summary: `${authenticatorName} injected Rs ${formatMoney(input.amount)} into ${detail.userName}'s till`,
+          metadata: {
+            tillSessionId: detail.id,
+            amount: input.amount,
+            fundedByUserId: input.fundedByUserId,
+            remainingBalance: detail.currentCashBalance,
+          },
+        },
+        {
+          actorName: authenticatorName,
+          supervisorName: authenticatorName,
+          subjectName: detail.userName,
+        },
+      );
+      return detail;
+    }
+  } catch (err) {
+    rethrowDrawerError(err);
+  }
+  return tillsApi.injectCash(input.id, {
+    amount: input.amount,
+    supervisorUserId: input.fundedByUserId,
+  });
 }
 
 export async function collectCashByAmountFromTill(input: {

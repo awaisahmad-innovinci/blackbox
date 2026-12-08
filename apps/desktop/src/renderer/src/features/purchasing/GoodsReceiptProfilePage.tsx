@@ -3,12 +3,13 @@ import { formatMoney } from "@blackbox/shared";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import type { GoodsReceiptDetail } from "@blackbox/shared";
 import { formatStoredDateTime } from "@blackbox/shared";
-import { Button } from "@blackbox/ui/button";
 import { ListTableLink, ListTableRow } from "@renderer/components/list-table-row";
+import { DetailHeader } from "@renderer/components/detail-page";
 import { PrintButton } from "@renderer/components/print-button";
 import { PrintDocument } from "@renderer/components/print-document";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { loadGoodsReceipt } from "@renderer/lib/local-db/entity-source";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function GoodsReceiptProfilePage() {
   const { id } = useParams<{ id: string }>();
@@ -21,6 +22,7 @@ export function GoodsReceiptProfilePage() {
     seeded ?? null,
   );
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
 
   useEffect(() => {
     if (!id) return;
@@ -58,31 +60,29 @@ export function GoodsReceiptProfilePage() {
   }
 
   return (
+    <div className="bb-detail">
     <PrintDocument title="Purchase voucher">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {receipt.receiptNumber}
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            {receipt.status} · PO{" "}
+      <DetailHeader
+        backTo="/goods-receipts"
+        backLabel="purchase vouchers"
+        title={receipt.receiptNumber}
+        status={receipt.status}
+        subtitle={
+          <>
+            PO{" "}
             <Link
               to={`/purchase-orders/${receipt.purchaseOrderId}`}
               className="text-primary hover:underline"
             >
               {receipt.poNumber}
             </Link>
-          </p>
-        </div>
-        <div className="no-print flex flex-wrap gap-2">
-          <PrintButton />
-          <Button variant="ghost" onClick={() => navigate("/goods-receipts")}>
-            Back
-          </Button>
-        </div>
-      </div>
+          </>
+        }
+      >
+        <PrintButton />
+      </DetailHeader>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Overview</h2>
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
           <div>
@@ -106,10 +106,10 @@ export function GoodsReceiptProfilePage() {
         </dl>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <h2 className="text-lg font-medium">Items</h2>
-        <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+        <div className="border-border overflow-x-auto rounded-lg border">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Product</th>
@@ -171,7 +171,7 @@ export function GoodsReceiptProfilePage() {
         </div>
       </section>
 
-      <section className="grid max-w-sm gap-2 text-sm sm:ml-auto">
+      <section className="bb-panel grid max-w-sm gap-2 text-sm sm:ml-auto">
         <div className="flex justify-between gap-6">
           <span className="text-muted-foreground">Subtotal</span>
           <span className="tabular-nums">
@@ -236,5 +236,6 @@ export function GoodsReceiptProfilePage() {
         </div>
       </section>
     </PrintDocument>
+    </div>
   );
 }

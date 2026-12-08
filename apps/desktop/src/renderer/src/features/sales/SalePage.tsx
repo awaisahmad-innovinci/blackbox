@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNotifyError } from "@blackbox/ui/notify";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import type {
   SaleDetail,
@@ -12,6 +13,7 @@ import type {
 import {
   DEFAULT_SALE_CUSTOMER_NAME,
   formatMoney,
+  formatSkuVariantSizeLabel,
   isTillNearLimit,
   lineTotalAfterDiscount,
   maxCashTender,
@@ -25,12 +27,25 @@ import {
 } from "@renderer/components/form-enter-nav";
 import { ScanBarcodePanel } from "@renderer/components/scan-barcode-panel";
 import { Button } from "@blackbox/ui/button";
+import {
+  Banknote,
+  Check,
+  CreditCard,
+  Gift,
+  History,
+  Pause,
+  Plus,
+  ScanBarcode,
+  SlidersHorizontal,
+  Split,
+  Trash2,
+  User,
+} from "lucide-react";
 import { Input } from "@blackbox/ui/input";
 import { Label } from "@blackbox/ui/label";
 import {
   KEYBOARD_HINT_ENTER,
   KEYBOARD_HINT_SAVE,
-  KEYBOARD_HINT_SCAN,
   KeyboardHints,
 } from "@renderer/components/keyboard-hints";
 import { useConfirm } from "@renderer/components/confirm-provider";
@@ -93,6 +108,8 @@ type DraftSaleLine = {
   productSkuId: string;
   productName: string;
   variantName: string;
+  sizeValue?: string | null;
+  sizeUnit?: string | null;
   sku: string;
   barcode: string | null;
   quantity: number;
@@ -262,6 +279,8 @@ export function SalePage() {
   const [showCustomerField, setShowCustomerField] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const postErrorToast = useRef<string | null>(null);
+  useNotifyError(error, postErrorToast);
   const [saving, setSaving] = useState(false);
   const [holding, setHolding] = useState(false);
   const [loadingDraft, setLoadingDraft] = useState(true);
@@ -526,6 +545,8 @@ export function SalePage() {
             productSkuId: item.productSkuId,
             productName: item.productName,
             variantName: item.variantName,
+            sizeValue: item.sizeValue ?? null,
+            sizeUnit: item.sizeUnit ?? null,
             sku: item.sku,
             barcode: item.barcode,
             quantity: item.quantity,
@@ -833,6 +854,8 @@ export function SalePage() {
         productSkuId: line.productSkuId,
         productName: line.productName,
         variantName: line.variantName,
+        sizeValue: line.sizeValue ?? null,
+        sizeUnit: line.sizeUnit ?? null,
         sku: line.sku,
         barcode: line.barcode,
         quantity: line.quantity,
@@ -1078,6 +1101,8 @@ export function SalePage() {
           productSkuId: row.id,
           productName: row.productName,
           variantName: row.variantName,
+          sizeValue: row.sizeValue ?? null,
+          sizeUnit: row.sizeUnit ?? null,
           sku: row.sku,
           barcode: row.barcode,
           quantity: multiplier,
@@ -1154,6 +1179,8 @@ export function SalePage() {
           productSkuId: row.id,
           productName: row.productName,
           variantName: row.variantName,
+          sizeValue: row.sizeValue ?? null,
+          sizeUnit: row.sizeUnit ?? null,
           sku: row.sku,
           barcode: row.barcode,
           quantity: 0,
@@ -1589,14 +1616,19 @@ export function SalePage() {
       ? "Use Withdraw cash — a manager must authorize with an authentication code first."
       : "Use Withdraw cash to remove enough cash; the till reopens for sales when below the limit.";
 
+  function setPostError(message: string | null) {
+    postErrorToast.current = message;
+    setError(message);
+  }
+
   async function onConfirm() {
     setError(null);
     if (!warehouseId) {
-      setError(NO_WAREHOUSE_ERROR);
+      setPostError(NO_WAREHOUSE_ERROR);
       return;
     }
     if (!canPost) {
-      setError(
+      setPostError(
         amountDue === 0 && appliedReturn
           ? "Return credit covers the bill — confirm to pay cash back from till"
           : isSplitPayment
@@ -1608,7 +1640,7 @@ export function SalePage() {
       return;
     }
     if (tillBlocked) {
-      setError(
+      setPostError(
         tillSession?.status === "CLOSED_LIMIT"
           ? `Till cash limit reached. ${tillLimitWithdrawHint}`
           : tillSession?.status === "PENDING_APPROVAL"
@@ -1637,7 +1669,7 @@ export function SalePage() {
           });
         }
       } catch (err: unknown) {
-        setError(getApiErrorMessage(err, "Till is not ready for this sale"));
+        setPostError(getApiErrorMessage(err, "Till is not ready for this sale"));
         return;
       }
     }
@@ -1672,6 +1704,8 @@ export function SalePage() {
             productSkuId: line.productSkuId,
             productName: line.productName,
             variantName: line.variantName,
+            sizeValue: line.sizeValue ?? null,
+            sizeUnit: line.sizeUnit ?? null,
             sku: line.sku,
             barcode: line.barcode,
             quantity: line.quantity,
@@ -1967,7 +2001,7 @@ export function SalePage() {
     } catch (err: unknown) {
       skipOpenSalePersistRef.current = false;
       salePostCompletedRef.current = false;
-      setError(getApiErrorMessage(err, "Failed to post sale"));
+      setPostError(getApiErrorMessage(err, "Failed to post sale"));
     } finally {
       setSaving(false);
     }
@@ -1978,41 +2012,39 @@ export function SalePage() {
     onSave: () => {
       if (!saving && canPost) void onConfirm();
     },
-    onScan: focusScanInput,
-    onAddItem: () => {
-      if (tillBlocked) return;
-      if (warehouseId && !itemOpen && !scanBusy) setItemOpen(true);
-    },
   });
 
   useEffect(() => {
     if (loadingDraft) return;
 
     function onKeyDown(event: KeyboardEvent): void {
+      if (
+        (event.ctrlKey || event.metaKey) &&
+        !event.altKey &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "b"
+      ) {
+        event.preventDefault();
+        focusScanInput();
+        return;
+      }
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
         return;
       }
       if (event.key === "F1") {
         event.preventDefault();
-        if (lines.length > 0) setRemoveScanOpen(true);
+        if (
+          !tillBlocked &&
+          warehouseId &&
+          !itemOpen &&
+          !focItemOpen &&
+          !scanBusy
+        ) {
+          setItemOpen(true);
+        }
         return;
       }
-      if (event.key === "F8") {
-        event.preventDefault();
-        if (lines.length > 0) setAdjustScanOpen(true);
-        return;
-      }
-      if (event.key === "F6") {
-        event.preventDefault();
-        if (canHold && !holding) void onHoldBill();
-        return;
-      }
-      if (event.key === "F7") {
-        event.preventDefault();
-        navigate("/sales/held");
-        return;
-      }
-      if (event.key === "F10") {
+      if (event.key === "F2") {
         event.preventDefault();
         if (
           !tillBlocked &&
@@ -2025,36 +2057,57 @@ export function SalePage() {
         }
         return;
       }
-      if (event.key === "F4") {
+      if (event.key === "F3") {
         event.preventDefault();
-        if (isSplitPayment) {
-          splitCashAmountRef.current?.focus();
-          splitCashAmountRef.current?.select();
-        } else {
-          paymentAmountRef.current?.focus();
-          paymentAmountRef.current?.select();
-        }
+        if (lines.length > 0) setRemoveScanOpen(true);
         return;
       }
-      if (event.key === "F2") {
+      if (event.key === "F4") {
         event.preventDefault();
-        if (amountDue > 0) selectPaymentMode("split");
+        if (lines.length > 0) setAdjustScanOpen(true);
         return;
       }
       if (event.key === "F5") {
         event.preventDefault();
+        if (canHold && !holding) void onHoldBill();
+        return;
+      }
+      if (event.key === "F6") {
+        event.preventDefault();
+        navigate("/sales/held");
+        return;
+      }
+      if (event.key === "F7") {
+        event.preventDefault();
         if (amountDue > 0) selectPaymentMode("cash");
+        return;
+      }
+      if (event.key === "F8") {
+        event.preventDefault();
+        if (amountDue > 0) selectPaymentMode("card");
         return;
       }
       if (event.key === "F9") {
         event.preventDefault();
-        if (amountDue > 0) selectPaymentMode("card");
+        if (amountDue > 0) selectPaymentMode("split");
       }
     }
 
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [loadingDraft, canHold, holding, navigate, payment, billTotal, lines.length, amountDue, isSplitPayment, warehouseId, itemOpen, focItemOpen, scanBusy, tillBlocked]);
+  }, [
+    loadingDraft,
+    canHold,
+    holding,
+    navigate,
+    lines.length,
+    amountDue,
+    warehouseId,
+    itemOpen,
+    focItemOpen,
+    scanBusy,
+    tillBlocked,
+  ]);
 
   if (loadingDraft) {
     return <p className="text-muted-foreground text-sm">Loading held bill…</p>;
@@ -2080,7 +2133,7 @@ export function SalePage() {
         : "Online";
 
   return (
-    <div className="flex min-h-[calc(100vh-8rem)] flex-col gap-4">
+    <div className="flex h-full flex-col gap-4">
       {printSaleId ? (
         <PostedSaleAutoPrint saleId={printSaleId} onDone={onPostedSalePrinted} />
       ) : null}
@@ -2143,6 +2196,12 @@ export function SalePage() {
         </div>
       </div>
 
+      {error ? (
+        <p className="text-destructive text-sm" role="alert">
+          {error}
+        </p>
+      ) : null}
+
       {tillBlocked ? (
         <div
           role="alert"
@@ -2188,18 +2247,17 @@ export function SalePage() {
         </div>
       ) : null}
 
-      {error ? (
-        <p className="text-destructive text-sm" role="alert">
-          {error}
-        </p>
-      ) : null}
-
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[3fr_2fr]">
         <div className="flex min-h-0 flex-col gap-3">
           <div className="space-y-2">
             <Label htmlFor="saleScanInput" className="sr-only">
               Scan barcode
             </Label>
+            <div className="relative">
+            <ScanBarcode
+              className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2"
+              aria-hidden
+            />
             <Input
               ref={scanInputRef}
               id="saleScanInput"
@@ -2211,7 +2269,7 @@ export function SalePage() {
                   ? "Open your till first"
                   : scanBusy
                     ? "Looking up barcode…"
-                    : "Scan barcode or search product / SKU…"
+                    : "Scan barcode or search product…"
               }
               value={scanDraft}
               onChange={(event) => setScanDraft(event.target.value)}
@@ -2221,75 +2279,76 @@ export function SalePage() {
                 event.stopPropagation();
                 handleScanFieldEnter();
               }}
-              className="h-11 text-base"
+              className="h-11 pl-10 text-base"
             />
+            </div>
             <p className="text-muted-foreground text-xs">
-              Rescanning the same SKU adds quantity. F2 focuses this field.
+              Scan the barcode. Post sale when the total looks right.
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1">
             <Button
               type="button"
-              variant="outline"
-              size="sm"
+              className="bg-blue-600 text-white hover:bg-blue-700"
               disabled={!warehouseId || itemOpen || scanBusy || tillBlocked}
               onClick={() => setItemOpen(true)}
             >
-              Add item (F3)
+              <Plus />
+              Add item (F1)
             </Button>
             <Button
               type="button"
-              variant="outline"
-              size="sm"
+              className="bg-purple-600 text-white hover:bg-purple-700"
               disabled={
                 !warehouseId || itemOpen || focItemOpen || scanBusy || tillBlocked
               }
               onClick={() => setFocItemOpen(true)}
             >
-              Add FOC (F10)
+              <Gift />
+              Add FOC (F2)
             </Button>
             <Button
               type="button"
-              variant="outline"
-              size="sm"
+              className="bg-red-600 text-white hover:bg-red-700"
               disabled={lines.length === 0}
               onClick={() => setRemoveScanOpen(true)}
             >
-              Remove item (F1)
+              <Trash2 />
+              Remove item (F3)
             </Button>
             <Button
               type="button"
-              variant="outline"
-              size="sm"
+              className="bg-amber-500 text-amber-950 hover:bg-amber-600"
               disabled={lines.length === 0}
               onClick={() => setAdjustScanOpen(true)}
             >
-              Adjust qty (F8)
+              <SlidersHorizontal />
+              Adjust qty (F4)
             </Button>
             <Button
               type="button"
-              variant="outline"
-              size="sm"
+              className="bg-slate-600 text-white hover:bg-slate-700"
               disabled={!canHold || holding}
               onClick={() => void onHoldBill()}
             >
-              {holding ? "Holding…" : "Hold (F6)"}
+              <Pause />
+              {holding ? "Holding…" : "Hold (F5)"}
             </Button>
             <Button
               type="button"
-              variant="outline"
-              size="sm"
+              className="bg-teal-600 text-white hover:bg-teal-700"
               onClick={() => navigate("/sales/held")}
             >
-              Held bills (F7)
+              <History />
+              Held bills (F6)
             </Button>
             <Button
               type="button"
-              variant="ghost"
-              size="sm"
+              className="bg-zinc-200 text-zinc-800 hover:bg-zinc-300"
               onClick={() => setShowCustomerField((v) => !v)}
             >
+              <User />
               {showCustomerField ? "Hide customer" : "Customer"}
             </Button>
           </div>
@@ -2307,7 +2366,7 @@ export function SalePage() {
           ) : null}
 
           <div className="border-border min-h-0 flex-1 overflow-auto rounded-lg border">
-            <table className="w-full text-left text-sm">
+            <table className="bb-table w-full text-left text-sm">
               <thead className="bg-muted/40 text-muted-foreground sticky top-0 z-10">
                 <tr>
                   <th className="px-3 py-2 font-medium">Product</th>
@@ -2340,8 +2399,12 @@ export function SalePage() {
                     >
                       <td className="px-3 py-2">
                         <p className="font-medium">
-                          {line.productName}
-                          {line.variantName ? ` · ${line.variantName}` : ""}
+                          {formatSkuVariantSizeLabel({
+                            productName: line.productName,
+                            variantName: line.variantName,
+                            sizeValue: line.sizeValue,
+                            sizeUnit: line.sizeUnit,
+                          })}
                         </p>
                         <p className="text-muted-foreground text-xs">
                           {line.sku}
@@ -2365,7 +2428,9 @@ export function SalePage() {
                       </td>
                       <td className="px-3 py-2 tabular-nums">
                         <div className="flex items-center gap-2">
-                          <span>{line.quantity.toLocaleString()}</span>
+                          <span className="font-semibold">
+                            {line.quantity.toLocaleString()}
+                          </span>
                           {line.quantity > 0 ? (
                             <Button
                               type="button"
@@ -2410,7 +2475,7 @@ export function SalePage() {
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="h-8 w-8"
+                          className="h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700"
                           aria-label="Remove line"
                           onClick={() => {
                             void removeBillLine(line, { confirm: true });
@@ -2428,7 +2493,7 @@ export function SalePage() {
           </div>
         </div>
 
-        <aside className="border-border lg:sticky lg:top-20 lg:self-start space-y-4 rounded-lg border p-4">
+        <aside className="border-border lg:max-h-full lg:self-start lg:overflow-y-auto space-y-4 rounded-lg border p-4">
           <div>
             <p className="text-muted-foreground text-xs uppercase tracking-wide">
               Invoice
@@ -2549,33 +2614,39 @@ export function SalePage() {
                     <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"
-                        variant={
-                          paymentMode === "cash" ? "default" : "outline"
-                        }
-                        size="sm"
+                        className={cn(
+                          "bg-emerald-600 text-white hover:bg-emerald-700",
+                          paymentMode === "cash" &&
+                            "ring-2 ring-offset-2 ring-offset-background ring-foreground",
+                        )}
                         onClick={() => selectPaymentMode("cash")}
                       >
-                        Cash (F5)
+                        <Banknote />
+                        Cash (F7)
                       </Button>
                       <Button
                         type="button"
-                        variant={
-                          paymentMode === "card" ? "default" : "outline"
-                        }
-                        size="sm"
+                        className={cn(
+                          "bg-blue-900 text-white hover:bg-blue-950",
+                          paymentMode === "card" &&
+                            "ring-2 ring-offset-2 ring-offset-background ring-foreground",
+                        )}
                         onClick={() => selectPaymentMode("card")}
                       >
-                        Card (F9)
+                        <CreditCard />
+                        Card (F8)
                       </Button>
                       <Button
                         type="button"
-                        variant={
-                          paymentMode === "split" ? "default" : "outline"
-                        }
-                        size="sm"
+                        className={cn(
+                          "bg-orange-600 text-white hover:bg-orange-700",
+                          paymentMode === "split" &&
+                            "ring-2 ring-offset-2 ring-offset-background ring-foreground",
+                        )}
                         onClick={() => selectPaymentMode("split")}
                       >
-                        Split (F2)
+                        <Split />
+                        Split (F9)
                       </Button>
                     </div>
                   </div>
@@ -2729,10 +2800,11 @@ export function SalePage() {
             <Button
               type="button"
               size="lg"
-              className="w-full"
+              className="w-full bg-emerald-700 text-white hover:bg-emerald-800"
               disabled={saving || !canPost}
               onClick={() => void onConfirm()}
             >
+              <Check />
               {saving ? "Posting…" : "Post sale (F10)"}
             </Button>
           </div>
@@ -2741,9 +2813,9 @@ export function SalePage() {
 
       <KeyboardHints
         hints={[
-          KEYBOARD_HINT_SCAN,
+          "Ctrl+B scan",
           KEYBOARD_HINT_SAVE,
-          "F1 remove · F8 adjust qty · F4 tender · F5 cash · F2 split · F9 card · F6 hold · F7 held bills",
+          "F1 add · F2 FOC · F3 remove · F4 adjust qty · F5 hold · F6 held · F7 cash · F8 card · F9 split · F10 post",
           KEYBOARD_HINT_ENTER,
         ]}
       />

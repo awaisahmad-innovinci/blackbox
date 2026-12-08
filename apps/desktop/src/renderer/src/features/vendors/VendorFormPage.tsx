@@ -50,6 +50,7 @@ import {
   type TaxonomyCreatedDetail,
   useTaxonomyCreatedListener,
 } from "@renderer/lib/taxonomy-created-sync";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 type ContactForm = {
   name: string;
@@ -216,6 +217,7 @@ export function VendorFormPage() {
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [createTaxonomyKind, setCreateTaxonomyKind] =
     useState<TaxonomyKind | null>(null);
@@ -538,7 +540,7 @@ export function VendorFormPage() {
         </div>
       ) : null}
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <h2 className="text-lg font-medium">Vendor Information</h2>
         <div className={FORM_GRID}>
           <div className={`space-y-1.5 ${FORM_FIELD_FULL}`}>
@@ -613,7 +615,7 @@ export function VendorFormPage() {
         </div>
       </section>
 
-      <section className="space-y-6">
+      <section className="bb-panel space-y-6">
         <h2 className="text-lg font-medium">Contacts</h2>
         <ContactFields
           title="Primary Contact"
@@ -653,7 +655,7 @@ export function VendorFormPage() {
         />
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <h2 className="text-lg font-medium">Address</h2>
         <div className="space-y-1.5">
           <Label>Address</Label>
@@ -695,7 +697,7 @@ export function VendorFormPage() {
         </div>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <h2 className="text-lg font-medium">Commercial Information</h2>
         <div className={FORM_GRID}>
           <div className="space-y-1.5">

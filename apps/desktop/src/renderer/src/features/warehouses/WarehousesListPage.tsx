@@ -29,6 +29,7 @@ import {
   paginateClientSlice,
   useResetPageOnFilterChange,
 } from "@renderer/components/list-pagination";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function WarehousesListPage() {
   const navigate = useNavigate();
@@ -43,6 +44,7 @@ export function WarehousesListPage() {
   const [dataSource, setDataSource] = useState<DataSourceMode>("api");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useBarcodeScanTarget({
@@ -52,7 +54,7 @@ export function WarehousesListPage() {
     onScan: setSearch,
   });
 
-  useResetPageOnFilterChange(setPage, [search, status, dataVersion]);
+  useResetPageOnFilterChange(setPage, [search, status]);
 
   useEffect(() => {
     let cancelled = false;
@@ -120,12 +122,22 @@ export function WarehousesListPage() {
         ) : null}
       </div>
 
-      <ListFilterNav>
+      <ListFilterNav
+        onClear={
+          search !== "" ||
+          status !== "all"
+            ? () => {
+                setSearch("");
+                setStatus("all");
+              }
+            : null
+        }
+      >
         <Input
           ref={searchRef}
           {...barcodeScanInputProps()}
           className="max-w-xs"
-          placeholder="Search…"
+          placeholder="Search name, code or location…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -138,7 +150,6 @@ export function WarehousesListPage() {
           <option value="all">All statuses</option>
           <option value="active">Active</option>
           <option value="inactive">Inactive</option>
-          <option value="deleted">Deleted</option>
         </select>
       </ListFilterNav>
 
@@ -152,7 +163,7 @@ export function WarehousesListPage() {
       ) : null}
 
       <div className="border-border overflow-hidden rounded-lg border">
-        <table className="w-full text-left text-sm">
+        <table className="bb-table w-full text-left text-sm">
           <thead className="bg-muted/50 text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Name</th>

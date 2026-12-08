@@ -1,4 +1,5 @@
 import type { ProductDetail, ProductSkuDetail } from "@blackbox/shared";
+import { FBR_STANDARD_SALE_TYPE } from "@blackbox/shared";
 import { DEMO_STORE_TENANT_ID } from "@blackbox/shared";
 import { getLocalDb } from "./index";
 import { syncVendorSkusPurchaseFromProductSkuLocal } from "./vendors-local";
@@ -57,12 +58,12 @@ export function upsertProductSkuLocal(row: ProductSkuDetail): void {
   db.prepare(
     `insert into product_skus (
       id, tenant_id, product_id, sku, barcode, variant_name, size_value, size_unit,
-      base_unit_id, purchase_unit_id, units_per_purchase_unit, cost_price, gst_percent, hs_code, selling_price,
+      base_unit_id, purchase_unit_id, units_per_purchase_unit, cost_price, gst_percent, hs_code, sale_type, selling_price,
       selling_price_per_purchase_unit, sale_discount_percent, reorder_level, minimum_stock_level, maximum_stock_level, track_inventory, status, deleted_at,
       created_at, updated_at, sync_status, server_updated_at
     ) values (
       @id, @tenantId, @productId, @sku, @barcode, @variantName, @sizeValue, @sizeUnit,
-      @baseUnitId, @purchaseUnitId, @unitsPerPurchaseUnit, @costPrice, @gstPercent, @hsCode, @sellingPrice,
+      @baseUnitId, @purchaseUnitId, @unitsPerPurchaseUnit, @costPrice, @gstPercent, @hsCode, @saleType, @sellingPrice,
       @sellingPricePerPurchaseUnit, @saleDiscountPercent, @reorderLevel, @minimumStockLevel, @maximumStockLevel, @trackInventory, @status, @deletedAt,
       @createdAt, @updatedAt, 'synced', @serverUpdatedAt
     )
@@ -78,6 +79,7 @@ export function upsertProductSkuLocal(row: ProductSkuDetail): void {
       cost_price = excluded.cost_price,
       gst_percent = excluded.gst_percent,
       hs_code = excluded.hs_code,
+      sale_type = excluded.sale_type,
       selling_price = excluded.selling_price,
       selling_price_per_purchase_unit = excluded.selling_price_per_purchase_unit,
       sale_discount_percent = excluded.sale_discount_percent,
@@ -105,6 +107,7 @@ export function upsertProductSkuLocal(row: ProductSkuDetail): void {
     costPrice: row.costPrice,
     gstPercent: row.gstPercent ?? 0,
     hsCode: row.hsCode ?? null,
+    saleType: row.saleType?.trim() || FBR_STANDARD_SALE_TYPE,
     sellingPrice: row.sellingPrice,
     sellingPricePerPurchaseUnit: row.sellingPricePerPurchaseUnit,
     saleDiscountPercent: row.saleDiscountPercent ?? 0,

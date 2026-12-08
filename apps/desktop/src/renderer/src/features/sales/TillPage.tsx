@@ -14,6 +14,7 @@ import {
   validateTillOpeningBalanceAmount,
 } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
+import { Lock, Minus, Plus, Undo2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -31,6 +32,7 @@ import {
 } from "@renderer/components/till-denomination-form";
 import { useSupervisorTotp } from "@renderer/components/supervisor-totp-provider";
 import { CollectCashDialog } from "@renderer/features/sales/CollectCashDialog";
+import { InjectTillCashDialog } from "@renderer/features/sales/InjectTillCashDialog";
 import { OpenTillDialog } from "@renderer/features/sales/OpenTillDialog";
 import { PosCardTerminalSettingsDialog } from "@renderer/features/sales/PosCardTerminalSettingsDialog";
 import { PosPrinterSettingsDialog } from "@renderer/features/sales/PosPrinterSettingsDialog";
@@ -52,6 +54,7 @@ import { requireManagerTillWithdrawApproval } from "@renderer/lib/manager-approv
 import { useSession } from "@renderer/lib/session/context";
 import { defaultRouteForUser } from "@renderer/lib/sales-access";
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 function statusLabel(status: TillSessionDetail["status"]): string {
   if (status === "PENDING_APPROVAL") return "Pending approval";
@@ -74,12 +77,14 @@ export function TillPage() {
   const [managerItems, setManagerItems] = useState<TillListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [busy, setBusy] = useState(false);
   const [fundOpen, setFundOpen] = useState(false);
   const [cashiers, setCashiers] = useState<DrawerPerson[]>([]);
   const [cashierId, setCashierId] = useState("");
   const [fundAmount, setFundAmount] = useState("");
   const [fundError, setFundError] = useState<string | null>(null);
+  useNotifyError(fundError);
   const [managerDialog, setManagerDialog] = useState<
     | { kind: "collect"; tillId: string }
     | { kind: "withdraw"; tillId: string }
@@ -88,6 +93,11 @@ export function TillPage() {
   >(null);
   const [managerForm, setManagerForm] = useState(createEmptyTillFormState());
   const [collectDialogOpen, setCollectDialogOpen] = useState(false);
+  const [injectDialog, setInjectDialog] = useState<{
+    tillId: string;
+    tillName: string;
+    currentCashBalance: number;
+  } | null>(null);
   const [printerSettingsOpen, setPrinterSettingsOpen] = useState(false);
   const [cardTerminalSettingsOpen, setCardTerminalSettingsOpen] = useState(false);
   const [openingDrawer, setOpeningDrawer] = useState(false);
@@ -142,12 +152,19 @@ export function TillPage() {
         const rows = await loadTills({
           status: undefined,
         });
+        // Active tills, plus each cashier's latest closed till (only one that can
+        // be reopened) when they have no active till. Rows are newest first.
+        const hasActive = new Set(
+          rows.filter((row) => row.status !== "CLOSED").map((row) => row.userId),
+        );
+        const seenClosed = new Set<string>();
         setManagerItems(
-          rows.filter((row) =>
-            ["PENDING_APPROVAL", "OPEN", "CLOSED_LIMIT", "CLOSED"].includes(
-              row.status,
-            ),
-          ),
+          rows.filter((row) => {
+            if (row.status !== "CLOSED") return true;
+            if (hasActive.has(row.userId) || seenClosed.has(row.userId)) return false;
+            seenClosed.add(row.userId);
+            return true;
+          }),
         );
       }
       await loadHeldBillsCount();
@@ -443,37 +460,41 @@ export function TillPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">My till</h1>
           <p className="text-muted-foreground mt-1 text-sm">
-            Cash drawer session and balance
+            Cash in this till
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {showDrawerControls ? (
+        <div className="flex flex-wrap justify-end gap-2">
+          {canManageTill ? (
             <>
-              <Button
-                variant="outline"
-                disabled={openingDrawer}
-                onClick={() => void onOpenDrawer()}
-              >
-                {openingDrawer ? "Opening…" : "Open drawer"}
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => setPrinterSettingsOpen(true)}
-              >
-                Printer settings
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => setCardTerminalSettingsOpen(true)}
-              >
-                Card terminal
-              </Button>
+              {showDrawerControls ? (
+                <>
+                  {/* <Button
+                    variant="outline"
+                    disabled={openingDrawer}
+                    onClick={() => void onOpenDrawer()}
+                  > */}
+                    {/* {openingDrawer ? "Opening…" : "Open drawer"}
+                  </Button> */}
+                  {/* <Button
+                    variant="outline"
+                    onClick={() => setPrinterSettingsOpen(true)}
+                  >
+                    Printer settings
+                  </Button> */}
+                  {/* <Button
+                    variant="outline"
+                    onClick={() => setCardTerminalSettingsOpen(true)}
+                  >
+                    Card terminal
+                  </Button> */}
+                </>
+              ) : null}
+              {canRefund ? (
+                <Button variant="outline" onClick={() => navigate("/sales/refund-return")}>
+                  Cash Return
+                </Button>
+              ) : null}
             </>
-          ) : null}
-          {canRefund ? (
-            <Button variant="outline" onClick={() => navigate("/sales/refund-return")}>
-              Refund return
-            </Button>
           ) : null}
           <Button variant="outline" onClick={() => navigate("/sales/new")}>
             Back to sale
@@ -512,24 +533,54 @@ export function TillPage() {
             ) : null}
           </div>
 
-          {!canManageTill &&
-          (session.status === "OPEN" || session.status === "CLOSED_LIMIT") ? (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => setCollectDialogOpen(true)}
-              >
-                Withdraw cash
-              </Button>
+          {!canManageTill ? (
+            <div className="flex flex-nowrap gap-2 overflow-x-auto">
+              {session.status === "OPEN" || session.status === "CLOSED_LIMIT" ? (
+                <>
+                  <Button
+                    type="button"
+                    className="bg-amber-500 text-amber-950 hover:bg-amber-600"
+                    disabled={busy}
+                    onClick={() => setCollectDialogOpen(true)}
+                  >
+                    <Minus />
+                    Withdraw cash
+                  </Button>
+                  <Button
+                    type="button"
+                    className="bg-emerald-600 text-white hover:bg-emerald-700"
+                    disabled={busy}
+                    onClick={() =>
+                      setInjectDialog({
+                        tillId: session.id,
+                        tillName: session.tillName,
+                        currentCashBalance: session.currentCashBalance,
+                      })
+                    }
+                  >
+                    <Plus />
+                    Add cash
+                  </Button>
+                </>
+              ) : null}
+              {canRefund ? (
+                <Button
+                  type="button"
+                  className="bg-orange-600 text-white hover:bg-orange-700"
+                  onClick={() => navigate("/sales/refund-return")}
+                >
+                  <Undo2 />
+                  Cash Return
+                </Button>
+              ) : null}
               {session.status === "OPEN" ? (
                 <Button
                   type="button"
-                  variant="outline"
+                  className="bg-red-600 text-white hover:bg-red-700"
                   disabled={busy}
                   onClick={() => setCloseDialogOpen(true)}
                 >
+                  <Lock />
                   Close till
                 </Button>
               ) : null}
@@ -584,9 +635,25 @@ export function TillPage() {
               Rs {formatMoney(latestClosedSession.currentCashBalance)}
             </p>
           </div>
-          <Button disabled={busy} onClick={() => setReopenDialogOpen(true)}>
-            Open till
-          </Button>
+          <div className="flex flex-nowrap gap-2 overflow-x-auto">
+            {canRefund ? (
+              <Button
+                type="button"
+                className="bg-orange-600 text-white hover:bg-orange-700"
+                onClick={() => navigate("/sales/refund-return")}
+              >
+                <Undo2 />
+                Cash Return
+              </Button>
+            ) : null}
+            <Button
+              className="bg-emerald-600 text-white hover:bg-emerald-700"
+              disabled={busy}
+              onClick={() => setReopenDialogOpen(true)}
+            >
+              Open till
+            </Button>
+          </div>
         </div>
       ) : null}
 
@@ -596,9 +663,25 @@ export function TillPage() {
           <p className="text-muted-foreground text-sm">
             Ask a manager to approve with their authentication code. The opening balance comes from that manager&apos;s drawer.
           </p>
-          <Button disabled={busy} onClick={() => setOpenDialogOpen(true)}>
-            Open till
-          </Button>
+          <div className="flex flex-nowrap gap-2 overflow-x-auto">
+            {canRefund ? (
+              <Button
+                type="button"
+                className="bg-orange-600 text-white hover:bg-orange-700"
+                onClick={() => navigate("/sales/refund-return")}
+              >
+                <Undo2 />
+                Cash Return
+              </Button>
+            ) : null}
+            <Button
+              className="bg-emerald-600 text-white hover:bg-emerald-700"
+              disabled={busy}
+              onClick={() => setOpenDialogOpen(true)}
+            >
+              Open till
+            </Button>
+          </div>
         </div>
       ) : null}
 
@@ -616,7 +699,7 @@ export function TillPage() {
             </p>
           ) : (
             <div className="overflow-hidden rounded-lg border">
-              <table className="w-full text-left text-sm">
+              <table className="bb-table w-full text-left text-sm">
                 <thead className="bg-muted/40 text-muted-foreground">
                   <tr>
                     <th className="px-4 py-3 font-medium">Till</th>
@@ -646,20 +729,36 @@ export function TillPage() {
                             </Button>
                           ) : null}
                           {row.status === "OPEN" || row.status === "CLOSED_LIMIT" ? (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={busy}
-                              onClick={() => {
-                                setManagerDialog({
-                                  kind: "collect",
-                                  tillId: row.id,
-                                });
-                                setManagerForm(createEmptyTillFormState());
-                              }}
-                            >
-                              Collect cash
-                            </Button>
+                            <>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() => {
+                                  setManagerDialog({
+                                    kind: "collect",
+                                    tillId: row.id,
+                                  });
+                                  setManagerForm(createEmptyTillFormState());
+                                }}
+                              >
+                                Collect cash
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() =>
+                                  setInjectDialog({
+                                    tillId: row.id,
+                                    tillName: row.tillName,
+                                    currentCashBalance: row.currentCashBalance,
+                                  })
+                                }
+                              >
+                                Add cash
+                              </Button>
+                            </>
                           ) : null}
                           {row.status === "CLOSED_LIMIT" ? (
                             <Button
@@ -936,6 +1035,21 @@ export function TillPage() {
           cashierName={user.fullName?.trim() || user.username}
           requireApproval={requireTillWithdrawApproval}
           onSuccess={(updated) => setSession(updated)}
+        />
+      ) : null}
+
+      {user && injectDialog ? (
+        <InjectTillCashDialog
+          open={injectDialog != null}
+          onOpenChange={(open) => {
+            if (!open) setInjectDialog(null);
+          }}
+          tillId={injectDialog.tillId}
+          tillName={injectDialog.tillName}
+          currentCashBalance={injectDialog.currentCashBalance}
+          managerId={user.id}
+          managerName={user.fullName?.trim() || user.username}
+          onSuccess={refresh}
         />
       ) : null}
 

@@ -245,6 +245,8 @@ export interface CashierDashboardSummary {
   refundTotalAmount: number;
   /** Till opening float for the open till. Zero when no till is open. */
   openingBalanceAmount: number;
+  /** Manager injections into the open till this session. Zero when no till is open. */
+  cashInjectedAmount: number;
   /** Cash collected from this cashier today, across tills. Clears the next local day. */
   cashWithdrawnAmount: number;
   /** Cash in the open till. Zero when no till is open. */
@@ -458,11 +460,31 @@ export interface UpdateVendorSkuRequest {
   status?: EntityStatus;
 }
 
+/** Cashier-facing SKU title: variant, then size, else product name. */
+export function formatSkuVariantSizeLabel(input: {
+  productName: string;
+  variantName: string;
+  sizeValue?: string | null;
+  sizeUnit?: string | null;
+}): string {
+  const variant = input.variantName.trim();
+  const sizeVal = (input.sizeValue ?? "").trim();
+  const sizeUnit = (input.sizeUnit ?? "").trim();
+  const size = [sizeVal, sizeUnit].filter(Boolean).join(" ");
+  if (variant && size) return `${variant} · ${size}`;
+  if (variant) return variant;
+  if (size) return size;
+  const product = input.productName.trim();
+  return product || "—";
+}
+
 export interface SkuSearchResult {
   id: string;
   productId: string;
   productName: string;
   variantName: string;
+  sizeValue?: string | null;
+  sizeUnit?: string | null;
   sku: string;
   barcode: string | null;
   /** Present when search includes warehouseId. */
@@ -772,6 +794,7 @@ export interface SkuDetail {
   costPrice: number;
   gstPercent: number;
   hsCode: string | null;
+  saleType?: string;
   sellingPrice: number;
   sellingPricePerPurchaseUnit: number | null;
   saleDiscountPercent: number;
@@ -917,6 +940,7 @@ export interface ProductSkuDetail {
   costPrice: number;
   gstPercent: number;
   hsCode: string | null;
+  saleType?: string;
   sellingPrice: number;
   sellingPricePerPurchaseUnit: number | null;
   saleDiscountPercent: number;
@@ -940,6 +964,7 @@ export interface CreateProductSkuRequest {
   costPrice: number;
   gstPercent?: number;
   hsCode?: string | null;
+  saleType?: string;
   sellingPrice: number;
   sellingPricePerPurchaseUnit?: number | null;
   saleDiscountPercent?: number;
@@ -1906,6 +1931,31 @@ export const MASTER_DATA_07_PRODUCT_SKU_HEADERS = [
   "maximum_stock_level",
   "track_inventory",
   "status",
+  "sale_type",
+] as const;
+
+/** 07 template with hs_code, before sale_type. */
+export const PRIOR_MASTER_DATA_07_PRODUCT_SKU_HEADERS = [
+  "product_import_key",
+  "sku",
+  "barcode",
+  "barcode_quantity_multiplier",
+  "variant_name",
+  "size_value",
+  "size_unit",
+  "base_unit_abbreviation",
+  "purchase_unit_abbreviation",
+  "units_per_purchase_unit",
+  "cost_price",
+  "selling_price",
+  "selling_price_per_purchase_unit",
+  "gst_percent",
+  "hs_code",
+  "reorder_level",
+  "minimum_stock_level",
+  "maximum_stock_level",
+  "track_inventory",
+  "status",
 ] as const;
 
 /** 07 template after GST, before hs_code. */
@@ -1979,7 +2029,7 @@ export function formatMasterDataHeaderMismatchMessage(input: {
     expectedLen === currentLen
   ) {
     message +=
-      " Use the current template (includes hs_code) or an older 17- or 19-column file.";
+      " Use the current template (includes hs_code and sale_type) or an older 17-, 19-, or 20-column file.";
   }
   return message;
 }

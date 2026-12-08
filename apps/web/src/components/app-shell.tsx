@@ -106,11 +106,11 @@ function NavItems({
           <Button
             key={item.href}
             asChild
-            variant={active ? "secondary" : "ghost"}
+            variant="ghost"
             className={cn(
-              "h-10 justify-start gap-2.5 px-3 font-medium",
+              "h-10 justify-start gap-2.5 rounded-xl px-3 font-semibold text-muted-foreground hover:bg-accent hover:text-foreground",
               active &&
-                "bg-sidebar-accent text-sidebar-accent-foreground shadow-none",
+                "bg-primary text-primary-foreground hover:bg-primary hover:text-primary-foreground",
             )}
           >
             <Link href={item.href} onClick={onNavigate}>

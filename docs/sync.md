@@ -66,7 +66,7 @@ The desktop runs [auto-sync.ts](../apps/desktop/src/renderer/src/lib/sync/auto-s
 - after every local write, through the `syncNow()` call in the form pages
 - on failure the delay doubles up to 5 minutes, and resets to 60s after the next success
 
-While the device is `pending` or its state is unknown, the session polls `GET /devices/me` every 15s (plus on window focus and when the browser goes online) so trusting the device in the web admin unlocks the shell and starts sync without an app restart. A sync that moved rows bumps `dataVersion` in the sync store, which list pages and the dashboard include in their load effects so open screens refresh themselves.
+While the device is `pending` or its state is unknown, the session polls `GET /devices/me` every 15s (plus on window focus and when the browser goes online) so trusting the device in the web admin unlocks the shell without an app restart. On **first trust** (pending → trusted, no wipe), the shell stays locked until a blocking REST **`runFullPull`** plus **`GET /sync/cash-ledger`** bootstrap finishes, then incremental sync runs — same cash tables as post-revoke restore. Only then does auto-sync start. A sync that moved rows bumps `dataVersion` in the sync store, which list pages and the dashboard include in their load effects so open screens refresh themselves.
 
 ## Local outbox
 
@@ -86,7 +86,7 @@ Retry of the same `changeId` is a cloud unique `(tenant_id, change_id)` no-op (`
 
 Full resync: dashboard Sync falls back to REST `runFullPull` when `needsFullResync` is set or no prior pull exists, then advances per-stream cursors to `serverSeq` and calls `POST /sync/full-resync-complete` to clear the flag. Without that call `pull` would keep returning empty pages and incremental sync would never resume.
 
-After a **revoke wipe**, forced restore runs `runFullPull` (catalog), then **`GET /sync/cash-ledger`** (paginated snapshot of owner cash, manager drawer openings/submissions, cash expenses, till sessions, and till withdrawals into SQLite), then **incremental sync** before the shell unlocks. That keeps manager drawer balances aligned with the web owner dashboard even when old rows are no longer in the sync change log.
+After a **revoke wipe** or **first trust**, the desktop blocks the shell until `runFullPull` (catalog) and **`GET /sync/cash-ledger`** (paginated snapshot of owner cash, manager drawer openings/submissions, cash expenses, till sessions, and till withdrawals into SQLite) complete, then **incremental sync** runs before unlock. Sync meta `last_cash_ledger_pull_at` records cash-ledger completion; background catalog sync retries cash ledger alone if catalog finished but that marker is missing. That keeps manager drawer balances aligned with the web owner dashboard even when old rows are no longer in the sync change log.
 
 REST full pull does **not** replay the sync change log, so `local_entity_versions` would stay stale without a follow-up **`GET /sync/entity-version-heads`** (streams `master_data` and `purchasing`). The desktop seeds those heads after full pull, master-data import pull, and full-resync-complete. Push uses `baseEntityVersion` from `local_entity_versions` at commit time.
 

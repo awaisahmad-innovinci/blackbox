@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { formatMoney } from "@blackbox/shared";
+import { businessDateIso, formatMoney } from "@blackbox/shared";
 import { useNavigate, useParams } from "react-router-dom";
 import type {
   CreatePurchaseOrderRequest,
@@ -41,7 +41,7 @@ import { logActivityEvent } from "@renderer/lib/api/activity-logs";
 import { purchaseOrdersApi } from "@renderer/lib/api/purchase-orders";
 import { syncNow } from "@renderer/lib/sync/sync-status";
 import { commitLocalChange, isDeviceBound } from "@renderer/lib/local-db/local-write";
-import { loadPurchaseOrder, loadVendors, loadVendorLedger, loadVendorSkus, loadWarehouses, findVendorSkuByBarcode } from "@renderer/lib/local-db/entity-source";
+import { loadAllVendors, loadPurchaseOrder, loadVendorLedger, loadVendorSkus, loadWarehouses, findVendorSkuByBarcode } from "@renderer/lib/local-db/entity-source";
 import { allocatePoNumber } from "@renderer/lib/document-numbers";
 import { useSession } from "@renderer/lib/session/context";
 import {
@@ -53,9 +53,10 @@ import {
   type DraftPoLine,
 } from "./AddPurchaseOrderItemDialog";
 import { PendingVendorReturnsSection } from "./PendingVendorReturnsSection";
+import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
+  return businessDateIso();
 }
 
 function round4(n: number): number {
@@ -84,6 +85,7 @@ export function PurchaseOrderFormPage() {
   const [scanOpen, setScanOpen] = useState(false);
   const [scanBusy, setScanBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [saving, setSaving] = useState(false);
   const [submitConfirmOpen, setSubmitConfirmOpen] = useState(false);
   const [loading, setLoading] = useState(isEdit);
@@ -167,11 +169,11 @@ export function PurchaseOrderFormPage() {
   }, [vendorId]);
 
   useEffect(() => {
-    void loadVendors({ status: "active", pageSize: 100 })
-      .then((r) => {
-        setVendors(r.items);
-        if (!isEdit && r.items.length > 0) {
-          setVendorId((current) => current || r.items[0]!.id);
+    void loadAllVendors({ status: "active" })
+      .then((items) => {
+        setVendors(items);
+        if (!isEdit && items.length > 0) {
+          setVendorId((current) => current || items[0]!.id);
         }
       })
       .catch(() => undefined);
@@ -439,6 +441,7 @@ export function PurchaseOrderFormPage() {
         }
         void syncNow();
         setSaving(false);
+        notify.success("Purchase order saved.");
         navigate(`/purchase-orders/${localId}`, {
           state: { po: saved },
           replace: true,
@@ -460,6 +463,7 @@ export function PurchaseOrderFormPage() {
       /* optional cache */
     }
     setSaving(false);
+    notify.success("Purchase order saved.");
     navigate(`/purchase-orders/${saved.id}`, {
       state: { po: saved },
       replace: true,
@@ -519,7 +523,7 @@ export function PurchaseOrderFormPage() {
           vendor and warehouse, then add SKUs supplied by that vendor.
         </p>
 
-      <section className={FORM_GRID}>
+      <section className={`bb-panel ${FORM_GRID}`}>
         <div className="space-y-1.5">
           <Label htmlFor="po-order-date">Order date</Label>
           <Input
@@ -605,7 +609,7 @@ export function PurchaseOrderFormPage() {
         </div>
       </section>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-medium">Order items</h2>
           <div className="no-print flex flex-wrap gap-2">
@@ -636,7 +640,7 @@ export function PurchaseOrderFormPage() {
           </p>
         ) : null}
         <FormEnterNav className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-3 py-2 font-medium">Product</th>
@@ -775,7 +779,7 @@ export function PurchaseOrderFormPage() {
         />
       ) : null}
 
-      <section className="grid max-w-sm gap-2 text-sm sm:ml-auto">
+      <section className="bb-panel grid max-w-sm gap-2 text-sm sm:ml-auto">
         <div className="flex justify-between gap-6 border-t pt-2 font-medium">
           <span>Total</span>
           <span className="tabular-nums">{formatMoney(subtotal)}</span>

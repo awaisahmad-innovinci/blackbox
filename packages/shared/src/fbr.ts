@@ -40,6 +40,15 @@ export const FBR_PRODUCTION_POST_URL =
 
 export const DEFAULT_FBR_SCENARIO_ID = "SN026";
 export const FBR_STANDARD_SALE_TYPE = "Goods at standard rate (default)";
+export const FBR_THIRD_SCHEDULE_SALE_TYPE = "3rd Schedule Goods";
+
+export const FBR_SALE_TYPES = [
+  FBR_STANDARD_SALE_TYPE,
+  FBR_THIRD_SCHEDULE_SALE_TYPE,
+] as const;
+
+export type FbrSaleType = (typeof FBR_SALE_TYPES)[number];
+
 export const FBR_UOM_NUMBERS = "Numbers, pieces, units";
 
 /**
@@ -64,6 +73,10 @@ export function normalizeHsCode(
       : `${digitsAndDots.slice(0, firstDot)}.${digitsAndDots
           .slice(firstDot + 1)
           .replace(/\./g, "")}`;
+  // FBR codes are always 1234.5678. Excel drops the zeros (0910.9100 -> 910.91), so put them back.
+  const [, head, tail] = /^(\d{3,4})\.(\d{1,4})$/.exec(normalized) ?? [];
+  if (head && tail) return `${head.padStart(4, "0")}.${tail.padEnd(4, "0")}`;
+  if (/^\d{3,4}$/.test(normalized)) return `${normalized.padStart(4, "0")}.0000`;
   return normalized || null;
 }
 

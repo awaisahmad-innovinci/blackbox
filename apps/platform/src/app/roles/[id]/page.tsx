@@ -19,6 +19,7 @@ import {
   type PlatformPermission,
   type PlatformRole,
 } from "@/lib/api";
+import { useNotifyError, useNotifySuccess } from "@blackbox/ui/notify";
 
 function groupKey(key: string): string {
   const prefix = key.split(".")[0] ?? "other";
@@ -46,7 +47,9 @@ export default function RoleDetailPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [success, setSuccess] = useState<string | null>(null);
+  useNotifySuccess(success);
 
   const load = useCallback(
     async (accessToken: string) => {

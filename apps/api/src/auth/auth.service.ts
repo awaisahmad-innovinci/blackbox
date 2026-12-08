@@ -12,9 +12,6 @@ import * as argon2 from "argon2";
 import { createHash, randomBytes } from "node:crypto";
 import {
   ACCESS_TOKEN_TTL_SECONDS,
-  DEFAULT_ROLE_NAMES,
-  DEFAULT_ROLE_PERMISSIONS,
-  DEFAULT_ROLES,
   OFFLINE_AUTHORIZATION_DAYS_DEFAULT,
   REFRESH_TOKEN_TTL_SECONDS,
   SESSION_ALREADY_ACTIVE_ON_OTHER_DEVICE_MESSAGE,
@@ -28,9 +25,7 @@ import { DataSource, IsNull, Not, QueryFailedError, Repository } from "typeorm";
 import { EmailVerificationCode } from "../db/entities/email-verification-code.entity";
 import { DeviceUser } from "../db/entities/device-user.entity";
 import { Device } from "../db/entities/device.entity";
-import { Permission as PermissionEntity } from "../db/entities/permission.entity";
 import { RefreshToken } from "../db/entities/refresh-token.entity";
-import { RolePermission } from "../db/entities/role-permission.entity";
 import { Role } from "../db/entities/role.entity";
 import { Location } from "../db/entities/location.entity";
 import { Tenant } from "../db/entities/tenant.entity";
@@ -61,8 +56,6 @@ export class AuthService {
     @InjectRepository(User) private readonly users: Repository<User>,
     @InjectRepository(Tenant) private readonly tenants: Repository<Tenant>,
     @InjectRepository(Location) private readonly locations: Repository<Location>,
-    @InjectRepository(PermissionEntity)
-    private readonly permissions: Repository<PermissionEntity>,
     @InjectRepository(RefreshToken)
     private readonly refreshTokens: Repository<RefreshToken>,
     @InjectRepository(Device) private readonly devices: Repository<Device>,
@@ -103,20 +96,6 @@ export class AuthService {
       .update(dto.verificationCode.trim())
       .digest("hex");
 
-    // Resolve catalog rows by stable permission key — never hard-coded UUIDs.
-    const allPermissions = await this.permissions.find();
-    const permissionIdByKey = new Map(
-      allPermissions.map((p) => [p.key, p.id] as const),
-    );
-
-    for (const key of Object.values(DEFAULT_ROLE_PERMISSIONS).flat()) {
-      if (!permissionIdByKey.has(key)) {
-        throw new ConflictException(
-          `Permission catalog missing key: ${key}. Run database migrations.`,
-        );
-      }
-    }
-
     let createdTenant: { tenant: Tenant; user: User };
     try {
       createdTenant = await this.dataSource.transaction(async (manager) => {
@@ -135,28 +114,11 @@ export class AuthService {
         });
         await manager.save(tenant);
 
-        const roleIdByKey = new Map<string, string>();
-
-        for (const roleKey of DEFAULT_ROLES) {
-          const role = manager.create(Role, {
-            tenantId: tenant.id,
-            key: roleKey,
-            name: DEFAULT_ROLE_NAMES[roleKey],
-            isSystem: true,
-          });
-          await manager.save(role);
-          roleIdByKey.set(roleKey, role.id);
-
-          const permKeys = DEFAULT_ROLE_PERMISSIONS[roleKey];
-          if (permKeys.length > 0) {
-            const links = permKeys.map((key) =>
-              manager.create(RolePermission, {
-                roleId: role.id,
-                permissionId: permissionIdByKey.get(key)!,
-              }),
-            );
-            await manager.save(links);
-          }
+        const ownerRole = await manager.findOne(Role, {
+          where: { key: "OWNER" },
+        });
+        if (!ownerRole) {
+          throw new ConflictException("OWNER role missing");
         }
 
         const created = manager.create(User, {
@@ -168,16 +130,11 @@ export class AuthService {
         });
         await manager.save(created);
 
-        const ownerRoleId = roleIdByKey.get("OWNER");
-        if (!ownerRoleId) {
-          throw new ConflictException("OWNER role missing");
-        }
-
         await manager.save(
           manager.create(UserRole, {
             tenantId: tenant.id,
             userId: created.id,
-            roleId: ownerRoleId,
+            roleId: ownerRole.id,
           }),
         );
 

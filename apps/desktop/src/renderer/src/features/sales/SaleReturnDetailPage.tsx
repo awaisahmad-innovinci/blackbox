@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { formatMoney } from "@blackbox/shared";
+import { formatMoney, formatSkuVariantSizeLabel } from "@blackbox/shared";
 import { useNavigate, useParams } from "react-router-dom";
 import type { SaleReturnDetail } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
+import { DetailHeader } from "@renderer/components/detail-page";
 import { PrintButton } from "@renderer/components/print-button";
 import { PrintDocument } from "@renderer/components/print-document";
 import { ListTableRow } from "@renderer/components/list-table-row";
@@ -12,6 +13,7 @@ import { useSalesAccess } from "@renderer/lib/use-sales-access";
 import { defaultRouteForUser } from "@renderer/lib/sales-access";
 import { useSession } from "@renderer/lib/session/context";
 import { SaleReturnThermalReceipt } from "./sale-return-thermal-receipt";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function SaleReturnDetailPage() {
   const { id = "" } = useParams();
@@ -22,6 +24,7 @@ export function SaleReturnDetailPage() {
   const [detail, setDetail] = useState<SaleReturnDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
 
   useEffect(() => {
     if (!canReturn) navigate(defaultRouteForUser(permissions), { replace: true });
@@ -74,25 +77,20 @@ export function SaleReturnDetailPage() {
     "Manager";
 
   return (
-    <div className="space-y-6">
-      <div className="print:hidden space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold tracking-tight">
-              {detail.returnNumber}
-            </h1>
-            <p className="text-muted-foreground mt-1 text-sm">
-              Sale {detail.saleNumber} · {detail.warehouseName}
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <PrintButton openDrawerOnPrint />
-            <Button variant="outline" onClick={() => navigate("/sales")}>
-              Back to list
-            </Button>
-          </div>
-        </div>
+    <div className="bb-detail">
+      <div className="print:hidden space-y-5">
+        <DetailHeader
+          backTo="/sales"
+          backLabel="sales"
+          title={detail.returnNumber}
+          status={detail.status === "PENDING" ? "pending" : "completed"}
+          subtitle={`Sale ${detail.saleNumber} · ${detail.warehouseName}`}
+        >
+          <PrintButton openDrawerOnPrint />
+        </DetailHeader>
 
+        <section className="bb-panel">
+        <h2>Overview</h2>
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-muted-foreground">Return date</dt>
@@ -131,9 +129,12 @@ export function SaleReturnDetailPage() {
             </dd>
           </div>
         </dl>
+        </section>
 
-        <div className="rounded-lg border">
-        <table className="w-full text-sm">
+        <section className="bb-panel">
+        <h2>Items</h2>
+        <div className="border-border overflow-x-auto rounded-lg border">
+        <table className="bb-table w-full text-sm">
           <thead>
             <tr className="border-b bg-muted/40 text-left">
               <th className="px-4 py-2">SKU</th>
@@ -148,7 +149,12 @@ export function SaleReturnDetailPage() {
                 <td className="px-4 py-2">
                   <div className="font-medium">{line.sku}</div>
                   <div className="text-muted-foreground text-xs">
-                    {line.productName} {line.variantName}
+                    {formatSkuVariantSizeLabel({
+                      productName: line.productName,
+                      variantName: line.variantName,
+                      sizeValue: line.sizeValue,
+                      sizeUnit: line.sizeUnit,
+                    })}
                   </div>
                 </td>
                 <td className="px-4 py-2 text-right tabular-nums">
@@ -165,6 +171,7 @@ export function SaleReturnDetailPage() {
           </tbody>
         </table>
         </div>
+        </section>
       </div>
 
       <PrintDocument showStoreHeader={false}>

@@ -21,6 +21,8 @@ export type SessionValue = {
   deviceLocked: boolean;
   /** True while the fresh database is downloading after the device is trusted again. */
   deviceRestoring: boolean;
+  /** True when first-trust catalog + cash ledger bootstrap has not completed yet. */
+  initialBootstrapIncomplete: boolean;
   /** True while sign-out is in progress (e.g. clearing session on a revoked device). */
   signingOut: boolean;
   signIn: (identifier: string, password: string) => Promise<void>;
@@ -29,6 +31,8 @@ export type SessionValue = {
   refreshSessionUser: () => Promise<void>;
   /** Re-run post-revoke download while the shell is locked after a failed restore. */
   retryDeviceRestore: () => Promise<void>;
+  /** Re-run first-trust catalog + cash ledger download after a failed attempt. */
+  retryInitialDeviceSync: () => Promise<void>;
 };
 
 export const SessionContext = createContext<SessionValue | null>(null);

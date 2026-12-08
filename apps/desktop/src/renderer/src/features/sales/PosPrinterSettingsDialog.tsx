@@ -15,6 +15,7 @@ import {
   FILTER_SELECT_CLASS,
   filterSelectProps,
 } from "@renderer/components/list-filter-nav";
+import { useNotifyError, useNotifyFeedback } from "@blackbox/ui/notify";
 
 type PosPrinterSettingsDialogProps = {
   open: boolean;
@@ -33,7 +34,9 @@ export function PosPrinterSettingsDialog({
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [message, setMessage] = useState<string | null>(null);
+  useNotifyFeedback(message);
 
   useEffect(() => {
     if (!open) return;
@@ -130,7 +133,7 @@ export function PosPrinterSettingsDialog({
                     printerName: event.target.value,
                   }))
                 }
-                {...filterSelectProps}
+                {...filterSelectProps()}
               >
                 <option value="">Select printer…</option>
                 {printers.map((printer) => (
@@ -154,7 +157,7 @@ export function PosPrinterSettingsDialog({
                     drawerPin: event.target.value === "5" ? 5 : 2,
                   }))
                 }
-                {...filterSelectProps}
+                {...filterSelectProps()}
               >
                 <option value="2">Pin 2 (Epson / most)</option>
                 <option value="5">Pin 5 (some Star)</option>

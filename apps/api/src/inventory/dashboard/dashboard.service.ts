@@ -1,6 +1,8 @@
 import { Injectable } from "@nestjs/common";
+import { escapeLike } from "@blackbox/shared";
 import { InjectRepository } from "@nestjs/typeorm";
 import type {
+  CashSubmissionToday,
   CashierTillBalance,
   DashboardSummary,
   ManagerDashboardSummary,
@@ -35,6 +37,18 @@ function toNum(value: string | number | null | undefined): number {
 
 function roundMoney(value: number): number {
   return Math.round(value * 10000) / 10000;
+}
+
+function scopeCashSubmissionsToday(
+  rows: CashSubmissionToday[],
+  userId: string,
+  seeAll: boolean,
+): CashSubmissionToday[] {
+  return seeAll ? rows : rows.filter((row) => row.managerUserId === userId);
+}
+
+function sumCashSubmissionsToday(rows: CashSubmissionToday[]): number {
+  return roundMoney(rows.reduce((sum, row) => sum + row.amount, 0));
 }
 
 function businessToday(): string {
@@ -138,6 +152,7 @@ export class DashboardService {
         statuses: ["PENDING", "COMPLETED"],
       })
       .andWhere("r.return_date = :today", { today })
+      .andWhere("COALESCE(r.issued_by, r.processed_by) = :userId", { userId })
       .getCount();
 
     const [salesRow, paymentRows, refundRow] = await Promise.all([
@@ -181,13 +196,16 @@ export class DashboardService {
       seeAll,
     );
     const own = drawers.find((row) => row.managerUserId === userId);
-    const cashSubmissionsToday = await this.cashFlow.submissionsToday(
+    const submissionsTodayAll = await this.cashFlow.submissionsToday(
       tenantId,
       today,
     );
-    const cashSubmittedToday = roundMoney(
-      cashSubmissionsToday.reduce((sum, row) => sum + row.amount, 0),
+    const cashSubmissionsToday = scopeCashSubmissionsToday(
+      submissionsTodayAll,
+      userId,
+      seeAll,
     );
+    const cashSubmittedToday = sumCashSubmissionsToday(cashSubmissionsToday);
     const cashierTills = await this.listCashierTills(tenantId);
     const ownerCashBalance = seeAll
       ? await this.cashFlow.ownerCashBalance(tenantId, userId)
@@ -226,6 +244,7 @@ export class DashboardService {
       cashierTills,
       drawers,
       cashSubmissionsToday,
+      pendingOwnerPayments,
       productCount,
       lowStockCount,
       pendingPurchaseOrderCount,
@@ -260,7 +279,8 @@ export class DashboardService {
         .getRawOne<{ count: string; total: string }>(),
       this.listCashierTills(tenantId),
       this.cashFlow.drawerBalances(tenantId, userId, "", true),
-      this.cashFlow.submissionsByManager(tenantId),
+      this.cashFlow.submissionsToday(tenantId, today),
+      this.cashFlow.pendingOwnerPayments(tenantId, userId, true),
       this.products.count({ where: { tenantId } }),
       this.stock
         .createQueryBuilder("s")
@@ -301,6 +321,7 @@ export class DashboardService {
       ),
       cashSubmissionsToday,
       ownerCashBalance: await this.cashFlow.ownerCashBalance(tenantId, userId),
+      pendingOwnerPayments,
       productCount,
       lowStockCount,
       pendingPurchaseOrderCount,
@@ -422,21 +443,28 @@ export class DashboardService {
 
     if (query.product?.trim()) {
       qb.andWhere("LOWER(p.name) LIKE :productTerm", {
-        productTerm: `%${query.product.trim().toLowerCase()}%`,
+        productTerm: `%${escapeLike(query.product.trim().toLowerCase())}%`,
       });
     }
 
     if (query.sku?.trim()) {
       qb.andWhere("LOWER(sku.sku) LIKE :skuTerm", {
-        skuTerm: `%${query.sku.trim().toLowerCase()}%`,
+        skuTerm: `%${escapeLike(query.sku.trim().toLowerCase())}%`,
       });
     }
 
     if (query.q?.trim()) {
-      const term = `%${query.q.trim().toLowerCase()}%`;
+      const term = `%${escapeLike(query.q.trim().toLowerCase())}%`;
       qb.andWhere(
         `(LOWER(COALESCE(sku.barcode, '')) LIKE :term
-          OR LOWER(sku.variant_name) LIKE :term)`,
+          OR LOWER(sku.variant_name) LIKE :term
+          OR EXISTS (
+            SELECT 1 FROM product_sku_barcodes b
+            WHERE b.product_sku_id = sku.id
+              AND b.tenant_id = sku.tenant_id
+              AND b.status = 'active'
+              AND LOWER(b.barcode) LIKE :term
+          ))`,
         { term },
       );
     }

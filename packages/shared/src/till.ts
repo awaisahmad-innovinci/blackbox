@@ -96,6 +96,18 @@ export type CollectTillCashByAmountRequest = {
   supervisorUserId?: string;
 };
 
+export type InjectTillCashRequest = {
+  amount: number;
+  supervisorUserId?: string;
+};
+
+export function validateTillInjectionAmount(amount: number): string | null {
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return "Enter a valid injection amount.";
+  }
+  return null;
+}
+
 export function computeTillDenominationTotal(notes: TillNoteCounts): number {
   return (
     notes.note10 * 10 +

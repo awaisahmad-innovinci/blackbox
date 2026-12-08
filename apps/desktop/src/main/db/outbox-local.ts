@@ -250,7 +250,8 @@ export function requeueRejectedCashOnce(): void {
            'cash_expense',
            'manager_drawer_opening',
            'manager_drawer_submission',
-           'till_withdrawal'
+           'till_withdrawal',
+           'till_cash_injection'
          )`,
     )
     .run();

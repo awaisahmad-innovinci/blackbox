@@ -25,6 +25,7 @@ import {
   ListPagination,
   useResetPageOnFilterChange,
 } from "@renderer/components/list-pagination";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function InventoryOutReturnListPage() {
   const navigate = useNavigate();
@@ -37,6 +38,7 @@ export function InventoryOutReturnListPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useBarcodeScanTarget({
@@ -106,19 +108,29 @@ export function InventoryOutReturnListPage() {
         </Button>
       </div>
 
-      <ListFilterNav>
+      <ListFilterNav
+        onClear={
+          warehouseId !== "" ||
+          search !== ""
+            ? () => {
+                setWarehouseId("");
+                setSearch("");
+              }
+            : null
+        }
+      >
         <Input
           ref={searchRef}
           placeholder="Search return number…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          {...barcodeScanInputProps}
+          {...barcodeScanInputProps()}
         />
         <select
           className={FILTER_SELECT_CLASS}
           value={warehouseId}
           onChange={(e) => setWarehouseId(e.target.value)}
-          {...filterSelectProps}
+          {...filterSelectProps()}
         >
           <option value="">All warehouses</option>
           {warehouses.map((w) => (
@@ -139,7 +151,7 @@ export function InventoryOutReturnListPage() {
       ) : null}
 
       <div className="rounded-lg border">
-        <table className="w-full text-sm">
+        <table className="bb-table w-full text-sm">
           <thead>
             <tr className="border-b bg-muted/40 text-left">
               <th className="px-4 py-2 font-medium">Return #</th>
@@ -186,7 +198,10 @@ export function InventoryOutReturnListPage() {
         pageSize={pageSize}
         total={total}
         onPageChange={setPage}
-        onPageSizeChange={setPageSize}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setPage(1);
+        }}
       />
       <KeyboardHints hints={[KEYBOARD_HINT_LIST_ROWS]} />
     </div>

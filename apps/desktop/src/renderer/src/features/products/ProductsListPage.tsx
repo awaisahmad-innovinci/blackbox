@@ -39,6 +39,7 @@ import {
   ListPagination,
   useResetPageOnFilterChange,
 } from "@renderer/components/list-pagination";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function ProductsListPage() {
   const navigate = useNavigate();
@@ -55,6 +56,7 @@ export function ProductsListPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [dataSource, setDataSource] = useState<DataSourceMode>("api");
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -96,7 +98,6 @@ export function ProductsListPage() {
     status,
     brandId,
     categoryId,
-    dataVersion,
   ]);
 
   useEffect(() => {
@@ -155,12 +156,26 @@ export function ProductsListPage() {
         <Button onClick={() => navigate("/products/new")}>+ Add Product</Button>
       </div>
 
-      <ListFilterNav>
+      <ListFilterNav
+        onClear={
+          search !== "" ||
+          status !== "" ||
+          brandId !== "" ||
+          categoryId !== ""
+            ? () => {
+                setSearch("");
+                setStatus("");
+                setBrandId("");
+                setCategoryId("");
+              }
+            : null
+        }
+      >
         <Input
           ref={searchRef}
           {...barcodeScanInputProps()}
           className="max-w-xs"
-          placeholder="Search name, code, SKU…"
+          placeholder="Search name, SKU, barcode, brand…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -173,7 +188,6 @@ export function ProductsListPage() {
           <option value="">All statuses</option>
           <option value="active">Active</option>
           <option value="inactive">Inactive</option>
-          <option value="deleted">Deleted</option>
         </select>
         <select
           className={FILTER_SELECT_CLASS}
@@ -213,7 +227,7 @@ export function ProductsListPage() {
       ) : null}
 
       <div className="border-border overflow-hidden rounded-lg border">
-        <table className="w-full text-left text-sm">
+        <table className="bb-table w-full text-left text-sm">
           <thead className="bg-muted/50 text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Name</th>

@@ -4,10 +4,12 @@ import { useLocation, useNavigate, useParams } from "react-router-dom";
 import type { InventoryOutDetail } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
 import { ListTableRow } from "@renderer/components/list-table-row";
+import { DetailHeader } from "@renderer/components/detail-page";
 import { PrintButton } from "@renderer/components/print-button";
 import { PrintDocument } from "@renderer/components/print-document";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { loadInventoryOut } from "@renderer/lib/local-db/entity-source";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function InventoryOutDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -20,6 +22,7 @@ export function InventoryOutDetailPage() {
     seeded ?? null,
   );
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
 
   useEffect(() => {
     if (!id) return;
@@ -57,17 +60,15 @@ export function InventoryOutDetailPage() {
   }
 
   return (
+    <div className="bb-detail">
     <PrintDocument title="Inventory out">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            {detail.outNumber}
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            {detail.status} · Inventory out
-          </p>
-        </div>
-        <div className="no-print flex flex-wrap gap-2">
+      <DetailHeader
+        backTo="/inventory/out"
+        backLabel="inventory out"
+        title={detail.outNumber}
+        status={detail.status}
+        subtitle="Inventory out"
+      >
           <PrintButton />
           {detail.status === "POSTED" ? (
             <Button
@@ -78,13 +79,9 @@ export function InventoryOutDetailPage() {
               Return inventory
             </Button>
           ) : null}
-          <Button variant="ghost" onClick={() => navigate("/inventory/out")}>
-            Back
-          </Button>
-        </div>
-      </div>
+      </DetailHeader>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Overview</h2>
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
           <div>
@@ -102,10 +99,10 @@ export function InventoryOutDetailPage() {
         </dl>
       </section>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Bill</h2>
         <div className="border-border overflow-x-auto rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/40 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Barcode</th>
@@ -137,7 +134,7 @@ export function InventoryOutDetailPage() {
             </tbody>
           </table>
         </div>
-        <section className="ml-auto grid max-w-sm gap-2 text-sm">
+        <section className="bb-panel ml-auto grid max-w-sm gap-2 text-sm">
           <div className="flex justify-between gap-6">
             <span className="text-muted-foreground">Subtotal</span>
             <span className="tabular-nums">
@@ -151,5 +148,6 @@ export function InventoryOutDetailPage() {
         </section>
       </section>
     </PrintDocument>
+    </div>
   );
 }

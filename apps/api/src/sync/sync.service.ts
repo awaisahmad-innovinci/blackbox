@@ -72,6 +72,7 @@ import {
   ManagerDrawerOpening,
   ManagerDrawerSubmission,
   TillSession,
+  TillCashInjection,
   TillWithdrawal,
   VendorGroup,
   VendorReturn,
@@ -874,6 +875,9 @@ export class SyncService {
             p.hsCode == null || String(p.hsCode).trim() === ""
               ? (row.hsCode ?? null)
               : String(p.hsCode).trim(),
+          saleType: String(
+            p.saleType?.toString().trim() || row.saleType || "Goods at standard rate (default)",
+          ),
           sellingPrice: String(p.sellingPrice ?? row.sellingPrice ?? 0),
           sellingPricePerPurchaseUnit:
             p.sellingPricePerPurchaseUnit == null
@@ -1063,6 +1067,10 @@ export class SyncService {
         await this.upsertTillWithdrawal(manager, tenantId, change.entityId, p);
         break;
       }
+      case "till_cash_injection": {
+        await this.upsertTillCashInjection(manager, tenantId, change.entityId, p);
+        break;
+      }
       case "inventory_out": {
         await this.upsertInventoryOut(manager, tenantId, change.entityId, p);
         await rebuildInventoryOutBalanceFromDocuments(manager, tenantId);
@@ -1174,6 +1182,56 @@ export class SyncService {
       fundedByUserId: optionalId(p.fundedByUserId),
     });
     await manager.save(row);
+  }
+
+  private async upsertTillCashInjection(
+    manager: EntityManager,
+    tenantId: string,
+    entityId: string,
+    p: Record<string, unknown>,
+  ): Promise<void> {
+    const tillSessionId = String(p.tillSessionId ?? "").trim();
+    const fundedByUserId = String(p.fundedByUserId ?? "").trim();
+    const injectedByUserId = String(p.injectedByUserId ?? "").trim();
+    if (!tillSessionId || !fundedByUserId || !injectedByUserId) {
+      throw new Error("till cash injection is missing required fields");
+    }
+    const amount = Number(p.amount ?? 0);
+    if (!(amount > 0)) {
+      throw new Error("till cash injection amount must be positive");
+    }
+    const existing = await manager.findOne(TillCashInjection, {
+      where: { id: entityId, tenantId },
+    });
+    const row =
+      existing ?? manager.create(TillCashInjection, { id: entityId, tenantId });
+    Object.assign(row, {
+      tillSessionId,
+      fundedByUserId,
+      fundedByName: String(p.fundedByName ?? ""),
+      injectedByUserId,
+      injectedByName: String(p.injectedByName ?? ""),
+      amount: String(amount),
+    });
+    await manager.save(row);
+    if (!existing) {
+      const session = await manager.findOne(TillSession, {
+        where: { id: tillSessionId, tenantId },
+      });
+      if (session) {
+        const current = Number(session.currentCashBalance ?? 0);
+        const next = Math.round((current + amount) * 10000) / 10000;
+        session.currentCashBalance = String(next);
+        await manager.save(session);
+      }
+    }
+    const createdAt = p.createdAt ? new Date(String(p.createdAt)) : null;
+    if (createdAt && !Number.isNaN(createdAt.getTime())) {
+      await manager.query(
+        `update till_cash_injections set created_at = $1 where id = $2 and tenant_id = $3`,
+        [createdAt.toISOString(), entityId, tenantId],
+      );
+    }
   }
 
   private async upsertTillWithdrawal(
@@ -1454,6 +1512,26 @@ export class SyncService {
         ? new Date(String(p.submittedAt))
         : (row.submittedAt ?? new Date()),
     });
+    // Accept/reject done on a device arrives here; keep it so the web sees it.
+    // Never move an already resolved row back to pending (stale re-push).
+    const status = String(p.status ?? "");
+    const resolved = row.status === "accepted" || row.status === "rejected";
+    if (
+      (status === "accepted" || status === "rejected") ||
+      (status === "pending" && !resolved)
+    ) {
+      row.status = status;
+      if (status !== "pending") {
+        row.resolvedAt = p.resolvedAt
+          ? new Date(String(p.resolvedAt))
+          : (row.resolvedAt ?? new Date());
+        row.resolvedByUserId =
+          (p.resolvedByUserId as string | null | undefined) ??
+          row.resolvedByUserId ??
+          null;
+        row.resolvedByName = String(p.resolvedByName ?? row.resolvedByName ?? "");
+      }
+    }
     await manager.save(row);
   }
 
@@ -2183,9 +2261,6 @@ export class SyncService {
       where: { id: entityId, tenantId },
     });
     const byId = await manager.findOne(Sale, { where: { id: entityId } });
-    // #region agent log
-    fetch("http://127.0.0.1:7833/ingest/5c639e3b-d485-4142-8cf3-71119b248855",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"c77da1"},body:JSON.stringify({sessionId:"c77da1",hypothesisId:"B",location:"sync.service.ts:upsertSale",message:"sale lookup before save",data:{entityId,tenantId,foundForTenant:Boolean(existing),foundById:Boolean(byId),existingTenantId:byId?.tenantId??null,sameTenant:byId?byId.tenantId===tenantId:null,incomingStatus:p.status??null,incomingSaleNumber:p.saleNumber??null},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     const row = existing ?? manager.create(Sale, { id: entityId, tenantId });
     const prevStatus = row.status;
     Object.assign(row, {
@@ -2267,9 +2342,6 @@ export class SyncService {
               (error as { driverError?: { code?: string } }).driverError?.code,
             )
           : "";
-      // #region agent log
-      fetch("http://127.0.0.1:7833/ingest/5c639e3b-d485-4142-8cf3-71119b248855",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"c77da1"},body:JSON.stringify({sessionId:"c77da1",hypothesisId:"C",location:"sync.service.ts:upsertSale:save",message:"sale save failed",data:{entityId,tenantId,wasInsert:!existing,pgCode:driverCode},timestamp:Date.now()})}).catch(()=>{});
-      // #endregion
       throw error;
     }
 

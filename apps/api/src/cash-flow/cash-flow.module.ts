@@ -9,11 +9,12 @@ import {
 } from "../db/entities";
 import { RbacModule } from "../rbac/rbac.module";
 import { ActivityLogModule } from "../activity-log/activity-log.module";
+import { TotpModule } from "../auth/totp/totp.module";
 import { CashFlowController } from "./cash-flow.controller";
 import { CashFlowService } from "./cash-flow.service";
 
 @Module({
-  imports: [ActivityLogModule, RbacModule, TypeOrmModule.forFeature([
+  imports: [ActivityLogModule, RbacModule, TotpModule, TypeOrmModule.forFeature([
       CashExpense,
       ManagerDrawerOpening,
       ManagerDrawerSubmission,

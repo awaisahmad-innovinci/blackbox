@@ -1,5 +1,6 @@
 import type {
   CollectTillCashByAmountRequest,
+  InjectTillCashRequest,
   DrawerPerson,
   OpenTillRequest,
   ReopenTillRequest,
@@ -46,6 +47,12 @@ export const tillsApi = {
   },
   collectCash(id: string, body: WithdrawTillRequest): Promise<TillSessionDetail> {
     return apiFetch<TillSessionDetail>(`/tills/${id}/collect-cash`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  },
+  injectCash(id: string, body: InjectTillCashRequest): Promise<TillSessionDetail> {
+    return apiFetch<TillSessionDetail>(`/tills/${id}/inject-cash`, {
       method: "POST",
       body: JSON.stringify(body),
     });

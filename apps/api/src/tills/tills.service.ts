@@ -23,6 +23,7 @@ import {
   tillOpeningExceedsDrawerMessage,
   tillWithdrawalKind,
   validateTillCanCloseBalance,
+  validateTillInjectionAmount,
   validateTillOpeningBalance,
   validateTillOpeningBalanceAmount,
 } from "@blackbox/shared";
@@ -31,11 +32,12 @@ import { EntityManager, Repository } from "typeorm";
 import { getRequestTenant } from "../common/request-tenant";
 import { ActivityLogService } from "../activity-log/activity-log.service";
 import { CashFlowService } from "../cash-flow/cash-flow.service";
-import { TillSession, TillWithdrawal, User } from "../db/entities";
+import { TillCashInjection, TillSession, TillWithdrawal, User } from "../db/entities";
 import type {
   CloseTillDto,
   ListTillsQueryDto,
   CollectTillCashByAmountDto,
+  InjectTillCashDto,
   OpenTillDto,
   ReopenTillDto,
   WithdrawTillDto,
@@ -86,6 +88,8 @@ export class TillsService {
     private readonly sessions: Repository<TillSession>,
     @InjectRepository(TillWithdrawal)
     private readonly withdrawals: Repository<TillWithdrawal>,
+    @InjectRepository(TillCashInjection)
+    private readonly cashInjections: Repository<TillCashInjection>,
     @InjectRepository(User) private readonly users: Repository<User>,
     private readonly activityLog: ActivityLogService,
     private readonly cashFlow: CashFlowService,
@@ -334,6 +338,77 @@ export class TillsService {
       subjectUserId: row.userId,
       summary: `Collected Rs ${formatMoney(round4(withdrawalTotal))} from ${detail.user?.fullName?.trim() || "cashier"} till`,
     });
+  }
+
+  async injectCash(
+    id: string,
+    dto: InjectTillCashDto,
+  ): Promise<TillSessionDetail> {
+    const ctx = getRequestTenant();
+    if (!ctx?.userId) {
+      throw new ForbiddenException("Authentication required");
+    }
+
+    const row = await this.loadSession(id, ctx.tenantId);
+    if (row.status !== "OPEN" && row.status !== "CLOSED_LIMIT") {
+      throw new BadRequestException(
+        "Till must be open or at cash limit to inject cash",
+      );
+    }
+
+    const amount = round4(dto.amount);
+    const validationError = validateTillInjectionAmount(amount);
+    if (validationError) {
+      throw new BadRequestException(validationError);
+    }
+
+    const fundedByUserId = dto.supervisorUserId ?? ctx.userId;
+    if (dto.supervisorUserId) {
+      await this.assertCanFundDrawer(ctx.tenantId, fundedByUserId);
+    }
+    const fundedByName = await this.fundFromManagerDrawer(
+      ctx.tenantId,
+      fundedByUserId,
+      amount,
+    );
+    const injectedByName = await this.displayName(ctx.tenantId, ctx.userId);
+    const cashierName =
+      row.user?.fullName?.trim() || row.user?.username || "cashier";
+
+    await this.cashInjections.save(
+      this.cashInjections.create({
+        id: randomUUID(),
+        tenantId: ctx.tenantId,
+        tillSessionId: row.id,
+        fundedByUserId,
+        fundedByName,
+        injectedByUserId: ctx.userId,
+        injectedByName,
+        amount: String(amount),
+      }),
+    );
+
+    row.currentCashBalance = String(
+      round4(toNum(row.currentCashBalance) + amount),
+    );
+    await this.sessions.save(row);
+
+    const detail = await this.loadSession(row.id, ctx.tenantId);
+    await this.activityLog.logFromContext({
+      tenantId: ctx.tenantId,
+      eventType: "till.cash_injected",
+      actorUserId: fundedByUserId,
+      supervisorUserId: fundedByUserId,
+      subjectUserId: row.userId,
+      summary: `${fundedByName} injected Rs ${formatMoney(amount)} into ${cashierName}'s till`,
+      metadata: {
+        tillSessionId: row.id,
+        amount,
+        fundedByUserId,
+        remainingBalance: round4(toNum(row.currentCashBalance)),
+      },
+    });
+    return this.toDetail(detail);
   }
 
   async collectCashByAmount(

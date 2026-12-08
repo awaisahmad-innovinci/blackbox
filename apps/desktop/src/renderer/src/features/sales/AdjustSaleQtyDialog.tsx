@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { formatSkuVariantSizeLabel } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
 import {
   Dialog,
@@ -14,11 +15,14 @@ import {
   replaceLeadingZeroOnKeyDown,
   selectZeroNumericOnFocus,
 } from "@renderer/lib/select-zero-numeric-on-focus";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export type AdjustSaleQtyLine = {
   productSkuId: string;
   productName: string;
   variantName: string;
+  sizeValue?: string | null;
+  sizeUnit?: string | null;
   sku: string;
   quantity: number;
   focQuantity: number;
@@ -43,6 +47,7 @@ export function AdjustSaleQtyDialog({
 }: AdjustSaleQtyDialogProps) {
   const [newQtyRaw, setNewQtyRaw] = useState("");
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -89,11 +94,15 @@ export function AdjustSaleQtyDialog({
           <div className="space-y-4">
             <div className="text-sm">
               <p className="font-medium">
-                {line.productName}
-                {line.variantName ? ` · ${line.variantName}` : ""}
+                {formatSkuVariantSizeLabel({
+                  productName: line.productName,
+                  variantName: line.variantName,
+                  sizeValue: line.sizeValue,
+                  sizeUnit: line.sizeUnit,
+                })}
               </p>
               <p className="text-muted-foreground text-xs">{line.sku}</p>
-              <p className="text-muted-foreground mt-2 text-xs">
+              <p className="text-black mt-2 text-sm font-bold">
                 Current qty: {line.quantity.toLocaleString()}
               </p>
             </div>

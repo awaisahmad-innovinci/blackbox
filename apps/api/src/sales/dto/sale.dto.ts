@@ -171,7 +171,11 @@ export class ListSalesQueryDto {
   dateTo?: string;
 
   @IsOptional()
-  @Type(() => Boolean)
+  @Transform(({ value }) => {
+    if (value === true || value === "true") return true;
+    if (value === false || value === "false") return false;
+    return undefined;
+  })
   hasFoc?: boolean;
 
   @IsOptional()

@@ -23,9 +23,9 @@ import {
   formSelectPickerProps,
 } from "@renderer/components/form-enter-nav";
 import { usePageKeyboard } from "@renderer/lib/use-page-keyboard";
-import { useConfirm } from "@renderer/components/confirm-provider";
 import type { Brand, Category, VendorGroup } from "@blackbox/shared";
 import type { TaxonomyRow } from "./TaxonomyListPage";
+import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 async function upsertTaxonomyCache(
   kind: "brand" | "category" | "vendor_group",
@@ -53,7 +53,6 @@ export function TaxonomyFormPage({
   create,
   update,
   deactivate,
-  remove,
   restore,
   syncEntityType,
 }: {
@@ -72,7 +71,6 @@ export function TaxonomyFormPage({
     body: { name: string; description?: string; status?: EntityStatus },
   ) => Promise<TaxonomyRow>;
   deactivate: (id: string) => Promise<TaxonomyRow>;
-  remove: (id: string) => Promise<TaxonomyRow>;
   restore: (id: string) => Promise<TaxonomyRow>;
   syncEntityType?: Extract<
     SyncEntityType,
@@ -82,7 +80,7 @@ export function TaxonomyFormPage({
   const { id } = useParams<{ id: string }>();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
-  const confirm = useConfirm();
+  const label = entityLabel.charAt(0).toUpperCase() + entityLabel.slice(1);
 
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -91,6 +89,7 @@ export function TaxonomyFormPage({
   const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
 
   usePageKeyboard({
     onSave: () => void onSave(),
@@ -151,6 +150,7 @@ export function TaxonomyFormPage({
           payload: { id: rowId, ...body },
         });
         void syncNow();
+        notify.success(`${label} saved.`);
         navigate(basePath);
         return;
       }
@@ -159,6 +159,7 @@ export function TaxonomyFormPage({
       if (syncEntityType) {
         await upsertTaxonomyCache(syncEntityType, saved);
       }
+      notify.success(`${label} saved.`);
       navigate(basePath);
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, `Failed to save ${entityLabel}`));
@@ -180,6 +181,7 @@ export function TaxonomyFormPage({
           payload: { id, name: normalizeStoredText(name), description: normalizeOptionalStoredText(description), status: "inactive" },
         });
         void syncNow();
+        notify.success(`${label} deactivated.`);
         navigate(basePath);
         return;
       }
@@ -187,6 +189,7 @@ export function TaxonomyFormPage({
       if (syncEntityType) {
         await upsertTaxonomyCache(syncEntityType, saved);
       }
+      notify.success(`${label} deactivated.`);
       navigate(basePath);
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, `Failed to deactivate ${entityLabel}`));
@@ -213,6 +216,7 @@ export function TaxonomyFormPage({
           payload: { id, ...body },
         });
         void syncNow();
+        notify.success(`${label} activated.`);
         navigate(basePath);
         return;
       }
@@ -220,49 +224,10 @@ export function TaxonomyFormPage({
       if (syncEntityType) {
         await upsertTaxonomyCache(syncEntityType, saved);
       }
+      notify.success(`${label} activated.`);
       navigate(basePath);
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, `Failed to activate ${entityLabel}`));
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function onDelete() {
-    if (!id) return;
-    const ok = await confirm({
-      title: `Delete ${entityLabel}?`,
-      description: `${name} will be hidden from lists and pickers. Past records keep it, and you can restore it from the Deleted filter.`,
-      confirmLabel: "Delete",
-    });
-    if (!ok) return;
-    setError(null);
-    setSaving(true);
-    try {
-      if (syncEntityType && (await isDeviceBound())) {
-        await commitLocalChange({
-          entityType: syncEntityType,
-          entityId: id,
-          operation: "DELETE",
-          payload: {
-            id,
-            name: normalizeStoredText(name),
-            description: normalizeOptionalStoredText(description),
-            status: "inactive",
-            deletedAt: new Date().toISOString(),
-          },
-        });
-        void syncNow();
-        navigate(basePath);
-        return;
-      }
-      const saved = await remove(id);
-      if (syncEntityType) {
-        await upsertTaxonomyCache(syncEntityType, saved);
-      }
-      navigate(basePath);
-    } catch (err: unknown) {
-      setError(getApiErrorMessage(err, `Failed to delete ${entityLabel}`));
     } finally {
       setSaving(false);
     }
@@ -335,7 +300,7 @@ export function TaxonomyFormPage({
         </div>
       ) : null}
 
-      <FormEnterNav className="grid max-w-xl gap-4">
+      <FormEnterNav className="bb-panel grid max-w-xl gap-4">
         <div className="space-y-1.5">
           <Label htmlFor="name">Name *</Label>
           <Input
@@ -404,16 +369,6 @@ export function TaxonomyFormPage({
             onClick={() => void onActivate()}
           >
             Activate
-          </Button>
-        ) : null}
-        {isEdit && !deletedAt ? (
-          <Button
-            type="button"
-            variant="destructive"
-            disabled={saving}
-            onClick={() => void onDelete()}
-          >
-            Delete
           </Button>
         ) : null}
         {isEdit && deletedAt ? (

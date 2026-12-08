@@ -31,6 +31,7 @@ import { vendorSkusApi } from "@renderer/lib/api/vendor-skus";
 import { loadVendors } from "@renderer/lib/local-db/entity-source";
 import { commitLocalChange, isDeviceBound } from "@renderer/lib/local-db/local-write";
 import { syncNow } from "@renderer/lib/sync/sync-status";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 function purchasePriceFromSku(sku: ProductSkuDetail | undefined): number {
   return vendorPurchasePriceFromSku({
@@ -78,6 +79,7 @@ export function AddProductSupplierDialog({
   const [leadTimeDays, setLeadTimeDays] = useState("0");
   const [isPreferred, setIsPreferred] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {

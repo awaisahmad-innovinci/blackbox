@@ -15,25 +15,16 @@
   }
 
   .bb-surface {
-    @apply rounded-xl border border-border/80 bg-card shadow-xs;
+    @apply rounded-2xl border border-border/80 bg-card shadow-[0_12px_32px_-18px_oklch(0.32_0.03_262/0.16)];
   }
 
   .bb-auth-canvas {
     background:
       radial-gradient(
         ellipse 90% 60% at 10% -10%,
-        color-mix(in oklch, var(--ring) 18%, transparent),
+        color-mix(in oklch, var(--primary) 16%, transparent),
         transparent 55%
       ),
-      radial-gradient(
-        ellipse 70% 50% at 100% 0%,
-        color-mix(in oklch, var(--primary) 10%, transparent),
-        transparent 50%
-      ),
-      linear-gradient(
-        180deg,
-        oklch(0.99 0.01 240),
-        oklch(0.96 0.015 220)
-      );
+      var(--background);
   }
 }

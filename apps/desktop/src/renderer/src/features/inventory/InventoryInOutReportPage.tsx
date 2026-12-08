@@ -14,6 +14,7 @@ import {
   DEFAULT_INVENTORY_IN_OUT_REPORT_FILTERS,
   applyInventoryInOutReportFilters,
   buildInventoryInOutReportCsv,
+  formatStoredDateTime,
   hasInventoryInOutReportActiveFilters,
   inventoryInOutReportCsvFilename,
   inventoryMovementTypeLabel,
@@ -38,9 +39,10 @@ import {
   loadInventoryInOutReport,
   loadProducts,
   loadSkuSearch,
-  loadVendors,
+  loadAllVendors,
   loadWarehouses,
 } from "@renderer/lib/local-db/entity-source";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 function emptyReport(dateFrom: string, dateTo: string): InventoryInOutReport {
   return {
@@ -64,7 +66,9 @@ export function InventoryInOutReportPage() {
   const [report, setReport] = useState<InventoryInOutReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [periodError, setPeriodError] = useState<string | null>(null);
+  useNotifyError(periodError);
   const [downloading, setDownloading] = useState(false);
 
   const resolvedRange = useMemo(
@@ -78,8 +82,8 @@ export function InventoryInOutReportPage() {
       : { dateFrom: resolvedRange.dateFrom, dateTo: resolvedRange.dateTo };
 
   useEffect(() => {
-    void loadVendors({ status: "active", pageSize: 100 })
-      .then((r) => setVendors(r.items))
+    void loadAllVendors({ status: "active" })
+      .then(setVendors)
       .catch(() => undefined);
     void loadWarehouses()
       .then(setWarehouses)
@@ -335,7 +339,7 @@ export function InventoryInOutReportPage() {
           }}
         />
         <SearchableMultiSelect
-          placeholder="Vendor"
+          placeholder="Vendor (purchase receipts only)"
           selected={filters.vendorIds}
           onSelectedChange={(vendorIds) => patchFilters({ vendorIds })}
           options={vendorOptions}
@@ -489,7 +493,7 @@ function MovementTable({
     <section className="space-y-3">
       <h2 className="text-lg font-medium">{title}</h2>
       <div className="border-border overflow-x-auto rounded-lg border">
-        <table className="w-full text-left text-sm">
+        <table className="bb-table w-full text-left text-sm">
           <thead className="bg-muted/40 text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Time</th>
@@ -516,7 +520,7 @@ function MovementTable({
               items.map((item) => (
                 <ListTableRow key={item.id}>
                   <td className="px-4 py-3 tabular-nums">
-                    {item.createdAt.replace("T", " ").slice(0, 19)}
+                    {formatStoredDateTime(item.createdAt)}
                   </td>
                   <td className="px-4 py-3">
                     {inventoryMovementTypeLabel(item.movementType)}

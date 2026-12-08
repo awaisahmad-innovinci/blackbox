@@ -19,6 +19,7 @@ import {
   toUserResponse,
   type UserResponse,
 } from "../common/admin-responses";
+import { writeActivityLog } from "../activity-log/crud-activity";
 import { isUniqueViolation } from "../common/db-errors";
 import { DeviceUser } from "../db/entities/device-user.entity";
 import { RefreshToken } from "../db/entities/refresh-token.entity";
@@ -255,6 +256,10 @@ export class UsersService {
         alreadyOwner,
       );
 
+      const oldRoleIds = (
+        await manager.find(UserRole, { where: { userId: found.id, tenantId } })
+      ).map((r) => r.roleId);
+
       await manager.delete(UserRole, { userId: found.id, tenantId });
 
       if (roleIds.length > 0) {
@@ -267,6 +272,22 @@ export class UsersService {
             }),
           ),
         );
+      }
+
+      // Activity log: "Owner gave Sara the Manager role" / "removed the Manager role from Sara"
+      const added = roleIds.filter((id) => !oldRoleIds.includes(id));
+      const removed = oldRoleIds.filter((id) => !roleIds.includes(id));
+      const roleNames = new Map(
+        (await manager.findBy(Role, { id: In([...added, ...removed]) })).map(
+          (r) => [r.id, r.name],
+        ),
+      );
+      const userName = found.fullName?.trim() || found.username;
+      for (const id of added) {
+        await writeActivityLog(manager, "user.roles_changed", `gave ${userName} the ${roleNames.get(id) ?? "new"} role`, { userId: found.id, roleId: id });
+      }
+      for (const id of removed) {
+        await writeActivityLog(manager, "user.roles_changed", `removed the ${roleNames.get(id) ?? "old"} role from ${userName}`, { userId: found.id, roleId: id });
       }
 
       return found;

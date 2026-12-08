@@ -40,6 +40,7 @@ import { SaleLine } from "./sale-line.entity";
 import { SalePayment } from "./sale-payment.entity";
 import { TillSession } from "./till-session.entity";
 import { TillWithdrawal } from "./till-withdrawal.entity";
+import { TillCashInjection } from "./till-cash-injection.entity";
 import { ActivityLog } from "./activity-log.entity";
 import { VendorLedgerEntry } from "./vendor-ledger-entry.entity";
 import { CashExpense } from "./cash-expense.entity";
@@ -95,6 +96,7 @@ export const entities = [
   SaleReturnLine,
   TillSession,
   TillWithdrawal,
+  TillCashInjection,
   CashExpense,
   OwnerCashEntry,
   ManagerDrawerOpening,
@@ -151,6 +153,7 @@ export {
   SaleReturnLine,
   TillSession,
   TillWithdrawal,
+  TillCashInjection,
   CashExpense,
   OwnerCashEntry,
   ManagerDrawerOpening,

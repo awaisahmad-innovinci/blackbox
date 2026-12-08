@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  NotFoundException,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import {
@@ -15,10 +16,12 @@ import {
   type CashExpenseCategory,
   type CashExpenseRow,
   type CashFlowReport,
+  type CashMovementRow,
   type CashierCashSaleRow,
   type DrawerPerson,
   type CashSubmissionToday,
   type ManagerDrawerBalance,
+  type PendingOwnerPaymentRow,
   type RecordCashExpenseRequest,
   type RecordManagerDrawerOpeningRequest,
 } from "@blackbox/shared";
@@ -33,6 +36,7 @@ import {
   User,
 } from "../db/entities";
 import { ActivityLogService } from "../activity-log/activity-log.service";
+import { TotpService } from "../auth/totp/totp.service";
 
 function num(value: unknown): number {
   const n = Number(value ?? 0);
@@ -58,6 +62,7 @@ export class CashFlowService {
     @InjectRepository(User)
     private readonly users: Repository<User>,
     private readonly activityLog: ActivityLogService,
+    private readonly totp: TotpService,
   ) {}
 
   seesEveryDrawer(permissions: readonly string[]): boolean {
@@ -71,7 +76,10 @@ export class CashFlowService {
   ): Promise<number> {
     const rows = await this.dataSource.query<{ balance: string }[]>(
       `select
-         coalesce((select sum(amount) from manager_drawer_submissions where tenant_id = $1), 0)
+         coalesce((
+             select sum(amount) from manager_drawer_submissions
+             where tenant_id = $1 and status = 'accepted'
+           ), 0)
          + coalesce((select sum(amount) from owner_cash_entries where tenant_id = $1), 0)
          - coalesce((
              select sum(amount) from cash_expenses
@@ -130,19 +138,48 @@ export class CashFlowService {
     }
     const seeAll = this.seesEveryDrawer(user.permissions);
     const managerName = await this.managerName(user.tenantId, user.userId);
-    const [cashierCashSales, collections, expenses, drawers] = await Promise.all([
-      this.cashierCash(user.tenantId, bounds.from, bounds.to, bounds.startIso, bounds.endIso),
-      this.collections(user.tenantId, user.userId, seeAll, bounds.startIso, bounds.endIso),
-      this.expenseRows(user.tenantId, user.userId, seeAll, bounds.startIso, bounds.endIso),
-      this.drawerBalances(user.tenantId, user.userId, managerName, seeAll),
-    ]);
+    const [
+      cashierCashSales,
+      collections,
+      fundings,
+      submissions,
+      expenses,
+      drawers,
+      pendingOwnerPayments,
+      tillOpenings,
+      tillInjections,
+      ownerCashAdds,
+    ] = await Promise.all([
+        this.cashierCash(user.tenantId, bounds.from, bounds.to, bounds.startIso, bounds.endIso),
+        this.collections(user.tenantId, user.userId, seeAll, bounds.startIso, bounds.endIso),
+        this.drawerFundings(user.tenantId, user.userId, seeAll, bounds.startIso, bounds.endIso),
+        this.drawerSubmissions(user.tenantId, user.userId, seeAll, bounds.startIso, bounds.endIso),
+        this.expenseRows(user.tenantId, user.userId, seeAll, bounds.startIso, bounds.endIso),
+        this.drawerBalances(user.tenantId, user.userId, managerName, seeAll),
+        this.pendingOwnerPayments(user.tenantId, user.userId, seeAll),
+        this.tillOpenings(user.tenantId, user.userId, seeAll, bounds.startIso, bounds.endIso),
+        this.tillInjections(user.tenantId, user.userId, seeAll, bounds.startIso, bounds.endIso),
+        seeAll
+          ? this.ownerCashAdds(user.tenantId, bounds.startIso, bounds.endIso)
+          : Promise.resolve([] as CashMovementRow[]),
+      ]);
+    const cashMovements = this.mergeCashMovements(
+      collections,
+      fundings,
+      submissions,
+      tillOpenings,
+      tillInjections,
+      ownerCashAdds,
+    );
     return {
       periodFrom: bounds.from,
       periodTo: bounds.to,
       cashierCashSales,
       collections,
+      cashMovements,
       expenses,
       drawers,
+      pendingOwnerPayments,
       ownerCashBalance: seeAll
         ? await this.ownerCashBalance(user.tenantId, user.userId)
         : 0,
@@ -215,10 +252,12 @@ export class CashFlowService {
     if (!(body.amount > 0)) {
       throw new BadRequestException("Enter an amount greater than zero");
     }
+    const approver = await this.totp.verifyOwnerApprovalCode(
+      user.tenantId,
+      body.approvalCode,
+    );
+    // Owners may give cash even when their own cash is short; the log notes it.
     const ownerCash = await this.ownerCashBalance(user.tenantId, user.userId);
-    if (expenseExceedsDrawer(body.amount, ownerCash)) {
-      throw new BadRequestException(expenseOverDrawerMessage(ownerCash));
-    }
     const managers = await this.listPeople(
       user.tenantId,
       "till.manage",
@@ -244,16 +283,26 @@ export class CashFlowService {
       }),
     );
     const amount = roundMoney(body.amount);
+    const approvalNote =
+      (approver.userId !== user.userId
+        ? ` (approved by ${approver.displayName})`
+        : "") +
+      (amount > ownerCash
+        ? ` (more than the owner's cash of Rs ${formatMoney(ownerCash)})`
+        : "");
     await this.activityLog.logFromContext({
       tenantId: user.tenantId,
       eventType: "drawer.opened",
       actorUserId: user.userId,
+      supervisorUserId: approver.userId,
       subjectUserId: manager.id,
-      summary: `${openerName} opened ${managerName}'s drawer with Rs ${formatMoney(amount)}`,
+      summary: `${openerName} gave Rs ${formatMoney(amount)} to ${managerName}'s drawer${approvalNote}`,
       metadata: {
         openingId: saved.id,
         managerUserId: manager.id,
         amount,
+        approvedByUserId: approver.userId,
+        approvedByName: approver.displayName,
       },
     });
     return { id: saved.id };
@@ -293,19 +342,118 @@ export class CashFlowService {
         managerName,
         amount: String(amount),
         submittedAt: now,
+        status: "pending",
       }),
     );
     await this.activityLog.logFromContext({
       tenantId: user.tenantId,
       eventType: "drawer.submitted",
       actorUserId: user.userId,
-      summary: `${managerName} submitted Rs ${formatMoney(amount)} cash to the owner`,
+      summary: `${managerName} submitted Rs ${formatMoney(amount)} cash to the owner (pending approval)`,
       metadata: {
         submissionId: saved.id,
         amount,
       },
     });
     return { id: saved.id, amount };
+  }
+
+  async acceptSubmission(
+    user: TenantContext,
+    submissionId: string,
+  ): Promise<{ id: string; amount: number }> {
+    const row = await this.submissions.findOne({
+      where: { id: submissionId, tenantId: user.tenantId },
+    });
+    if (!row) throw new NotFoundException();
+    if (row.status !== "pending") {
+      throw new BadRequestException("This submission is not pending");
+    }
+    const resolverName = await this.managerName(user.tenantId, user.userId);
+    const now = new Date();
+    row.status = "accepted";
+    row.resolvedAt = now;
+    row.resolvedByUserId = user.userId;
+    row.resolvedByName = resolverName;
+    await this.submissions.save(row);
+    const amount = roundMoney(num(row.amount));
+    const managerName = row.managerName?.trim() || "Manager";
+    await this.activityLog.logFromContext({
+      tenantId: user.tenantId,
+      eventType: "drawer.submission_accepted",
+      actorUserId: user.userId,
+      subjectUserId: row.managerUserId,
+      summary: `${resolverName} accepted Rs ${formatMoney(amount)} from ${managerName}`,
+      metadata: { submissionId: row.id, amount },
+    });
+    return { id: row.id, amount };
+  }
+
+  async rejectSubmission(
+    user: TenantContext,
+    submissionId: string,
+  ): Promise<{ id: string; amount: number }> {
+    const row = await this.submissions.findOne({
+      where: { id: submissionId, tenantId: user.tenantId },
+    });
+    if (!row) throw new NotFoundException();
+    if (row.status !== "pending") {
+      throw new BadRequestException("This submission is not pending");
+    }
+    const resolverName = await this.managerName(user.tenantId, user.userId);
+    const now = new Date();
+    row.status = "rejected";
+    row.resolvedAt = now;
+    row.resolvedByUserId = user.userId;
+    row.resolvedByName = resolverName;
+    await this.submissions.save(row);
+    const amount = roundMoney(num(row.amount));
+    const managerName = row.managerName?.trim() || "Manager";
+    await this.activityLog.logFromContext({
+      tenantId: user.tenantId,
+      eventType: "drawer.submission_rejected",
+      actorUserId: user.userId,
+      subjectUserId: row.managerUserId,
+      summary: `${resolverName} rejected Rs ${formatMoney(amount)} from ${managerName}`,
+      metadata: { submissionId: row.id, amount },
+    });
+    return { id: row.id, amount };
+  }
+
+  async pendingOwnerPayments(
+    tenantId: string,
+    userId: string,
+    seeAll: boolean,
+  ): Promise<PendingOwnerPaymentRow[]> {
+    const rows = await this.dataSource.query<
+      {
+        id: string;
+        submitted_at: Date;
+        manager_user_id: string;
+        manager_name: string;
+        amount: string;
+      }[]
+    >(
+      `select s.id,
+              s.submitted_at,
+              s.manager_user_id,
+              coalesce(nullif(trim(s.manager_name), ''), 'Manager') as manager_name,
+              s.amount
+       from manager_drawer_submissions s
+       where s.tenant_id = $1
+         and s.status = 'pending'
+         and ($2::boolean or s.manager_user_id = $3)
+       order by s.submitted_at desc`,
+      [tenantId, seeAll, userId],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      submittedAt: new Date(row.submitted_at).toISOString(),
+      managerUserId: row.manager_user_id,
+      managerName: row.manager_name?.trim() || "Manager",
+      amount: roundMoney(num(row.amount)),
+      status: "pending" as const,
+    }));
   }
 
   async submissionsToday(
@@ -320,7 +468,8 @@ export class CashFlowService {
               coalesce(sum(s.amount), 0) as amount
        from manager_drawer_submissions s
        where s.tenant_id = $1
-         and date(s.submitted_at) = $2::date
+         and s.status = 'accepted'
+         and date(coalesce(s.resolved_at, s.submitted_at)) = $2::date
        group by s.manager_user_id
        order by max(s.manager_name)`,
       [tenantId, today],
@@ -341,6 +490,7 @@ export class CashFlowService {
               coalesce(sum(s.amount), 0) as amount
        from manager_drawer_submissions s
        where s.tenant_id = $1
+         and s.status = 'accepted'
        group by s.manager_user_id
        order by max(s.manager_name)`,
       [tenantId],
@@ -399,14 +549,12 @@ export class CashFlowService {
     const signedInName = managerName.trim()
       ? managerName.trim()
       : await this.managerName(tenantId, userId);
-    let collected: {
+    const collected: {
       manager_user_id: string;
       manager_name: string;
       named_at: string | Date | null;
       collected: string;
-    }[];
-    try {
-      collected = await this.dataSource.query(
+    }[] = await this.dataSource.query(
         `select w.withdrawn_by_user_id as manager_user_id,
                 max(coalesce(nullif(trim(u.full_name), ''), nullif(trim(u.username), ''), 'Manager')) as manager_name,
                 max(w.created_at) as named_at,
@@ -428,15 +576,6 @@ export class CashFlowService {
          group by w.withdrawn_by_user_id`,
         [tenantId, seeAll, userId],
       );
-      // #region agent log
-      fetch("http://127.0.0.1:7833/ingest/5c639e3b-d485-4142-8cf3-71119b248855",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"5b973a"},body:JSON.stringify({sessionId:"5b973a",runId:"post-fix",hypothesisId:"A",location:"cash-flow.service.ts:drawerBalances",message:"collected query used users.full_name",data:{rowCount:collected.length,seeAll},timestamp:Date.now()})}).catch(()=>{});
-      // #endregion
-    } catch (err) {
-      // #region agent log
-      fetch("http://127.0.0.1:7833/ingest/5c639e3b-d485-4142-8cf3-71119b248855",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"5b973a"},body:JSON.stringify({sessionId:"5b973a",runId:"post-fix",hypothesisId:"A",location:"cash-flow.service.ts:drawerBalances",message:"collected query failed",data:{error:err instanceof Error?err.message:"unknown"},timestamp:Date.now()})}).catch(()=>{});
-      // #endregion
-      throw err;
-    }
     const spent = await this.dataSource.query<
       {
         manager_user_id: string;
@@ -496,14 +635,14 @@ export class CashFlowService {
        group by o.manager_user_id`,
       [tenantId, seeAll, userId],
     );
-    const tillFloats = await this.dataSource.query<
+    const tillSessionFloats = await this.dataSource.query<
       {
         manager_user_id: string;
-        till_floats: string;
+        session_floats: string;
       }[]
     >(
       `select t.funded_by_user_id as manager_user_id,
-              coalesce(sum(t.opening_balance), 0) as till_floats
+              coalesce(sum(t.opening_balance), 0) as session_floats
        from till_sessions t
        where t.tenant_id = $1
          and t.funded_by_user_id is not null
@@ -518,6 +657,47 @@ export class CashFlowService {
          )
        group by t.funded_by_user_id`,
       [tenantId, seeAll, userId],
+    );
+    const tillInjectionFloats = await this.dataSource.query<
+      {
+        manager_user_id: string;
+        injection_floats: string;
+      }[]
+    >(
+      `select i.funded_by_user_id as manager_user_id,
+              coalesce(sum(i.amount), 0) as injection_floats
+       from till_cash_injections i
+       where i.tenant_id = $1
+         and ($2::boolean or i.funded_by_user_id = $3)
+         and (
+           $2::boolean = false
+           or not exists (
+             select 1 from till_sessions ts
+             where ts.tenant_id = i.tenant_id
+               and ts.user_id = i.funded_by_user_id
+           )
+         )
+       group by i.funded_by_user_id`,
+      [tenantId, seeAll, userId],
+    );
+    const tillFloatParts = new Map<string, number>();
+    const addTillFloatPart = (managerUserId: string, part: number) => {
+      tillFloatParts.set(
+        managerUserId,
+        num(tillFloatParts.get(managerUserId)) + num(part),
+      );
+    };
+    for (const row of tillSessionFloats) {
+      addTillFloatPart(row.manager_user_id, num(row.session_floats));
+    }
+    for (const row of tillInjectionFloats) {
+      addTillFloatPart(row.manager_user_id, num(row.injection_floats));
+    }
+    const tillFloats = [...tillFloatParts.entries()].map(
+      ([manager_user_id, till_floats]) => ({
+        manager_user_id,
+        till_floats: String(till_floats),
+      }),
     );
     const submissions = await this.dataSource.query<
       {
@@ -536,6 +716,7 @@ export class CashFlowService {
          on u.id = s.manager_user_id
         and u.tenant_id = s.tenant_id
        where s.tenant_id = $1
+         and s.status in ('pending', 'accepted')
          and ($2::boolean or s.manager_user_id = $3)
          and (
            $2::boolean = false
@@ -548,9 +729,6 @@ export class CashFlowService {
        group by s.manager_user_id`,
       [tenantId, seeAll, userId],
     );
-    // #region agent log
-    fetch("http://127.0.0.1:7833/ingest/5c639e3b-d485-4142-8cf3-71119b248855",{method:"POST",headers:{"Content-Type":"application/json","X-Debug-Session-Id":"5b973a"},body:JSON.stringify({sessionId:"5b973a",runId:"post-fix",hypothesisId:"B",location:"cash-flow.service.ts:drawerBalances",message:"expense opening and submission queries finished",data:{expenses:spent.length,openings:openings.length,tillFloats:tillFloats.length,submissions:submissions.length},timestamp:Date.now()})}).catch(()=>{});
-    // #endregion
     const map = new Map<
       string,
       {
@@ -772,6 +950,272 @@ export class CashFlowService {
         | "partial",
       amount: roundMoney(num(row.withdrawal_total)),
     }));
+  }
+
+  private async drawerFundings(
+    tenantId: string,
+    userId: string,
+    seeAll: boolean,
+    startIso: string,
+    endIso: string,
+  ): Promise<CashMovementRow[]> {
+    const rows = await this.dataSource.query<
+      {
+        id: string;
+        opened_at: Date;
+        manager_user_id: string;
+        manager_name: string;
+        amount: string;
+      }[]
+    >(
+      `select o.id,
+              o.opened_at,
+              o.manager_user_id,
+              coalesce(nullif(trim(o.manager_name), ''), 'Manager') as manager_name,
+              o.amount
+       from manager_drawer_openings o
+       where o.tenant_id = $1
+         and o.opened_at >= $2::timestamptz
+         and o.opened_at < $3::timestamptz
+         and ($4::boolean or o.manager_user_id = $5)
+       order by o.opened_at desc`,
+      [tenantId, startIso, endIso, seeAll, userId],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      at: new Date(row.opened_at).toISOString(),
+      kind: "drawer_funding" as const,
+      managerUserId: row.manager_user_id,
+      managerName: row.manager_name?.trim() || "Manager",
+      counterpartyName: "Owner",
+      ownerSide: "out" as const,
+      managerSide: "in" as const,
+      amount: roundMoney(num(row.amount)),
+    }));
+  }
+
+  private async drawerSubmissions(
+    tenantId: string,
+    userId: string,
+    seeAll: boolean,
+    startIso: string,
+    endIso: string,
+  ): Promise<CashMovementRow[]> {
+    const rows = await this.dataSource.query<
+      {
+        id: string;
+        submitted_at: Date;
+        resolved_at: Date | null;
+        manager_user_id: string;
+        manager_name: string;
+        amount: string;
+      }[]
+    >(
+      `select s.id,
+              s.submitted_at,
+              s.resolved_at,
+              s.manager_user_id,
+              coalesce(nullif(trim(s.manager_name), ''), 'Manager') as manager_name,
+              s.amount
+       from manager_drawer_submissions s
+       where s.tenant_id = $1
+         and s.status = 'accepted'
+         and coalesce(s.resolved_at, s.submitted_at) >= $2::timestamptz
+         and coalesce(s.resolved_at, s.submitted_at) < $3::timestamptz
+         and ($4::boolean or s.manager_user_id = $5)
+       order by coalesce(s.resolved_at, s.submitted_at) desc`,
+      [tenantId, startIso, endIso, seeAll, userId],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      at: new Date(row.resolved_at ?? row.submitted_at).toISOString(),
+      kind: "drawer_submission" as const,
+      managerUserId: row.manager_user_id,
+      managerName: row.manager_name?.trim() || "Manager",
+      counterpartyName: "Owner",
+      ownerSide: "in" as const,
+      managerSide: "out" as const,
+      amount: roundMoney(num(row.amount)),
+    }));
+  }
+
+  private async tillOpenings(
+    tenantId: string,
+    userId: string,
+    seeAll: boolean,
+    startIso: string,
+    endIso: string,
+  ): Promise<CashMovementRow[]> {
+    const rows = await this.dataSource.query<
+      {
+        id: string;
+        at: Date;
+        funded_by_user_id: string;
+        manager_name: string;
+        cashier_name: string;
+        opening_balance: string;
+      }[]
+    >(
+      `select ts.id,
+              coalesce(ts.approved_at, ts.opened_at, ts.created_at) as at,
+              ts.funded_by_user_id,
+              coalesce(
+                nullif(trim(fu.full_name), ''),
+                nullif(trim(fu.username), ''),
+                'Manager'
+              ) as manager_name,
+              coalesce(
+                nullif(trim(cu.full_name), ''),
+                nullif(trim(cu.username), ''),
+                nullif(trim(ts.till_name), ''),
+                'Cashier'
+              ) as cashier_name,
+              ts.opening_balance
+       from till_sessions ts
+       left join users fu
+         on fu.id = ts.funded_by_user_id and fu.tenant_id = ts.tenant_id
+       left join users cu on cu.id = ts.user_id and cu.tenant_id = ts.tenant_id
+       where ts.tenant_id = $1
+         and ts.funded_by_user_id is not null
+         and ts.opening_balance > 0
+         and coalesce(ts.approved_at, ts.opened_at, ts.created_at) >= $2::timestamptz
+         and coalesce(ts.approved_at, ts.opened_at, ts.created_at) < $3::timestamptz
+         and ($4::boolean or ts.funded_by_user_id = $5)
+       order by coalesce(ts.approved_at, ts.opened_at, ts.created_at) desc`,
+      [tenantId, startIso, endIso, seeAll, userId],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      at: new Date(row.at).toISOString(),
+      kind: "till_opening" as const,
+      managerUserId: row.funded_by_user_id,
+      managerName: row.manager_name?.trim() || "Manager",
+      counterpartyName: row.cashier_name?.trim() || "Cashier",
+      ownerSide: null,
+      managerSide: "out" as const,
+      amount: roundMoney(num(row.opening_balance)),
+    }));
+  }
+
+  private async tillInjections(
+    tenantId: string,
+    userId: string,
+    seeAll: boolean,
+    startIso: string,
+    endIso: string,
+  ): Promise<CashMovementRow[]> {
+    const rows = await this.dataSource.query<
+      {
+        id: string;
+        created_at: Date;
+        funded_by_user_id: string;
+        funded_by_name: string;
+        cashier_name: string;
+        amount: string;
+      }[]
+    >(
+      `select i.id,
+              i.created_at,
+              i.funded_by_user_id,
+              i.funded_by_name,
+              coalesce(
+                nullif(trim(cu.full_name), ''),
+                nullif(trim(cu.username), ''),
+                nullif(trim(ts.till_name), ''),
+                'Cashier'
+              ) as cashier_name,
+              i.amount
+       from till_cash_injections i
+       join till_sessions ts
+         on ts.id = i.till_session_id and ts.tenant_id = i.tenant_id
+       left join users cu on cu.id = ts.user_id and cu.tenant_id = ts.tenant_id
+       where i.tenant_id = $1
+         and i.created_at >= $2::timestamptz
+         and i.created_at < $3::timestamptz
+         and ($4::boolean or i.funded_by_user_id = $5)
+       order by i.created_at desc`,
+      [tenantId, startIso, endIso, seeAll, userId],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      at: new Date(row.created_at).toISOString(),
+      kind: "till_cash_injection" as const,
+      managerUserId: row.funded_by_user_id,
+      managerName: row.funded_by_name?.trim() || "Manager",
+      counterpartyName: row.cashier_name?.trim() || "Cashier",
+      ownerSide: null,
+      managerSide: "out" as const,
+      amount: roundMoney(num(row.amount)),
+    }));
+  }
+
+  private async ownerCashAdds(
+    tenantId: string,
+    startIso: string,
+    endIso: string,
+  ): Promise<CashMovementRow[]> {
+    const rows = await this.dataSource.query<
+      {
+        id: string;
+        recorded_at: Date;
+        recorded_by_user_id: string;
+        recorded_by_name: string;
+        amount: string;
+      }[]
+    >(
+      `select e.id,
+              e.recorded_at,
+              e.recorded_by_user_id,
+              coalesce(nullif(trim(e.recorded_by_name), ''), 'Owner') as recorded_by_name,
+              e.amount
+       from owner_cash_entries e
+       where e.tenant_id = $1
+         and e.recorded_at >= $2::timestamptz
+         and e.recorded_at < $3::timestamptz
+       order by e.recorded_at desc`,
+      [tenantId, startIso, endIso],
+    );
+    return rows.map((row) => ({
+      id: row.id,
+      at: new Date(row.recorded_at).toISOString(),
+      kind: "owner_cash_added" as const,
+      managerUserId: row.recorded_by_user_id,
+      managerName: row.recorded_by_name,
+      counterpartyName: "Owner",
+      ownerSide: "in" as const,
+      managerSide: null,
+      amount: roundMoney(num(row.amount)),
+    }));
+  }
+
+  private mergeCashMovements(
+    collections: CashCollectionRow[],
+    fundings: CashMovementRow[],
+    submissions: CashMovementRow[],
+    tillOpenings: CashMovementRow[],
+    tillInjections: CashMovementRow[],
+    ownerCashAdds: CashMovementRow[],
+  ): CashMovementRow[] {
+    const fromCollections: CashMovementRow[] = collections.map((row) => ({
+      id: row.id,
+      at: row.at,
+      kind: "till_collection",
+      managerUserId: row.managerUserId,
+      managerName: row.managerName,
+      counterpartyName: row.cashierName,
+      ownerSide: null,
+      managerSide: "in",
+      amount: row.amount,
+      status: row.status,
+    }));
+    return [
+      ...fromCollections,
+      ...fundings,
+      ...submissions,
+      ...tillOpenings,
+      ...tillInjections,
+      ...ownerCashAdds,
+    ].sort((a, b) => b.at.localeCompare(a.at));
   }
 
   private async expenseRows(

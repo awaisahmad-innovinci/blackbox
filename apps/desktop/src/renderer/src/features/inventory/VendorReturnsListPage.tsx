@@ -20,13 +20,14 @@ import {
   filterSelectProps,
   ListFilterNav,
 } from "@renderer/components/list-filter-nav";
-import { loadVendorReturns, loadVendors } from "@renderer/lib/local-db/entity-source";
+import { loadAllVendors, loadVendorReturns } from "@renderer/lib/local-db/entity-source";
 import { barcodeScanInputProps, useBarcodeScanTarget } from "@renderer/lib/barcode-scan";
 import {
   DEFAULT_LIST_PAGE_SIZE,
   ListPagination,
   useResetPageOnFilterChange,
 } from "@renderer/components/list-pagination";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function VendorReturnsListPage() {
   const navigate = useNavigate();
@@ -40,6 +41,7 @@ export function VendorReturnsListPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useBarcodeScanTarget({
@@ -54,8 +56,8 @@ export function VendorReturnsListPage() {
   }, []);
 
   useEffect(() => {
-    void loadVendors({ status: "active", pageSize: 100 })
-      .then((r) => setVendors(r.items))
+    void loadAllVendors({ status: "active" })
+      .then(setVendors)
       .catch(() => undefined);
   }, []);
 
@@ -76,6 +78,7 @@ export function VendorReturnsListPage() {
           if (!cancelled) {
             setItems(res.items);
             setTotal(res.total);
+            setError(null);
           }
         })
         .catch((err: unknown) => {
@@ -118,12 +121,24 @@ export function VendorReturnsListPage() {
         </div>
       ) : null}
 
-      <ListFilterNav>
+      <ListFilterNav
+        onClear={
+          vendorId !== "" ||
+          status !== "" ||
+          search !== ""
+            ? () => {
+                setVendorId("");
+                setStatus("");
+                setSearch("");
+              }
+            : null
+        }
+      >
         <Input
           ref={searchRef}
           {...barcodeScanInputProps()}
           className="max-w-xs"
-          placeholder="Return # or vendor"
+          placeholder="Search return # or vendor…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -148,17 +163,17 @@ export function VendorReturnsListPage() {
             setStatus(e.target.value as VendorReturnStatus | "")
           }
         >
-          <option value="">All</option>
+          <option value="">All statuses</option>
           {VENDOR_RETURN_STATUSES.map((s) => (
             <option key={s} value={s}>
-              {s}
+              {s.charAt(0) + s.slice(1).toLowerCase()}
             </option>
           ))}
         </select>
       </ListFilterNav>
 
       <div className="border-border overflow-hidden rounded-lg border">
-        <table className="w-full text-left text-sm">
+        <table className="bb-table w-full text-left text-sm">
           <thead className="bg-muted/50 text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Return #</th>

@@ -40,7 +40,12 @@ import type {
   VendorSku,
   WarehouseStockRow,
 } from "@blackbox/shared";
-import { asFbrInvoiceStatus, DEMO_STORE_TENANT_ID } from "@blackbox/shared";
+import {
+  asFbrInvoiceStatus,
+  businessDateIso,
+  DEMO_STORE_TENANT_ID,
+  escapeLike,
+} from "@blackbox/shared";
 import { getLocalDb } from "./index";
 import {
   findBarcodeMatchLocal,
@@ -185,6 +190,7 @@ export function listProductSkusLocal(productId: string): ProductSkuDetail[] {
          s.cost_price as costPrice,
          coalesce(s.gst_percent, 0) as gstPercent,
          s.hs_code as hsCode,
+         coalesce(s.sale_type, 'Goods at standard rate (default)') as saleType,
          s.selling_price as sellingPrice,
          s.selling_price_per_purchase_unit as sellingPricePerPurchaseUnit,
          coalesce(s.sale_discount_percent, 0) as saleDiscountPercent,
@@ -229,6 +235,7 @@ function mapProductSkuRow(r: Record<string, unknown>): ProductSkuDetail {
     costPrice: num(r.costPrice),
     gstPercent: num(r.gstPercent),
     hsCode: (r.hsCode as string | null) ?? null,
+    saleType: String(r.saleType ?? "Goods at standard rate (default)"),
     sellingPrice: num(r.sellingPrice),
     sellingPricePerPurchaseUnit: numOrNull(r.sellingPricePerPurchaseUnit),
     saleDiscountPercent: num(r.saleDiscountPercent),
@@ -503,7 +510,7 @@ export function listVendorSkusLocal(
   options?: { q?: string; warehouseId?: string; activeOnly?: boolean },
 ): VendorSku[] {
   const db = getLocalDb();
-  const q = options?.q?.trim().toLowerCase() ?? "";
+  const q = escapeLike(options?.q?.trim().toLowerCase() ?? "");
   const warehouseId = options?.warehouseId ?? "";
   const activeOnly = Boolean(options?.activeOnly);
   const rows = db
@@ -545,17 +552,17 @@ export function listVendorSkusLocal(
          and (@activeOnly = 0 or s.status = 'active')
          and (
            @q = ''
-           or lower(p.name) like '%' || @q || '%'
-           or lower(s.variant_name) like '%' || @q || '%'
-           or lower(s.sku) like '%' || @q || '%'
-           or lower(coalesce(s.barcode, '')) like '%' || @q || '%'
-           or lower(coalesce(vs.vendor_sku_code, '')) like '%' || @q || '%'
+           or lower(p.name) like '%' || @q || '%' escape '\\'
+           or lower(s.variant_name) like '%' || @q || '%' escape '\\'
+           or lower(s.sku) like '%' || @q || '%' escape '\\'
+           or lower(coalesce(s.barcode, '')) like '%' || @q || '%' escape '\\'
+           or lower(coalesce(vs.vendor_sku_code, '')) like '%' || @q || '%' escape '\\'
            or exists (
              select 1 from product_sku_barcodes b
              where b.product_sku_id = s.id
                and b.tenant_id = s.tenant_id
                and b.status = 'active'
-               and lower(b.barcode) like '%' || @q || '%'
+               and lower(b.barcode) like '%' || @q || '%' escape '\\'
            )
          )
        order by p.name collate nocase, s.sku collate nocase`,
@@ -809,6 +816,8 @@ function mapSkuSearchRow(
     productId: String(r.productId),
     productName: String(r.productName ?? ""),
     variantName: String(r.variantName ?? ""),
+    sizeValue: (r.sizeValue as string | null) ?? null,
+    sizeUnit: (r.sizeUnit as string | null) ?? null,
     sku: String(r.sku),
     barcode: (r.barcode as string | null) ?? null,
     ...(r.saleDiscountPercent != null
@@ -832,7 +841,7 @@ export function searchSkusLocal(
   warehouseId?: string,
 ): SkuSearchResult[] {
   const db = getLocalDb();
-  const query = q?.trim().toLowerCase() ?? "";
+  const query = escapeLike(q?.trim().toLowerCase() ?? "");
   const warehouse = warehouseId ?? "";
   const rows = db
     .prepare(
@@ -841,6 +850,8 @@ export function searchSkusLocal(
          s.product_id as productId,
          p.name as productName,
          s.variant_name as variantName,
+         s.size_value as sizeValue,
+         s.size_unit as sizeUnit,
          s.sku,
          s.barcode,
          s.cost_price as costPrice,
@@ -863,16 +874,16 @@ export function searchSkusLocal(
          and p.deleted_at is null
          and (
            @q = ''
-           or lower(p.name) like '%' || @q || '%'
-           or lower(s.variant_name) like '%' || @q || '%'
-           or lower(s.sku) like '%' || @q || '%'
-           or lower(coalesce(s.barcode, '')) like '%' || @q || '%'
+           or lower(p.name) like '%' || @q || '%' escape '\\'
+           or lower(s.variant_name) like '%' || @q || '%' escape '\\'
+           or lower(s.sku) like '%' || @q || '%' escape '\\'
+           or lower(coalesce(s.barcode, '')) like '%' || @q || '%' escape '\\'
            or exists (
              select 1 from product_sku_barcodes b
              where b.product_sku_id = s.id
                and b.tenant_id = s.tenant_id
                and b.status = 'active'
-               and lower(b.barcode) like '%' || @q || '%'
+               and lower(b.barcode) like '%' || @q || '%' escape '\\'
            )
          )
        order by p.name collate nocase, s.variant_name collate nocase
@@ -904,6 +915,8 @@ export function getSkuByBarcodeLocal(
          s.product_id as productId,
          p.name as productName,
          s.variant_name as variantName,
+         s.size_value as sizeValue,
+         s.size_unit as sizeUnit,
          s.sku,
          s.barcode,
          s.units_per_purchase_unit as unitsPerPurchaseUnit,
@@ -1082,8 +1095,8 @@ export function listInventoryInOutReportLocal(
        left join vendors v on v.id = gr.vendor_id
        where m.tenant_id = ?
          and m.movement_type in ('PURCHASE_RECEIPT', 'INVENTORY_OUT', 'INVENTORY_OUT_RETURN')
-         and date(m.created_at) >= ?
-         and date(m.created_at) <= ?
+         and date(m.created_at, '+5 hours') >= ?
+         and date(m.created_at, '+5 hours') <= ?
        order by m.created_at desc`,
     )
     .all(DEMO_STORE_TENANT_ID, dateFrom, dateTo) as Array<Record<string, unknown>>;
@@ -1111,7 +1124,7 @@ export function listInventoryInOutReportLocal(
       reason: String(r.reason ?? ""),
       createdAt: String(r.createdAt),
     };
-    const day = String(r.createdAt).slice(0, 10);
+    const day = businessDateIso(String(r.createdAt)); // store (PK) day
     const bucket = qtyByDay.get(day) ?? { inboundQty: 0, outboundQty: 0 };
     if (
       item.movementType === "PURCHASE_RECEIPT" ||
@@ -1732,6 +1745,8 @@ export function getSaleLocal(id: string): SaleDetail | null {
          l.product_sku_id as productSkuId,
          coalesce(p.name, '') as productName,
          coalesce(sk.variant_name, '') as variantName,
+         sk.size_value as sizeValue,
+         sk.size_unit as sizeUnit,
          coalesce(sk.sku, '') as sku,
          l.barcode,
          l.quantity,
@@ -1796,6 +1811,8 @@ export function getSaleLocal(id: string): SaleDetail | null {
       productSkuId: String(r.productSkuId),
       productName: String(r.productName ?? ""),
       variantName: String(r.variantName ?? ""),
+      sizeValue: (r.sizeValue as string | null) ?? null,
+      sizeUnit: (r.sizeUnit as string | null) ?? null,
       sku: String(r.sku ?? ""),
       barcode: (r.barcode as string | null) ?? null,
       quantity: num(r.quantity),
@@ -1854,6 +1871,8 @@ export function getReturnableSaleLinesLocal(
          l.product_sku_id as productSkuId,
          coalesce(p.name, '') as productName,
          coalesce(sk.variant_name, '') as variantName,
+         sk.size_value as sizeValue,
+         sk.size_unit as sizeUnit,
          coalesce(sk.sku, '') as sku,
          l.barcode,
          l.quantity as soldQuantity,
@@ -1890,6 +1909,8 @@ export function getReturnableSaleLinesLocal(
         productSkuId: String(row.productSkuId),
         productName: String(row.productName ?? ""),
         variantName: String(row.variantName ?? ""),
+        sizeValue: (row.sizeValue as string | null) ?? null,
+        sizeUnit: (row.sizeUnit as string | null) ?? null,
         sku: String(row.sku ?? ""),
         barcode: (row.barcode as string | null) ?? null,
         soldQuantity,
@@ -1951,6 +1972,8 @@ export function getSaleReturnLocal(id: string): SaleReturnDetail | null {
          l.product_sku_id as productSkuId,
          coalesce(p.name, '') as productName,
          coalesce(sk.variant_name, '') as variantName,
+         sk.size_value as sizeValue,
+         sk.size_unit as sizeUnit,
          coalesce(sk.sku, '') as sku,
          l.barcode,
          l.quantity,
@@ -2004,6 +2027,8 @@ export function getSaleReturnLocal(id: string): SaleReturnDetail | null {
       productSkuId: String(r.productSkuId),
       productName: String(r.productName ?? ""),
       variantName: String(r.variantName ?? ""),
+      sizeValue: (r.sizeValue as string | null) ?? null,
+      sizeUnit: (r.sizeUnit as string | null) ?? null,
       sku: String(r.sku ?? ""),
       barcode: (r.barcode as string | null) ?? null,
       quantity: num(r.quantity),

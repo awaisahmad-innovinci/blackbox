@@ -34,9 +34,12 @@ import {
   listUsers,
   recordCashExpense,
   recordOwnerCash,
+  acceptDrawerSubmission,
+  rejectDrawerSubmission,
   type DrawerManager,
   type TenantDto,
 } from "@/lib/admin-api";
+import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 type Counts = {
   users: number | null;
@@ -94,6 +97,7 @@ export default function DashboardPage() {
   const [overview, setOverview] = useState<OwnerBusinessOverview | null>(null);
   const [overviewLoading, setOverviewLoading] = useState(true);
   const [overviewError, setOverviewError] = useState<string | null>(null);
+  useNotifyError(overviewError);
 
   useEffect(() => {
     let cancelled = false;
@@ -298,17 +302,30 @@ function OwnerOverview({
   const [cashAmount, setCashAmount] = useState("");
   const [cashSaving, setCashSaving] = useState(false);
   const [cashError, setCashError] = useState<string | null>(null);
+  useNotifyError(cashError);
   const [managers, setManagers] = useState<DrawerManager[]>([]);
   const [managerId, setManagerId] = useState("");
   const [fundAmount, setFundAmount] = useState("");
+  const [fundApprovalCode, setFundApprovalCode] = useState("");
   const [fundSaving, setFundSaving] = useState(false);
   const [fundError, setFundError] = useState<string | null>(null);
+  useNotifyError(fundError);
   const [expenseCategory, setExpenseCategory] =
     useState<CashExpenseCategory>("Rent");
   const [expenseAmount, setExpenseAmount] = useState("");
   const [expenseNote, setExpenseNote] = useState("");
   const [expenseSaving, setExpenseSaving] = useState(false);
   const [expenseError, setExpenseError] = useState<string | null>(null);
+  useNotifyError(expenseError);
+  const [resolvingSubmissionId, setResolvingSubmissionId] = useState<
+    string | null
+  >(null);
+  const [pendingPaymentError, setPendingPaymentError] = useState<string | null>(
+    null,
+  );
+  useNotifyError(pendingPaymentError);
+
+  const pendingOwnerPayments = overview.pendingOwnerPayments ?? [];
 
   useEffect(() => {
     let cancelled = false;
@@ -332,7 +349,7 @@ function OwnerOverview({
     {
       label: "Sales",
       value: money(overview.salesTotal),
-      hint: `${overview.salesCount} posted ${overview.salesCount === 1 ? "bill" : "bills"}`,
+      hint: `${overview.salesCount} completed ${overview.salesCount === 1 ? "sale" : "sales"} today, all cashiers`,
     },
     {
       label: "Cash payments",
@@ -342,12 +359,22 @@ function OwnerOverview({
     {
       label: "Card payments",
       value: money(overview.cardPayments),
-      hint: "Card taken on posted sales",
+      hint: "Card payments on posted sales",
+    },
+    {
+      label: "Credit payments",
+      value: money(overview.creditPayments),
+      hint: "Credit on posted sales",
     },
     {
       label: "Refunds",
       value: money(overview.refundTotal),
       hint: `${overview.refundCount} completed ${overview.refundCount === 1 ? "refund" : "refunds"} today, all cashiers`,
+    },
+    {
+      label: "Cash handed over today",
+      value: money(overview.cashSubmittedToday),
+      hint: "Cash managers handed to the owner today",
     },
   ];
   const inventoryCards = [
@@ -386,8 +413,7 @@ function OwnerOverview({
           </div>
         ))}
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <SectionCard title="Cash in cashier tills">
+      <SectionCard title="Cash in cashier tills">
           {overview.cashierTills.length === 0 ? (
             <p className="text-muted-foreground text-sm">
               No cash in cashier tills.
@@ -418,50 +444,131 @@ function OwnerOverview({
             </ul>
           )}
         </SectionCard>
-        <SectionCard
-          title="Cash collected"
-          description="Cash on hand. It stays until the owner spends it on expenses or manager drawers."
-        >
-          <p className="font-display text-3xl font-semibold tracking-tight tabular-nums">
-            {money(overview.ownerCashBalance)}
+      <SectionCard
+        title="Pending payments"
+        description="Cash managers submitted that is not in your drawer until you accept."
+      >
+        {pendingPaymentError ? (
+          <p className="text-destructive mb-2 text-sm" role="alert">
+            {pendingPaymentError}
           </p>
-          <form
-            className="mt-4 flex items-center gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const amount = Number(cashAmount);
-              if (!(amount > 0) || cashSaving) return;
-              setCashSaving(true);
-              setCashError(null);
-              void recordOwnerCash(amount)
-                .then(() => onChanged())
-                .then(() => setCashAmount(""))
-                .catch((err: unknown) => {
-                  setCashError(
-                    err instanceof Error ? err.message : "Could not add the cash",
-                  );
-                })
-                .finally(() => setCashSaving(false));
-            }}
-          >
-            <Input
-              inputMode="decimal"
-              placeholder="Amount"
-              value={cashAmount}
-              onChange={(event) => setCashAmount(event.target.value)}
-              aria-label="Cash to add"
-            />
-            <Button type="submit" disabled={cashSaving || !(Number(cashAmount) > 0)}>
-              {cashSaving ? "Adding…" : "Add"}
-            </Button>
-          </form>
-          {cashError ? (
-            <p className="text-destructive mt-2 text-sm" role="alert">
-              {cashError}
-            </p>
-          ) : null}
-        </SectionCard>
-      </div>
+        ) : null}
+        {pendingOwnerPayments.length === 0 ? (
+          <p className="text-muted-foreground text-sm">No pending payments.</p>
+        ) : (
+          <ul className="divide-y text-sm">
+            {pendingOwnerPayments.map((row) => (
+              <li
+                key={row.id}
+                className="flex flex-wrap items-center justify-between gap-3 py-3"
+              >
+                <div>
+                  <p className="font-medium">{row.managerName}</p>
+                  <p className="text-muted-foreground text-xs">
+                    {new Date(row.submittedAt).toLocaleString()}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold tabular-nums">
+                    {money(row.amount)}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={resolvingSubmissionId === row.id}
+                    onClick={() => {
+                      setResolvingSubmissionId(row.id);
+                      setPendingPaymentError(null);
+                      void acceptDrawerSubmission(row.id)
+                        .then(() => onChanged())
+                        .then(() => notify.success("Payment accepted."))
+                        .catch((err: unknown) => {
+                          setPendingPaymentError(
+                            err instanceof Error
+                              ? err.message
+                              : "Could not accept the payment",
+                          );
+                        })
+                        .finally(() => setResolvingSubmissionId(null));
+                    }}
+                  >
+                    Accept
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={resolvingSubmissionId === row.id}
+                    onClick={() => {
+                      setResolvingSubmissionId(row.id);
+                      setPendingPaymentError(null);
+                      void rejectDrawerSubmission(row.id)
+                        .then(() => onChanged())
+                        .then(() => notify.success("Payment rejected."))
+                        .catch((err: unknown) => {
+                          setPendingPaymentError(
+                            err instanceof Error
+                              ? err.message
+                              : "Could not reject the payment",
+                          );
+                        })
+                        .finally(() => setResolvingSubmissionId(null));
+                    }}
+                  >
+                    Reject
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SectionCard>
+      <SectionCard
+        title="Cash collected"
+        description="Cash on hand. It stays until the owner spends it on expenses or manager drawers."
+      >
+        <p className="font-display text-3xl font-semibold tracking-tight tabular-nums">
+          {money(overview.ownerCashBalance)}
+        </p>
+        <form
+          className="mt-4 flex items-center gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const amount = Number(cashAmount);
+            if (!(amount > 0) || cashSaving) return;
+            setCashSaving(true);
+            setCashError(null);
+            void recordOwnerCash(amount)
+              .then(() => onChanged())
+              .then(() => {
+                setCashAmount("");
+                notify.success("Cash added.");
+              })
+              .catch((err: unknown) => {
+                setCashError(
+                  err instanceof Error ? err.message : "Could not add the cash",
+                );
+              })
+              .finally(() => setCashSaving(false));
+          }}
+        >
+          <Input
+            inputMode="decimal"
+            placeholder="Amount"
+            value={cashAmount}
+            onChange={(event) => setCashAmount(event.target.value)}
+            aria-label="Cash to add"
+          />
+          <Button type="submit" disabled={cashSaving || !(Number(cashAmount) > 0)}>
+            {cashSaving ? "Adding…" : "Add"}
+          </Button>
+        </form>
+        {cashError ? (
+          <p className="text-destructive mt-2 text-sm" role="alert">
+            {cashError}
+          </p>
+        ) : null}
+      </SectionCard>
       <SectionCard title="Cash in manager drawers">
         {overview.drawers.length === 0 ? (
           <p className="text-muted-foreground text-sm">
@@ -487,12 +594,24 @@ function OwnerOverview({
           onSubmit={(event) => {
             event.preventDefault();
             const amount = Number(fundAmount);
-            if (!managerId || !(amount > 0) || fundSaving) return;
+            const approvalCode = fundApprovalCode.trim();
+            if (
+              !managerId ||
+              !(amount > 0) ||
+              !/^\d{6}$/.test(approvalCode) ||
+              fundSaving
+            ) {
+              return;
+            }
             setFundSaving(true);
             setFundError(null);
-            void fundManagerDrawer(managerId, amount)
+            void fundManagerDrawer(managerId, amount, approvalCode)
               .then(() => onChanged())
-              .then(() => setFundAmount(""))
+              .then(() => {
+                setFundAmount("");
+                setFundApprovalCode("");
+                notify.success("Cash given.");
+              })
               .catch((err: unknown) => {
                 setFundError(
                   err instanceof Error ? err.message : "Could not fund the drawer",
@@ -531,13 +650,37 @@ function OwnerOverview({
                 aria-label="Amount to fund"
               />
             </label>
+            <label className="grid gap-1 text-sm">
+              Owner code
+              <Input
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                className="w-28"
+                maxLength={6}
+                value={fundApprovalCode}
+                onChange={(event) =>
+                  setFundApprovalCode(
+                    event.target.value.replace(/\D/g, "").slice(0, 6),
+                  )
+                }
+                aria-label="Owner authentication code"
+              />
+            </label>
             <Button
               type="submit"
-              disabled={fundSaving || !managerId || !(Number(fundAmount) > 0)}
+              disabled={
+                fundSaving ||
+                !managerId ||
+                !(Number(fundAmount) > 0) ||
+                !/^\d{6}$/.test(fundApprovalCode.trim())
+              }
             >
               {fundSaving ? "Saving…" : "Fund drawer"}
             </Button>
           </div>
+          <p className="text-muted-foreground text-xs">
+            Owner authentication code required.
+          </p>
           {fundError ? (
             <p className="text-destructive text-sm" role="alert">
               {fundError}
@@ -570,6 +713,7 @@ function OwnerOverview({
               .then(() => {
                 setExpenseAmount("");
                 setExpenseNote("");
+                notify.success("Expense recorded.");
               })
               .catch((err: unknown) => {
                 setExpenseError(

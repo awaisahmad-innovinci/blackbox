@@ -18,6 +18,7 @@ import {
   FILTER_SELECT_CLASS,
   filterSelectProps,
 } from "@renderer/components/list-filter-nav";
+import { useNotifyError, useNotifyFeedback } from "@blackbox/ui/notify";
 
 type PosCardTerminalSettingsDialogProps = {
   open: boolean;
@@ -36,7 +37,9 @@ export function PosCardTerminalSettingsDialog({
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [message, setMessage] = useState<string | null>(null);
+  useNotifyFeedback(message);
 
   useEffect(() => {
     if (!open) return;
@@ -151,7 +154,7 @@ export function PosCardTerminalSettingsDialog({
                     },
                   }))
                 }
-                {...filterSelectProps}
+                {...filterSelectProps()}
               >
                 <option value="hid-keys">
                   USB keyboard (type amount on focused field)
@@ -177,7 +180,7 @@ export function PosCardTerminalSettingsDialog({
                         },
                       }))
                     }
-                    {...filterSelectProps}
+                    {...filterSelectProps()}
                   >
                     <option value="">Select port…</option>
                     {ports.map((port) => (
@@ -203,7 +206,7 @@ export function PosCardTerminalSettingsDialog({
                         },
                       }))
                     }
-                    {...filterSelectProps}
+                    {...filterSelectProps()}
                   >
                     <option value="9600">9600</option>
                     <option value="38400">38400</option>
@@ -226,7 +229,7 @@ export function PosCardTerminalSettingsDialog({
                       event.target.value === "minor" ? "minor" : "major",
                   }))
                 }
-                {...filterSelectProps}
+                {...filterSelectProps()}
               >
                 <option value="major">Decimal (e.g. 1250.00)</option>
                 <option value="minor">Minor units / paisa (e.g. 125000)</option>

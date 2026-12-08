@@ -30,6 +30,7 @@ import {
   ListPagination,
   useResetPageOnFilterChange,
 } from "@renderer/components/list-pagination";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function VendorsListPage() {
   const navigate = useNavigate();
@@ -44,6 +45,7 @@ export function VendorsListPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [dataSource, setDataSource] = useState<DataSourceMode>("api");
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -83,7 +85,7 @@ export function VendorsListPage() {
     };
   }, [dataVersion]);
 
-  useResetPageOnFilterChange(setPage, [search, status, groupId, dataVersion]);
+  useResetPageOnFilterChange(setPage, [search, status, groupId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -143,12 +145,24 @@ export function VendorsListPage() {
         <Button onClick={() => navigate("/vendors/new")}>+ Add Vendor</Button>
       </div>
 
-      <ListFilterNav>
+      <ListFilterNav
+        onClear={
+          search !== "" ||
+          status !== "" ||
+          groupId !== ""
+            ? () => {
+                setSearch("");
+                setStatus("");
+                setGroupId("");
+              }
+            : null
+        }
+      >
         <Input
           ref={searchRef}
           {...barcodeScanInputProps()}
           className="max-w-xs"
-          placeholder="Search vendors..."
+          placeholder="Search name, code or city…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -161,7 +175,6 @@ export function VendorsListPage() {
           <option value="">All statuses</option>
           <option value="active">Active</option>
           <option value="inactive">Inactive</option>
-          <option value="deleted">Deleted</option>
         </select>
         <select
           className={FILTER_SELECT_CLASS}
@@ -188,7 +201,7 @@ export function VendorsListPage() {
       ) : null}
 
       <div className="border-border overflow-hidden rounded-lg border">
-        <table className="w-full text-left text-sm">
+        <table className="bb-table w-full text-left text-sm">
           <thead className="bg-muted/50 text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Vendor</th>

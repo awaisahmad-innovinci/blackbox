@@ -22,7 +22,7 @@ import {
 import {
   loadVendorCredits,
   loadVendorPayments,
-  loadVendors,
+  loadAllVendors,
 } from "@renderer/lib/local-db/entity-source";
 import {
   barcodeScanInputProps,
@@ -38,6 +38,7 @@ import {
   VendorPaymentReceipt,
   type VendorPaymentReceiptData,
 } from "./VendorPaymentReceipt";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function VendorPaymentsPage() {
   const navigate = useNavigate();
@@ -55,6 +56,7 @@ export function VendorPaymentsPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const searchRef = useRef<HTMLInputElement>(null);
 
   useBarcodeScanTarget({
@@ -69,8 +71,8 @@ export function VendorPaymentsPage() {
   }, []);
 
   useEffect(() => {
-    void loadVendors({ status: "active", pageSize: 100 })
-      .then((r) => setVendors(r.items))
+    void loadAllVendors({ status: "active" })
+      .then(setVendors)
       .catch(() => undefined);
   }, []);
 
@@ -161,12 +163,22 @@ export function VendorPaymentsPage() {
         </div>
       ) : null}
 
-      <ListFilterNav>
+      <ListFilterNav
+        onClear={
+          vendorId !== "" ||
+          search !== ""
+            ? () => {
+                setVendorId("");
+                setSearch("");
+              }
+            : null
+        }
+      >
         <Input
           ref={searchRef}
           {...barcodeScanInputProps()}
           className="max-w-xs"
-          placeholder="Vendor, reference, or note"
+          placeholder="Search vendor, receipt #, reference or note…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -185,7 +197,7 @@ export function VendorPaymentsPage() {
         </select>
       </ListFilterNav>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h2 className="text-lg font-medium">Vendor credit</h2>
           <p className="text-sm">
@@ -198,7 +210,7 @@ export function VendorPaymentsPage() {
           </p>
         </div>
         <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Vendor</th>
@@ -249,10 +261,10 @@ export function VendorPaymentsPage() {
         </div>
       </section>
 
-      <section className="space-y-3">
+      <section className="bb-panel space-y-3">
         <h2 className="text-lg font-medium">Payments</h2>
       <div className="border-border overflow-hidden rounded-lg border">
-        <table className="w-full text-left text-sm">
+        <table className="bb-table w-full text-left text-sm">
           <thead className="bg-muted/50 text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">When</th>

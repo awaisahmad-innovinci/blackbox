@@ -20,6 +20,7 @@ import { Label } from "@blackbox/ui/label";
 import { useSupervisorTotp } from "@renderer/components/supervisor-totp-provider";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { reopenTill } from "@renderer/lib/local-db/till-source";
+import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 type Step = "authorize" | "balance";
 
@@ -48,6 +49,7 @@ export function ReopenTillDialog({
   >();
   const [openingBalance, setOpeningBalance] = useState("");
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -97,6 +99,7 @@ export function ReopenTillDialog({
       });
       onSuccess(detail);
       onOpenChange(false);
+      notify.success("Till reopened.");
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to reopen till"));
     } finally {

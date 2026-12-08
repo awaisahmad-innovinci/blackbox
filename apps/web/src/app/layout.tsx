@@ -1,4 +1,5 @@
 import { AuthProvider } from "@/components/auth-provider";
+import { Toaster } from "@blackbox/ui/toaster";
 import type { Metadata } from "next";
 import "./globals.css";
 
@@ -19,14 +20,15 @@ export default function RootLayout({
       style={
         {
           "--font-sans":
-            'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
+            '"Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif',
           "--font-display":
-            'ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
+            '"Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif',
         } as React.CSSProperties
       }
     >
       <body className="min-h-screen font-sans antialiased">
         <AuthProvider>{children}</AuthProvider>
+        <Toaster />
       </body>
     </html>
   );

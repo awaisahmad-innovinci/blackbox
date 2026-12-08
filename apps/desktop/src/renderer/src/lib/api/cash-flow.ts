@@ -42,4 +42,16 @@ export const cashFlowApi = {
       body: JSON.stringify({ amount }),
     });
   },
+  acceptSubmission(id: string): Promise<{ id: string; amount: number }> {
+    return apiFetch<{ id: string; amount: number }>(
+      `/cash-flow/drawer-submissions/${encodeURIComponent(id)}/accept`,
+      { method: "POST" },
+    );
+  },
+  rejectSubmission(id: string): Promise<{ id: string; amount: number }> {
+    return apiFetch<{ id: string; amount: number }>(
+      `/cash-flow/drawer-submissions/${encodeURIComponent(id)}/reject`,
+      { method: "POST" },
+    );
+  },
 };

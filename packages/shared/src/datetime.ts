@@ -9,6 +9,12 @@ function businessInstant(date: string, time: string): string | null {
   return parsed.toISOString();
 }
 
+/** Pakistan calendar date (YYYY-MM-DD) of an instant; defaults to now. */
+export function businessDateIso(at: Date | string = new Date()): string {
+  const ms = new Date(at).getTime() + 5 * 60 * 60 * 1000; // +05:00, same as BUSINESS_OFFSET
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
 /** Start of a Pakistan calendar day, as a UTC ISO string. */
 export function businessDayStartUtc(date: string): string {
   return businessInstant(date, "00:00:00.000") ?? `${date}T00:00:00.000Z`;

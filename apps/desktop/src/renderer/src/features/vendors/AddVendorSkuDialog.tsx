@@ -22,6 +22,7 @@ import { handleDialogOpenChange } from "@renderer/lib/on-dialog-open-change";
 import { loadProducts, loadSkuProfile, loadSkuSearch } from "@renderer/lib/local-db/entity-source";
 import { barcodeScanInputProps, useBarcodeScanTarget } from "@renderer/lib/barcode-scan";
 import { createVendorSkuLink } from "./create-vendor-sku-link";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 type Tab = "link" | "create";
 
@@ -55,6 +56,7 @@ export function AddVendorSkuDialog({
   const [leadTimeDays, setLeadTimeDays] = useState("0");
   const [isPreferred, setIsPreferred] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [saving, setSaving] = useState(false);
   const skuQueryRef = useRef<HTMLInputElement>(null);
 
@@ -82,28 +84,42 @@ export function AddVendorSkuDialog({
 
   useEffect(() => {
     if (!open || tab !== "link" || selectedSearch) return;
+    let cancelled = false;
     const t = setTimeout(() => {
       void loadSkuSearch(skuQuery)
-        .then(setSkuResults)
-        .catch(() => setSkuResults([]));
+        .then((rows) => {
+          if (!cancelled) setSkuResults(rows);
+        })
+        .catch(() => {
+          if (!cancelled) setSkuResults([]);
+        });
     }, 200);
-    return () => clearTimeout(t);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
   }, [skuQuery, open, tab, selectedSearch]);
 
   useEffect(() => {
     if (!open || tab !== "create") return;
+    let cancelled = false;
     const t = setTimeout(() => {
       void loadProducts({
         search: productQuery.trim() || undefined,
         status: "active",
         pageSize: 50,
       })
-        .then((res) =>
-          setProductResults(res.items.filter((p) => p.status === "active")),
-        )
-        .catch(() => setProductResults([]));
+        .then((res) => {
+          if (!cancelled) setProductResults(res.items);
+        })
+        .catch(() => {
+          if (!cancelled) setProductResults([]);
+        });
     }, 200);
-    return () => clearTimeout(t);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
   }, [productQuery, open, tab]);
 
   useEffect(() => {
@@ -241,7 +257,7 @@ export function AddVendorSkuDialog({
                     value={skuQuery}
                     onChange={(e) => setSkuQuery(e.target.value)}
                     placeholder="Product, variant, SKU, or barcode"
-                    {...barcodeScanInputProps}
+                    {...barcodeScanInputProps()}
                   />
                 </div>
                 <ul className="border-border max-h-48 divide-y overflow-y-auto rounded-md border">

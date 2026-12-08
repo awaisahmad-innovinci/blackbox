@@ -33,6 +33,7 @@ import {
   listVendorPayments,
   recordVendorPayment,
 } from "@/lib/admin-api";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 const SELECT_CLASS =
   "border-input bg-background h-9 rounded-md border px-2 text-sm";
@@ -68,6 +69,7 @@ function VendorPayments() {
   const [note, setNote] = useState("");
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
+  useNotifyError(payError);
 
   const load = useCallback(async () => {
     setLoading(true);

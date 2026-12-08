@@ -1586,6 +1586,95 @@ where units_per_purchase_unit > 0;
       }
     },
   },
+  {
+    id: "050_product_sku_sale_type",
+    sql: `-- column added in after()`,
+    after: (db) => {
+      const cols = (
+        db.prepare("pragma table_info(product_skus)").all() as { name: string }[]
+      ).map((c) => c.name);
+      if (!cols.includes("sale_type")) {
+        db.exec(
+          `alter table product_skus add column sale_type text not null default 'Goods at standard rate (default)'`,
+        );
+      }
+    },
+  },
+  {
+    id: "052_supervisor_totp_owner_approver",
+    sql: `-- column added in after()`,
+    after: (db) => {
+      const cols = (
+        db.prepare("pragma table_info(supervisor_totp)").all() as {
+          name: string;
+        }[]
+      ).map((column) => column.name);
+      if (cols.length > 0 && !cols.includes("owner_approver")) {
+        db.exec(
+          `alter table supervisor_totp add column owner_approver integer not null default 0`,
+        );
+      }
+    },
+  },
+  {
+    id: "051_till_cash_injections",
+    sql: `
+      create table if not exists till_cash_injections (
+        id text primary key,
+        tenant_id text not null,
+        till_session_id text not null,
+        funded_by_user_id text not null,
+        funded_by_name text not null default '',
+        injected_by_user_id text not null,
+        injected_by_name text not null default '',
+        amount real not null,
+        created_at text not null
+      );
+      create index if not exists till_cash_injections_tenant_id_idx
+        on till_cash_injections (tenant_id);
+      create index if not exists till_cash_injections_till_session_id_idx
+        on till_cash_injections (till_session_id);
+      create index if not exists till_cash_injections_funded_by_user_id_idx
+        on till_cash_injections (tenant_id, funded_by_user_id);
+    `,
+  },
+  {
+    id: "053_drawer_submission_status",
+    sql: `-- columns added in after()`,
+    after: (db) => {
+      const cols = (
+        db.prepare("pragma table_info(manager_drawer_submissions)").all() as {
+          name: string;
+        }[]
+      ).map((column) => column.name);
+      if (cols.length === 0) return;
+      if (!cols.includes("status")) {
+        db.exec(
+          `alter table manager_drawer_submissions add column status text not null default 'accepted'`,
+        );
+      }
+      if (!cols.includes("resolved_at")) {
+        db.exec(
+          `alter table manager_drawer_submissions add column resolved_at text`,
+        );
+      }
+      if (!cols.includes("resolved_by_user_id")) {
+        db.exec(
+          `alter table manager_drawer_submissions add column resolved_by_user_id text`,
+        );
+      }
+      if (!cols.includes("resolved_by_name")) {
+        db.exec(
+          `alter table manager_drawer_submissions add column resolved_by_name text not null default ''`,
+        );
+      }
+      db.exec(
+        `create index if not exists manager_drawer_submissions_pending_idx
+           on manager_drawer_submissions (tenant_id, status)
+           where status = 'pending'`,
+      );
+    },
+  },
 ];
 
 export function runLocalMigrations(db: Database.Database): void {

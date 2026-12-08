@@ -14,6 +14,7 @@ import {
 } from "@/components/section-card";
 import { toUserFacingError } from "@/lib/api-error";
 import { totpApi } from "@/lib/totp-api";
+import { useNotifyError, useNotifySuccess } from "@blackbox/ui/notify";
 
 type Props = {
   userId: string;
@@ -28,7 +29,9 @@ export function TotpAuthySection({ userId, canManage, isSelf }: Props) {
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [success, setSuccess] = useState<string | null>(null);
+  useNotifySuccess(success);
   const [busy, setBusy] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [code, setCode] = useState("");

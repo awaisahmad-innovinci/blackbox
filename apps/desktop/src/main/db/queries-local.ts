@@ -47,6 +47,9 @@ import type {
 import type { EntityStatusFilter } from "@blackbox/shared";
 import {
   asFbrInvoiceStatus,
+  businessDayEndUtc,
+  escapeLike,
+  businessDayStartUtc,
   businessPeriodBounds,
   DEMO_STORE_TENANT_ID,
 } from "@blackbox/shared";
@@ -201,7 +204,7 @@ export function listProductsLocal(
 ): PaginatedProducts {
   const db = getLocalDb();
   const { page, pageSize, offset } = pageParams(query.page, query.pageSize);
-  const search = query.search?.trim().toLowerCase() ?? "";
+  const search = escapeLike(query.search?.trim().toLowerCase() ?? "");
   const status = query.status ?? "";
   const brandId = query.brandId ?? "";
   const categoryId = query.categoryId ?? "";
@@ -213,31 +216,31 @@ export function listProductsLocal(
     and (@categoryId = '' or p.category_id = @categoryId)
     and (
       @search = ''
-      or lower(p.name) like '%' || @search || '%'
-      or lower(coalesce(p.product_code, '')) like '%' || @search || '%'
+      or lower(p.name) like '%' || @search || '%' escape '\\'
+      or lower(coalesce(p.product_code, '')) like '%' || @search || '%' escape '\\'
       or exists (
         select 1 from product_skus s
         where s.product_id = p.id and s.tenant_id = p.tenant_id
           and (
-            lower(s.sku) like '%' || @search || '%'
-            or lower(coalesce(s.barcode, '')) like '%' || @search || '%'
-            or lower(s.variant_name) like '%' || @search || '%'
+            lower(s.sku) like '%' || @search || '%' escape '\\'
+            or lower(coalesce(s.barcode, '')) like '%' || @search || '%' escape '\\'
+            or lower(s.variant_name) like '%' || @search || '%' escape '\\'
             or exists (
               select 1 from product_sku_barcodes b
               where b.product_sku_id = s.id
                 and b.tenant_id = s.tenant_id
                 and b.status = 'active'
-                and lower(b.barcode) like '%' || @search || '%'
+                and lower(b.barcode) like '%' || @search || '%' escape '\\'
             )
           )
       )
       or exists (
         select 1 from brands b
-        where b.id = p.brand_id and lower(b.name) like '%' || @search || '%'
+        where b.id = p.brand_id and lower(b.name) like '%' || @search || '%' escape '\\'
       )
       or exists (
         select 1 from categories c
-        where c.id = p.category_id and lower(c.name) like '%' || @search || '%'
+        where c.id = p.category_id and lower(c.name) like '%' || @search || '%' escape '\\'
       )
     )
   `;
@@ -336,7 +339,7 @@ export function listVendorsLocal(
 ): PaginatedVendors {
   const db = getLocalDb();
   const { page, pageSize, offset } = pageParams(query.page, query.pageSize);
-  const search = query.search?.trim().toLowerCase() ?? "";
+  const search = escapeLike(query.search?.trim().toLowerCase() ?? "");
   const status = query.status ?? "active";
   const groupId = query.groupId ?? "";
 
@@ -346,9 +349,9 @@ export function listVendorsLocal(
     and (@groupId = '' or v.group_id = @groupId)
     and (
       @search = ''
-      or lower(v.name) like '%' || @search || '%'
-      or lower(v.vendor_code) like '%' || @search || '%'
-      or lower(coalesce(v.city, '')) like '%' || @search || '%'
+      or lower(v.name) like '%' || @search || '%' escape '\\'
+      or lower(v.vendor_code) like '%' || @search || '%' escape '\\'
+      or lower(coalesce(v.city, '')) like '%' || @search || '%' escape '\\'
     )
   `;
 
@@ -435,7 +438,7 @@ export function listPurchaseOrdersLocal(
 ): PaginatedPurchaseOrders {
   const db = getLocalDb();
   const { page, pageSize, offset } = pageParams(query.page, query.pageSize);
-  const search = query.search?.trim().toLowerCase() ?? "";
+  const search = escapeLike(query.search?.trim().toLowerCase() ?? "");
   const status = query.status ?? "";
   const vendorId = query.vendorId ?? "";
   const warehouseId = query.warehouseId ?? "";
@@ -451,10 +454,10 @@ export function listPurchaseOrdersLocal(
     and (@dateTo = '' or po.order_date <= @dateTo)
     and (
       @search = ''
-      or lower(po.po_number) like '%' || @search || '%'
+      or lower(po.po_number) like '%' || @search || '%' escape '\\'
       or exists (
         select 1 from vendors v
-        where v.id = po.vendor_id and lower(v.name) like '%' || @search || '%'
+        where v.id = po.vendor_id and lower(v.name) like '%' || @search || '%' escape '\\'
       )
     )
   `;
@@ -668,7 +671,7 @@ export function getCashierDashboardSummaryLocal(
 
   const session = db
     .prepare(
-      `select opening_balance, current_cash_balance, opened_at
+      `select id, opening_balance, current_cash_balance, opened_at
        from till_sessions
        where tenant_id = @tenantId
          and user_id = @userId
@@ -679,6 +682,7 @@ export function getCashierDashboardSummaryLocal(
     )
     .get({ tenantId, userId }) as
     | {
+        id: string;
         opening_balance: number;
         current_cash_balance: number;
         opened_at: string;
@@ -696,10 +700,19 @@ export function getCashierDashboardSummaryLocal(
       heldBillsCount,
       refundTotalAmount: 0,
       openingBalanceAmount: 0,
+      cashInjectedAmount: 0,
       cashWithdrawnAmount,
       cashInHandAmount: 0,
     };
   }
+
+  const injectedRow = db
+    .prepare(
+      `select coalesce(sum(amount), 0) as amount
+       from till_cash_injections
+       where tenant_id = @tenantId and till_session_id = @tillSessionId`,
+    )
+    .get({ tenantId, tillSessionId: session.id }) as { amount: number };
 
   const saleFilters = `
     s.tenant_id = @tenantId
@@ -768,6 +781,7 @@ export function getCashierDashboardSummaryLocal(
     heldBillsCount,
     refundTotalAmount: roundMoney(Number(refundRow.amount)),
     openingBalanceAmount: roundMoney(Number(session.opening_balance)),
+    cashInjectedAmount: roundMoney(Number(injectedRow.amount)),
     cashWithdrawnAmount,
     cashInHandAmount: roundMoney(Number(session.current_cash_balance)),
   };
@@ -798,9 +812,10 @@ export function getManagerDashboardSummaryLocal(
        from sale_returns
        where tenant_id = @tenantId
          and status in ('PENDING', 'COMPLETED')
-         and return_date = @today`,
+         and return_date = @today
+         and coalesce(issued_by, processed_by) = @userId`,
     )
-    .get({ tenantId, today }) as { cnt: number };
+    .get({ tenantId, today, userId }) as { cnt: number };
 
   const tillCashCollectedAmount = roundMoney(Number(tillRow.amount));
   const drawers = listDrawerBalancesLocal({
@@ -809,7 +824,10 @@ export function getManagerDashboardSummaryLocal(
     seeAll,
   });
   const own = drawers.find((row) => row.managerUserId === userId);
-  const cashSubmissionsToday = listDrawerSubmissionsTodayLocal();
+  const submissionsTodayAll = listDrawerSubmissionsTodayLocal();
+  const cashSubmissionsToday = seeAll
+    ? submissionsTodayAll
+    : submissionsTodayAll.filter((row) => row.managerUserId === userId);
   const cashSubmittedToday = roundMoney(
     cashSubmissionsToday.reduce((sum, row) => sum + row.amount, 0),
   );
@@ -886,9 +904,9 @@ export function listManagerStockOverviewLocal(
   const tenantId = DEMO_STORE_TENANT_ID;
   const { page, pageSize, offset } = pageParams(query.page, query.pageSize);
   const warehouseId = query.warehouseId?.trim() ?? "";
-  const search = query.q?.trim().toLowerCase() ?? "";
-  const product = query.product?.trim().toLowerCase() ?? "";
-  const skuFilter = query.sku?.trim().toLowerCase() ?? "";
+  const search = escapeLike(query.q?.trim().toLowerCase() ?? "");
+  const product = escapeLike(query.product?.trim().toLowerCase() ?? "");
+  const skuFilter = escapeLike(query.sku?.trim().toLowerCase() ?? "");
 
   const whereParts = [
     "sku.tenant_id = @tenantId",
@@ -903,17 +921,24 @@ export function listManagerStockOverviewLocal(
     params.warehouseId = warehouseId;
   }
   if (product) {
-    whereParts.push("lower(p.name) like @productTerm");
+    whereParts.push("lower(p.name) like @productTerm escape '\\'");
     params.productTerm = `%${product}%`;
   }
   if (skuFilter) {
-    whereParts.push("lower(sku.sku) like @skuTerm");
+    whereParts.push("lower(sku.sku) like @skuTerm escape '\\'");
     params.skuTerm = `%${skuFilter}%`;
   }
   if (search) {
     whereParts.push(
-      `(lower(coalesce(sku.barcode, '')) like @search
-        or lower(sku.variant_name) like @search)`,
+      `(lower(coalesce(sku.barcode, '')) like @search escape '\\'
+        or lower(sku.variant_name) like @search escape '\\'
+        or exists (
+          select 1 from product_sku_barcodes b
+          where b.product_sku_id = sku.id
+            and b.tenant_id = sku.tenant_id
+            and b.status = 'active'
+            and lower(b.barcode) like @search escape '\\'
+        ))`,
     );
     params.search = `%${search}%`;
   }
@@ -1027,12 +1052,13 @@ export function listGoodsReceiptsLocal(
 ): PaginatedGoodsReceipts {
   const db = getLocalDb();
   const { page, pageSize, offset } = pageParams(query.page, query.pageSize);
-  const search = query.search?.trim().toLowerCase() ?? "";
+  const search = escapeLike(query.search?.trim().toLowerCase() ?? "");
   const status = query.status ?? "";
   const vendorId = query.vendorId ?? "";
   const warehouseId = query.warehouseId ?? "";
-  const dateFrom = query.dateFrom ?? "";
-  const dateTo = query.dateTo ?? "";
+  // received_at is a UTC timestamp: match whole store (PK) days.
+  const dateFrom = query.dateFrom ? businessDayStartUtc(query.dateFrom) : "";
+  const dateTo = query.dateTo ? businessDayEndUtc(query.dateTo) : "";
 
   const where = `
     gr.tenant_id = @tenantId
@@ -1043,9 +1069,10 @@ export function listGoodsReceiptsLocal(
     and (@dateTo = '' or gr.received_at <= @dateTo)
     and (
       @search = ''
-      or lower(gr.receipt_number) like '%' || @search || '%'
-      or lower(coalesce(po.po_number, '')) like '%' || @search || '%'
-      or lower(coalesce(v.name, '')) like '%' || @search || '%'
+      or lower(gr.receipt_number) like '%' || @search || '%' escape '\\'
+      or lower(coalesce(gr.voucher_number, '')) like '%' || @search || '%' escape '\\'
+      or lower(coalesce(po.po_number, '')) like '%' || @search || '%' escape '\\'
+      or lower(coalesce(v.name, '')) like '%' || @search || '%' escape '\\'
     )
   `;
 
@@ -1140,7 +1167,7 @@ export function listVendorReturnsLocal(
 ): PaginatedVendorReturns {
   const db = getLocalDb();
   const { page, pageSize, offset } = pageParams(query.page, query.pageSize);
-  const search = query.search?.trim().toLowerCase() ?? "";
+  const search = escapeLike(query.search?.trim().toLowerCase() ?? "");
   const status = query.status ?? "";
   const vendorId = query.vendorId ?? "";
   const warehouseId = query.warehouseId ?? "";
@@ -1156,10 +1183,10 @@ export function listVendorReturnsLocal(
     and (@dateTo = '' or vr.return_date <= @dateTo)
     and (
       @search = ''
-      or lower(vr.return_number) like '%' || @search || '%'
+      or lower(vr.return_number) like '%' || @search || '%' escape '\\'
       or exists (
         select 1 from vendors v
-        where v.id = vr.vendor_id and lower(v.name) like '%' || @search || '%'
+        where v.id = vr.vendor_id and lower(v.name) like '%' || @search || '%' escape '\\'
       )
     )
   `;
@@ -1442,7 +1469,7 @@ export function listInventoryOutsLocal(
 ): PaginatedInventoryOuts {
   const db = getLocalDb();
   const { page, pageSize, offset } = pageParams(query.page, query.pageSize);
-  const search = query.search?.trim().toLowerCase() ?? "";
+  const search = escapeLike(query.search?.trim().toLowerCase() ?? "");
   const warehouseId = query.warehouseId ?? "";
   const dateFrom = query.dateFrom ?? "";
   const dateTo = query.dateTo ?? "";
@@ -1454,8 +1481,8 @@ export function listInventoryOutsLocal(
     and (@dateTo = '' or io.out_date <= @dateTo)
     and (
       @search = ''
-      or lower(io.out_number) like '%' || @search || '%'
-      or lower(coalesce(io.reference, '')) like '%' || @search || '%'
+      or lower(io.out_number) like '%' || @search || '%' escape '\\'
+      or lower(coalesce(io.reference, '')) like '%' || @search || '%' escape '\\'
     )
   `;
 
@@ -1536,14 +1563,14 @@ export function listInventoryOutReturnsLocal(
   const warehouseId = query.warehouseId ?? "";
   const dateFrom = query.dateFrom ?? "";
   const dateTo = query.dateTo ?? "";
-  const search = query.search?.trim().toLowerCase() ?? "";
+  const search = escapeLike(query.search?.trim().toLowerCase() ?? "");
 
   const where = `
     r.tenant_id = @tenantId
     and (@warehouseId = '' or r.warehouse_id = @warehouseId)
     and (@dateFrom = '' or r.return_date >= @dateFrom)
     and (@dateTo = '' or r.return_date <= @dateTo)
-    and (@search = '' or lower(r.return_number) like '%' || @search || '%')
+    and (@search = '' or lower(r.return_number) like '%' || @search || '%' escape '\\')
   `;
 
   const params = {
@@ -1639,11 +1666,12 @@ export function listSaleNumbersLocal(): string[] {
 export function listSalesLocal(query: SaleListQuery = {}): PaginatedSales {
   const db = getLocalDb();
   const { page, pageSize, offset } = pageParams(query.page, query.pageSize);
-  const search = query.search?.trim().toLowerCase() ?? "";
+  const search = escapeLike(query.search?.trim().toLowerCase() ?? "");
   const warehouseId = query.warehouseId ?? "";
   const status = query.status ?? "";
-  const dateFrom = query.dateFrom ?? "";
-  const dateTo = query.dateTo ?? "";
+  // posted_at is a UTC timestamp: match whole store (PK) days.
+  const dateFrom = query.dateFrom ? businessDayStartUtc(query.dateFrom) : "";
+  const dateTo = query.dateTo ? businessDayEndUtc(query.dateTo) : "";
   const hasFocClause =
     query.hasFoc === true
       ? `and exists (
@@ -1664,9 +1692,10 @@ export function listSalesLocal(query: SaleListQuery = {}): PaginatedSales {
     and (@warehouseId = '' or s.warehouse_id = @warehouseId)
     and (@status = '' or s.status = @status)
     and (s.status <> 'DRAFT' or s.sync_status = 'local')
+    and (@postedBy = '' or s.posted_by = @postedBy)
     and (@dateFrom = '' or s.posted_at >= @dateFrom)
-    and (@dateTo = '' or s.posted_at <= @dateTo || 'T23:59:59.999Z')
-    and (@search = '' or lower(s.sale_number) like '%' || @search || '%')
+    and (@dateTo = '' or s.posted_at <= @dateTo)
+    and (@search = '' or lower(s.sale_number) like '%' || @search || '%' escape '\\')
     ${hasFocClause}
   `;
 
@@ -1674,6 +1703,7 @@ export function listSalesLocal(query: SaleListQuery = {}): PaginatedSales {
     tenantId: DEMO_STORE_TENANT_ID,
     warehouseId,
     status,
+    postedBy: query.postedBy ?? "",
     dateFrom,
     dateTo,
     search,
@@ -1763,7 +1793,7 @@ export function listSaleRegisterLocal(
 ): PaginatedSaleRegister {
   const db = getLocalDb();
   const { page, pageSize, offset } = pageParams(query.page, query.pageSize);
-  const search = query.search?.trim().toLowerCase() ?? "";
+  const search = escapeLike(query.search?.trim().toLowerCase() ?? "");
   const warehouseId = query.warehouseId ?? "";
   const kind = query.kind ?? "";
   const status = query.status ?? "";
@@ -1778,6 +1808,9 @@ export function listSaleRegisterLocal(
     status,
     dateFrom,
     dateTo,
+    // Sales use UTC timestamps; returns use date-only return_date.
+    saleFrom: dateFrom ? businessDayStartUtc(dateFrom) : "",
+    saleTo: dateTo ? businessDayEndUtc(dateTo) : "",
     search,
     limit: pageSize,
     offset,
@@ -1787,9 +1820,9 @@ export function listSaleRegisterLocal(
     and (@kind = '' or @kind = 'sale')
     and (@warehouseId = '' or s.warehouse_id = @warehouseId)
     and (@status = '' or s.status = @status)
-    and (@dateFrom = '' or coalesce(s.posted_at, s.created_at) >= @dateFrom)
-    and (@dateTo = '' or coalesce(s.posted_at, s.created_at) <= @dateTo || 'T23:59:59.999Z')
-    and (@search = '' or lower(s.sale_number) like '%' || @search || '%')
+    and (@saleFrom = '' or coalesce(s.posted_at, s.created_at) >= @saleFrom)
+    and (@saleTo = '' or coalesce(s.posted_at, s.created_at) <= @saleTo)
+    and (@search = '' or lower(s.sale_number) like '%' || @search || '%' escape '\\')
     ${focClause(hasFoc, "s.id")}
   `;
   const returnWhere = `
@@ -1801,8 +1834,8 @@ export function listSaleRegisterLocal(
     and (@dateTo = '' or r.return_date <= @dateTo)
     and (
       @search = ''
-      or lower(r.return_number) like '%' || @search || '%'
-      or lower(coalesce(sale.sale_number, '')) like '%' || @search || '%'
+      or lower(r.return_number) like '%' || @search || '%' escape '\\'
+      or lower(coalesce(sale.sale_number, '')) like '%' || @search || '%' escape '\\'
     )
     ${focClause(hasFoc, "r.sale_id").replaceAll("s.tenant_id", "r.tenant_id")}
   `;
@@ -1898,7 +1931,7 @@ export function listSaleReturnsLocal(
 ): PaginatedSaleReturns {
   const db = getLocalDb();
   const { page, pageSize, offset } = pageParams(query.page, query.pageSize);
-  const search = query.search?.trim().toLowerCase() ?? "";
+  const search = escapeLike(query.search?.trim().toLowerCase() ?? "");
   const warehouseId = query.warehouseId ?? "";
   const saleId = query.saleId ?? "";
   const dateFrom = query.dateFrom ?? "";
@@ -1926,8 +1959,8 @@ export function listSaleReturnsLocal(
     and (@dateTo = '' or r.return_date <= @dateTo)
     and (
       @search = ''
-      or lower(r.return_number) like '%' || @search || '%'
-      or lower(coalesce(s.sale_number, '')) like '%' || @search || '%'
+      or lower(r.return_number) like '%' || @search || '%' escape '\\'
+      or lower(coalesce(s.sale_number, '')) like '%' || @search || '%' escape '\\'
     )
     ${hasFocClause}
   `;

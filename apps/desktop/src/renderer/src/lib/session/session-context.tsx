@@ -15,7 +15,10 @@ import {
   restoreDesktopSession,
   type CurrentDevice,
 } from "@renderer/lib/api/auth";
-import { startForcedFullSync } from "@renderer/lib/sync/catalog-sync";
+import {
+  awaitFirstTrustBootstrap,
+  startForcedFullSync,
+} from "@renderer/lib/sync/catalog-sync";
 import { runIncrementalSync } from "@renderer/lib/api/sync";
 import { bumpDataVersion } from "@renderer/lib/sync/sync-status";
 import {
@@ -30,7 +33,6 @@ import { startAutoSync, stopAutoSync } from "@renderer/lib/sync/auto-sync";
 import {
   drainOutboxBeforeLogout,
   refreshPendingCount,
-  syncNow,
 } from "@renderer/lib/sync/sync-status";
 import { refreshSupervisorTotpCache } from "@renderer/lib/api/totp";
 import {
@@ -76,6 +78,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [deviceState, setDeviceState] = useState<DeviceState>("unknown");
   const [deviceLocked, setDeviceLocked] = useState(false);
   const [deviceRestoring, setDeviceRestoring] = useState(false);
+  const [initialBootstrapIncomplete, setInitialBootstrapIncomplete] =
+    useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const mounted = useRef(true);
   const offlineRef = useRef(false);
@@ -85,6 +89,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const deviceEpoch = useRef(0);
   const refreshInFlight = useRef(false);
   const pendingLockRef = useRef(false);
+  const needsInitialBootstrapRef = useRef(false);
+  const initialBootstrapRef = useRef<Promise<void> | null>(null);
   offlineRef.current = offline;
 
   const applyDeviceState = useCallback((next: DeviceState) => {
@@ -136,6 +142,35 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return restoreRef.current;
   }, [applyDeviceState]);
 
+  const runInitialBootstrapAfterTrust = useCallback(async () => {
+    if (initialBootstrapRef.current) return initialBootstrapRef.current;
+    const run = (async () => {
+      setDeviceLocked(true);
+      setDeviceRestoring(true);
+      if (mounted.current) applyDeviceState("trusted");
+      try {
+        await awaitFirstTrustBootstrap();
+        await runIncrementalSync();
+        bumpDataVersion();
+        needsInitialBootstrapRef.current = false;
+        setInitialBootstrapIncomplete(false);
+        setLocalWritesBlocked("none");
+        setDeviceLocked(false);
+        setDeviceRestoring(false);
+      } catch {
+        setDeviceRestoring(false);
+        setInitialBootstrapIncomplete(true);
+        throw new Error(
+          "Could not finish downloading data. Check your connection and try again.",
+        );
+      }
+    })();
+    initialBootstrapRef.current = run.finally(() => {
+      initialBootstrapRef.current = null;
+    });
+    return initialBootstrapRef.current;
+  }, [applyDeviceState]);
+
   const applyRemoteDevice = useCallback(
     async (device: CurrentDevice) => {
       writeCachedDeviceCode(device?.code ?? null);
@@ -145,6 +180,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         holdingRef.current = false;
         wipedRef.current = false;
         pendingLockRef.current = false;
+        needsInitialBootstrapRef.current = false;
+        setInitialBootstrapIncomplete(false);
         setDeviceLocked(false);
         setDeviceRestoring(false);
         applyDeviceState("unbound");
@@ -154,21 +191,27 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         holdingRef.current = false;
         wipedRef.current = false;
         pendingLockRef.current = true;
+        needsInitialBootstrapRef.current = true;
+        setInitialBootstrapIncomplete(true);
         setDeviceLocked(true);
         setDeviceRestoring(false);
         applyDeviceState("pending");
         return;
       }
       if (!mustWipe) {
-        const unlockFromPending = pendingLockRef.current;
         holdingRef.current = false;
         wipedRef.current = false;
         pendingLockRef.current = false;
-        setDeviceLocked(false);
-        setDeviceRestoring(false);
-        applyDeviceState("trusted");
-        if (unlockFromPending) {
-          void syncNow().catch(() => undefined);
+        if (needsInitialBootstrapRef.current) {
+          try {
+            await runInitialBootstrapAfterTrust();
+          } catch {
+            /* stay locked until bootstrap succeeds */
+          }
+        } else {
+          setDeviceLocked(false);
+          setDeviceRestoring(false);
+          applyDeviceState("trusted");
         }
         return;
       }
@@ -180,7 +223,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (mounted.current) applyDeviceState("trusted");
       await restoreAfterTrust();
     },
-    [applyDeviceState, restoreAfterTrust, wipeLocalData],
+    [applyDeviceState, restoreAfterTrust, runInitialBootstrapAfterTrust, wipeLocalData],
   );
 
   const refreshDeviceState = useCallback(async () => {
@@ -237,6 +280,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       holdingRef.current = false;
       wipedRef.current = false;
       pendingLockRef.current = false;
+      needsInitialBootstrapRef.current = false;
+      setInitialBootstrapIncomplete(false);
       setLocalWritesBlocked("none");
       setDeviceLocked(false);
       setDeviceRestoring(false);
@@ -331,6 +376,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await restoreAfterTrust();
   }, [restoreAfterTrust]);
 
+  const retryInitialDeviceSync = useCallback(async () => {
+    await runInitialBootstrapAfterTrust();
+  }, [runInitialBootstrapAfterTrust]);
+
   const signOut = useCallback(async () => {
     setSigningOut(true);
     const skipLocalDb =
@@ -390,6 +439,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       holdingRef.current = false;
       wipedRef.current = false;
       pendingLockRef.current = false;
+      needsInitialBootstrapRef.current = false;
+      setInitialBootstrapIncomplete(false);
       setLocalWritesBlocked("none");
       setDeviceLocked(false);
       setDeviceRestoring(false);
@@ -410,12 +461,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       deviceState,
       deviceLocked,
       deviceRestoring,
+      initialBootstrapIncomplete,
       signingOut,
       signIn,
       signOut,
       refreshDeviceState,
       refreshSessionUser,
       retryDeviceRestore,
+      retryInitialDeviceSync,
     }),
     [
       status,
@@ -424,12 +477,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       deviceState,
       deviceLocked,
       deviceRestoring,
+      initialBootstrapIncomplete,
       signingOut,
       signIn,
       signOut,
       refreshDeviceState,
       refreshSessionUser,
       retryDeviceRestore,
+      retryInitialDeviceSync,
     ],
   );
 

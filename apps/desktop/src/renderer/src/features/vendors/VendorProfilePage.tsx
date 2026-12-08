@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import type {
+  EntityStatus,
   ProductDetail,
   ProductListItem,
   VendorDetail,
@@ -18,7 +19,8 @@ import {
 import { Button } from "@blackbox/ui/button";
 import { Input } from "@blackbox/ui/input";
 import { Label } from "@blackbox/ui/label";
-import { BackButton } from "@renderer/app/BackButton";
+import { useConfirm } from "@renderer/components/confirm-provider";
+import { DetailHeader } from "@renderer/components/detail-page";
 import { ListTableLink, ListTableRow } from "@renderer/components/list-table-row";
 import { ApiError, getApiErrorMessage } from "@renderer/lib/api/client";
 import { vendorsApi } from "@renderer/lib/api/vendors";
@@ -26,7 +28,6 @@ import { loadVendorLedger, loadVendorProfile } from "@renderer/lib/local-db/enti
 import { commitLocalChange, isDeviceBound } from "@renderer/lib/local-db/local-write";
 import { logActivityEvent } from "@renderer/lib/api/activity-logs";
 import { syncNow } from "@renderer/lib/sync/sync-status";
-import { useConfirm } from "@renderer/components/confirm-provider";
 import {
   canAccessVendorsModule,
   canRecordVendorPayment,
@@ -39,6 +40,7 @@ import {
   VendorPaymentReceipt,
   type VendorPaymentReceiptData,
 } from "./VendorPaymentReceipt";
+import { useNotifyError, useNotifyFeedback } from "@blackbox/ui/notify";
 
 function contactBlock(
   detail: VendorDetail,
@@ -59,7 +61,6 @@ function contactBlock(
 export function VendorProfilePage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const confirm = useConfirm();
   const location = useLocation();
   const flash = (location.state as { flash?: string; vendor?: VendorDetail } | null)
     ?.flash;
@@ -82,7 +83,11 @@ export function VendorProfilePage() {
     useState<VendorPaymentReceiptData | null>(null);
   const [skus, setSkus] = useState<VendorSku[]>([]);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [message, setMessage] = useState<string | null>(flash ?? null);
+  useNotifyFeedback(message);
+  const confirm = useConfirm();
+  const [statusBusy, setStatusBusy] = useState(false);
   const [addSkuOpen, setAddSkuOpen] = useState(false);
   const [createProductOpen, setCreateProductOpen] = useState(false);
   const [createSkuProduct, setCreateSkuProduct] =
@@ -109,7 +114,7 @@ export function VendorProfilePage() {
   function onVendorSkuAdded(row: VendorSku, cacheWarning: boolean) {
     setSkus((prev) => (prev.some((s) => s.id === row.id) ? prev : [...prev, row]));
     if (cacheWarning) {
-      setMessage("SKU saved; local cache update failed.");
+      setMessage("SKU saved. This device will update its local copy on the next sync.");
     }
   }
 
@@ -266,42 +271,72 @@ export function VendorProfilePage() {
     void load();
   }, [load]);
 
-  async function onDelete() {
+  /** Switch the vendor on or off (the same as the Status field on the edit form). */
+  async function onSetStatus(status: EntityStatus) {
     if (!id || !vendor) return;
+    const off = status === "inactive";
     const ok = await confirm({
-      title: "Delete vendor?",
-      description: `${vendor.name} will be hidden from lists and pickers. Past purchase orders and payments keep it, and you can restore it from the Deleted filter.`,
-      confirmLabel: "Delete",
+      title: off ? "Deactivate vendor?" : "Activate vendor?",
+      description: off
+        ? `${vendor.name} will be hidden from vendor pickers. You can activate them again anytime.`
+        : `${vendor.name} will show in vendor pickers again.`,
+      confirmLabel: off ? "Deactivate" : "Activate",
     });
     if (!ok) return;
+    setStatusBusy(true);
     setError(null);
     try {
+      const updated: VendorDetail = {
+        ...vendor,
+        status,
+        updatedAt: new Date().toISOString(),
+      };
       if (await isDeviceBound()) {
-        const now = new Date().toISOString();
         await commitLocalChange({
           entityType: "vendor",
           entityId: id,
-          operation: "DELETE",
-          payload: {
-            ...vendor,
-            status: "inactive",
-            deletedAt: now,
-            updatedAt: now,
-          } as unknown as Record<string, unknown>,
+          operation: off ? "DELETE" : "UPSERT",
+          payload: updated as unknown as Record<string, unknown>,
         });
         void syncNow();
-        navigate("/vendors");
-        return;
+        setVendor(updated);
+      } else {
+        const contact = (type: VendorDetail["contacts"][number]["contactType"]) => {
+          const c = vendor.contacts.find((x) => x.contactType === type);
+          return c ? { name: c.name ?? "", phone: c.phone ?? "", email: c.email } : undefined;
+        };
+        const saved = await vendorsApi.update(id, {
+          name: vendor.name,
+          vendorCode: vendor.vendorCode,
+          groupId: vendor.groupId,
+          status,
+          primaryContact: contact("PRIMARY") ?? { name: "", phone: "" },
+          otherContact: contact("OTHER"),
+          managerContact: contact("MANAGER") ?? { name: "", phone: "" },
+          salespersonContact: contact("SALESPERSON"),
+          address: vendor.address,
+          city: vendor.city,
+          state: vendor.state,
+          country: vendor.country,
+          postalCode: vendor.postalCode,
+          salesTarget: vendor.salesTarget,
+          creditLimit: vendor.creditLimit,
+          paymentTerms: vendor.paymentTerms,
+          taxNumber: vendor.taxNumber,
+          notes: vendor.notes,
+        });
+        try {
+          await window.blackbox?.localDb?.upsertVendor(saved);
+        } catch {
+          /* optional cache */
+        }
+        setVendor(saved);
       }
-      const updated = await vendorsApi.delete(id);
-      try {
-        await window.blackbox?.localDb?.upsertVendor(updated);
-      } catch {
-        /* optional cache */
-      }
-      navigate("/vendors");
+      setMessage(off ? `${vendor.name} deactivated.` : `${vendor.name} activated.`);
     } catch (err: unknown) {
-      setError(getApiErrorMessage(err, "Failed to delete vendor"));
+      setError(getApiErrorMessage(err, off ? "Could not deactivate the vendor" : "Could not activate the vendor"));
+    } finally {
+      setStatusBusy(false);
     }
   }
 
@@ -363,7 +398,7 @@ export function VendorProfilePage() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="bb-detail bb-vendor">
       {error ? (
         <div
           role="alert"
@@ -385,130 +420,135 @@ export function VendorProfilePage() {
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <BackButton to="/vendors" />
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight uppercase">
-            {vendor.name}
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm">{vendor.vendorCode}</p>
-          <p className="mt-2 text-sm capitalize">
-            Status:{" "}
-            <span className="font-medium">
-              {vendor.deletedAt ? "deleted" : vendor.status}
-            </span>
-          </p>
-        </div>
+      <DetailHeader
+        backTo="/vendors"
+        backLabel="vendors"
+        title={vendor.name}
+        status={vendor.deletedAt ? "deleted" : vendor.status}
+        subtitle={[vendor.vendorCode, vendor.groupName].filter(Boolean).join(" · ")}
+      >
         {vendor.deletedAt ? (
           <Button variant="outline" onClick={() => void onRestore()}>
             Restore
           </Button>
         ) : (
-          <div className="flex flex-wrap gap-2">
+          <>
             <Button
               variant="outline"
               onClick={() => navigate(`/vendors/${vendor.id}/edit`)}
             >
               Edit
             </Button>
-            <Button variant="destructive" onClick={() => void onDelete()}>
-              Delete
+            <Button
+              variant="outline"
+              disabled={statusBusy}
+              onClick={() =>
+                void onSetStatus(vendor.status === "active" ? "inactive" : "active")
+              }
+            >
+              {vendor.status === "active" ? "Deactivate" : "Activate"}
             </Button>
-          </div>
+          </>
         )}
+      </DetailHeader>
+
+      <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="grid items-start gap-4">
+          <section className="bb-panel space-y-3">
+            <h2 className="text-lg font-medium">Overview</h2>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+              <div>
+                <dt className="text-muted-foreground">Vendor Name</dt>
+                <dd className="font-medium">{vendor.name}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Vendor Code</dt>
+                <dd className="font-medium">{vendor.vendorCode}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Group</dt>
+                <dd className="font-medium">{vendor.groupName ?? "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Status</dt>
+                <dd className="font-medium capitalize">{vendor.status}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section className="bb-panel space-y-3">
+            <h2 className="text-lg font-medium">Address</h2>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+              <div className="col-span-2">
+                <dt className="text-muted-foreground">Address</dt>
+                <dd className="whitespace-pre-wrap font-medium">
+                  {vendor.address || "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">City</dt>
+                <dd className="font-medium">{vendor.city || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">State / Province</dt>
+                <dd className="font-medium">{vendor.state || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Country</dt>
+                <dd className="font-medium">{vendor.country || "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Postal Code</dt>
+                <dd className="font-medium">{vendor.postalCode || "—"}</dd>
+              </div>
+            </dl>
+          </section>
+        </div>
+
+        <div className="grid items-start gap-4">
+          <section className="bb-panel space-y-3">
+            <h2 className="text-lg font-medium">Commercial Information</h2>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+              <div>
+                <dt className="text-muted-foreground">Sales Target</dt>
+                <dd className="font-medium tabular-nums">
+                  {vendor.salesTarget ?? "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Credit Limit</dt>
+                <dd className="font-medium tabular-nums">
+                  {vendor.creditLimit ?? "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Payment Terms</dt>
+                <dd className="font-medium">
+                  {vendor.paymentTerms
+                    ? PAYMENT_TERMS_LABELS[vendor.paymentTerms]
+                    : "—"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">Tax Number</dt>
+                <dd className="font-medium">{vendor.taxNumber || "—"}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section className="bb-panel space-y-3">
+            <h2 className="text-lg font-medium">Contacts</h2>
+            <div className="grid grid-cols-2 gap-3">
+              {contactBlock(vendor, "PRIMARY", "Primary Contact")}
+              {contactBlock(vendor, "OTHER", "Other Contact")}
+              {contactBlock(vendor, "MANAGER", "Manager")}
+              {contactBlock(vendor, "SALESPERSON", "Salesperson")}
+            </div>
+          </section>
+        </div>
       </div>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-medium">Overview</h2>
-        <dl className="grid gap-3 sm:grid-cols-2 text-sm">
-          <div>
-            <dt className="text-muted-foreground">Vendor Name</dt>
-            <dd className="font-medium">{vendor.name}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Vendor Code</dt>
-            <dd className="font-medium">{vendor.vendorCode}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Group</dt>
-            <dd className="font-medium">{vendor.groupName ?? "—"}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Status</dt>
-            <dd className="font-medium capitalize">{vendor.status}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section className="space-y-4">
-        <h2 className="text-lg font-medium">Contacts</h2>
-        <div className="grid gap-6 sm:grid-cols-2">
-          {contactBlock(vendor, "PRIMARY", "Primary Contact")}
-          {contactBlock(vendor, "OTHER", "Other Contact")}
-          {contactBlock(vendor, "MANAGER", "Manager")}
-          {contactBlock(vendor, "SALESPERSON", "Salesperson")}
-        </div>
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-lg font-medium">Address</h2>
-        <dl className="grid gap-3 sm:grid-cols-2 text-sm">
-          <div className="sm:col-span-2">
-            <dt className="text-muted-foreground">Address</dt>
-            <dd className="whitespace-pre-wrap font-medium">
-              {vendor.address || "—"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">City</dt>
-            <dd className="font-medium">{vendor.city || "—"}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">State / Province</dt>
-            <dd className="font-medium">{vendor.state || "—"}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Country</dt>
-            <dd className="font-medium">{vendor.country || "—"}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Postal Code</dt>
-            <dd className="font-medium">{vendor.postalCode || "—"}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section className="space-y-3">
-        <h2 className="text-lg font-medium">Commercial Information</h2>
-        <dl className="grid gap-3 sm:grid-cols-2 text-sm">
-          <div>
-            <dt className="text-muted-foreground">Sales Target</dt>
-            <dd className="font-medium tabular-nums">
-              {vendor.salesTarget ?? "—"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Credit Limit</dt>
-            <dd className="font-medium tabular-nums">
-              {vendor.creditLimit ?? "—"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Payment Terms</dt>
-            <dd className="font-medium">
-              {vendor.paymentTerms
-                ? PAYMENT_TERMS_LABELS[vendor.paymentTerms]
-                : "—"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Tax Number</dt>
-            <dd className="font-medium">{vendor.taxNumber || "—"}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-lg font-medium">Ledger</h2>
@@ -577,8 +617,8 @@ export function VendorProfilePage() {
             </form>
           ) : null}
         </div>
-        <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+        <div className="border-border overflow-x-auto rounded-lg border">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">When</th>
@@ -630,15 +670,15 @@ export function VendorProfilePage() {
         </div>
       </section>
 
-      <section className="space-y-4">
+      <section className="bb-panel space-y-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="text-lg font-medium">Supplied SKUs</h2>
           <Button size="sm" onClick={() => setAddSkuOpen(true)}>
             + Add SKU
           </Button>
         </div>
-        <div className="border-border overflow-hidden rounded-lg border">
-          <table className="w-full text-left text-sm">
+        <div className="border-border overflow-x-auto rounded-lg border">
+          <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Product</th>
@@ -686,10 +726,10 @@ export function VendorProfilePage() {
         </div>
       </section>
 
-      <section className="space-y-2">
-        <h2 className="text-lg font-medium">Purchase Orders</h2>
-        <p className="text-muted-foreground text-sm">Coming in a later phase.</p>
-      </section>
+      <p className="text-muted-foreground text-sm">
+        <span className="text-foreground font-semibold">Purchase Orders.</span> Coming
+        in a later phase.
+      </p>
 
       <AddVendorSkuDialog
         open={addSkuOpen && !createSkuProduct && !createProductOpen}
@@ -718,7 +758,7 @@ export function VendorProfilePage() {
           createSkuFromNewProductRef.current = true;
           setCreateSkuProduct(productDetailToListItem(product));
           if (cacheWarning) {
-            setMessage("Product saved; local cache update failed.");
+            setMessage("Product saved. This device will update its local copy on the next sync.");
           }
         }}
       />
@@ -740,8 +780,8 @@ export function VendorProfilePage() {
             setMessage(
               cacheWarning
                 ? fromNewProduct
-                  ? "Product and SKU created and linked; local cache update failed."
-                  : "SKU created and linked; local cache update failed."
+                  ? "Product and SKU created and linked. This device will update its local copy on the next sync."
+                  : "SKU created and linked. This device will update its local copy on the next sync."
                 : fromNewProduct
                   ? "Product and SKU created and linked to vendor."
                   : "SKU created and linked to vendor.",

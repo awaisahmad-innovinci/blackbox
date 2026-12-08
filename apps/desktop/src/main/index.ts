@@ -44,6 +44,7 @@ import type {
 } from "@blackbox/shared";
 import {
   closeLocalDb,
+  getLocalDb,
   getLocalDbStatus,
   isLocalDbUnavailable,
   initLocalDb,
@@ -113,6 +114,7 @@ import {
   assertTillCanPostSaleLocal,
   collectCashByAmountLocal,
   collectCashLocal,
+  injectCashLocal,
   closeTillLocal,
   getCurrentTillLocal,
   getLatestTillSessionLocal,
@@ -728,6 +730,20 @@ function registerIpc(): void {
     ) => collectCashByAmountLocal(input),
   );
   ipcMain.handle(
+    "localDb:injectCashTill",
+    (
+      _event,
+      input: {
+        id: string;
+        managerId: string;
+        managerName: string;
+        fundedByUserId: string;
+        fundedByName: string;
+        amount: number;
+      },
+    ) => injectCashLocal(input),
+  );
+  ipcMain.handle(
     "localDb:closeTill",
     (
       _event,
@@ -1106,8 +1122,25 @@ function registerIpc(): void {
     "localDb:completeSaleReturnStandalone",
     (
       _event,
-      input: { returnId: string; userId: string; userName: string },
-    ) => completeSaleReturnStandaloneLocal(input),
+      input: {
+        returnId: string;
+        userId: string;
+        userName: string;
+        refundAmount?: number;
+      },
+    ) =>
+      // One transaction: the voucher status check runs first, and till cash is
+      // only taken if the voucher is still pending (no double payout).
+      getLocalDb().transaction(() => {
+        const detail = completeSaleReturnStandaloneLocal(input);
+        if (input.refundAmount != null) {
+          applyTillCashRefundLocal({
+            userId: input.userId,
+            refundAmount: input.refundAmount,
+          });
+        }
+        return detail;
+      })(),
   );
   ipcMain.handle(
     "localDb:completeSaleReturnWithSale",
@@ -1357,7 +1390,7 @@ function registerIpc(): void {
 
   ipcMain.handle(
     "totp:verifySupervisorCode",
-    (_event, code: string, options?: { managerOnly?: boolean }) =>
+    (_event, code: string, options?: { managerOnly?: boolean; ownerOnly?: boolean }) =>
       verifySupervisorTotpCode(code, options),
   );
   ipcMain.handle(
@@ -1369,9 +1402,15 @@ function registerIpc(): void {
         secretBase32: string;
         displayName: string;
         roleKey: string;
+        ownerApprover: boolean;
       }>,
     ) => {
-      replaceSupervisorTotpLocal(entries);
+      replaceSupervisorTotpLocal(
+        entries.map((entry) => ({
+          ...entry,
+          ownerApprover: entry.ownerApprover === true,
+        })),
+      );
       return { ok: true as const };
     },
   );

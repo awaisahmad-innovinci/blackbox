@@ -21,6 +21,7 @@ import type {
 } from "@blackbox/shared";
 import {
   asFbrInvoiceStatus,
+  businessDateIso,
   DEMO_STORE_TENANT_ID,
   inventoryMovementAffectsWarehouseStock,
 } from "@blackbox/shared";
@@ -71,7 +72,11 @@ import {
 import { upsertInventoryOutReturnLocal } from "./inventory-out-returns-local";
 import { upsertSaleLocal } from "./sales-local";
 import { upsertSaleReturnLocal } from "./sale-returns-local";
-import { upsertTillSessionLocal, upsertTillWithdrawalLocal } from "./till-local";
+import {
+  applyTillCashInjectionFromSync,
+  upsertTillSessionLocal,
+  upsertTillWithdrawalLocal,
+} from "./till-local";
 import { upsertVendorReturnLocal } from "./vendor-returns-local";
 import { getPurchaseOrderLocal, getSaleLocal } from "./entity-get-local";
 import {
@@ -223,6 +228,10 @@ export function applyChange(change: SyncChangeDto): void {
       costPrice: Number(p.costPrice ?? 0),
       gstPercent: Number(p.gstPercent ?? 0),
       hsCode: (p.hsCode as string | null | undefined) ?? null,
+      saleType:
+        typeof p.saleType === "string" && p.saleType.trim()
+          ? p.saleType.trim()
+          : "Goods at standard rate (default)",
       sellingPrice: Number(p.sellingPrice ?? 0),
       sellingPricePerPurchaseUnit:
         p.sellingPricePerPurchaseUnit == null
@@ -326,7 +335,7 @@ export function applyChange(change: SyncChangeDto): void {
         p.status,
         existing?.status ?? "DRAFT",
       ) as PurchaseOrderDetail["status"],
-      orderDate: str(p.orderDate, existing?.orderDate ?? now.slice(0, 10)),
+      orderDate: str(p.orderDate, existing?.orderDate ?? businessDateIso(now)),
       expectedDate:
         p.expectedDate !== undefined
           ? ((p.expectedDate as string | null) ?? null)
@@ -430,14 +439,8 @@ export function applyChange(change: SyncChangeDto): void {
   if (change.entityType === "manager_drawer_opening") {
     const nowIso = now;
     const amount = Number(p.amount ?? 0);
-    if (!(amount > 0)) throw new Error("opening amount must be greater than zero");
-    if (change.changeId === "local") {
-      assertOwnerCashCovers({
-        ownerUserId: str(p.openedByUserId),
-        amount,
-        excludeOpeningId: change.entityId,
-      });
-    }
+    if (!(amount > 0)) throw new Error("Opening amount must be greater than zero");
+    // Owners may give cash even when their own cash is short.
     upsertManagerDrawerOpeningLocal({
       id: change.entityId,
       managerUserId: str(p.managerUserId),
@@ -452,6 +455,28 @@ export function applyChange(change: SyncChangeDto): void {
     return;
   }
   if (change.entityType === "manager_drawer_submission") {
+    // #region agent log
+    fetch("http://127.0.0.1:7686/ingest/ab68d8f7-59f7-4472-9baa-3354161bb732", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Debug-Session-Id": "8e6c15",
+      },
+      body: JSON.stringify({
+        sessionId: "8e6c15",
+        runId: "pre-fix",
+        hypothesisId: "B",
+        location: "sync-apply.ts:manager_drawer_submission",
+        message: "pull apply is writing a manager drawer submission",
+        data: {
+          changeId: change.changeId,
+          payloadKeys: Object.keys(p),
+          passesStatus: false,
+        },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
     const nowIso = now;
     const amount = Number(p.amount ?? 0);
     if (change.changeId === "local") {
@@ -469,6 +494,14 @@ export function applyChange(change: SyncChangeDto): void {
       submittedAt: str(p.submittedAt, nowIso),
       createdAt: str(p.createdAt, nowIso),
       updatedAt: str(p.updatedAt, nowIso),
+      status: typeof p.status === "string" ? p.status : undefined,
+      resolvedAt:
+        p.resolvedAt == null || p.resolvedAt === "" ? null : str(p.resolvedAt),
+      resolvedByUserId:
+        p.resolvedByUserId == null || p.resolvedByUserId === ""
+          ? null
+          : str(p.resolvedByUserId),
+      resolvedByName: str(p.resolvedByName),
     });
     return;
   }
@@ -507,7 +540,7 @@ export function applyChange(change: SyncChangeDto): void {
       outNumber: str(p.outNumber, `LOCAL-${change.entityId.slice(0, 8)}`),
       warehouseId: str(p.warehouseId),
       warehouseName: str(p.warehouseName),
-      outDate: str(p.outDate, now.slice(0, 10)),
+      outDate: str(p.outDate, businessDateIso(now)),
       reference: (p.reference as string | null) ?? null,
       notes: str(p.notes),
       status: str(p.status, "POSTED") as InventoryOutDetail["status"],
@@ -533,7 +566,7 @@ export function applyChange(change: SyncChangeDto): void {
       returnNumber: str(p.returnNumber, `LOCAL-${change.entityId.slice(0, 8)}`),
       warehouseId: str(p.warehouseId),
       warehouseName: str(p.warehouseName),
-      returnDate: str(p.returnDate, now.slice(0, 10)),
+      returnDate: str(p.returnDate, businessDateIso(now)),
       notes: str(p.notes),
       status: str(p.status, "POSTED") as InventoryOutReturnDetail["status"],
       subtotal: Number(p.subtotal ?? 0),
@@ -658,7 +691,7 @@ export function applyChange(change: SyncChangeDto): void {
       saleNumber: str(p.saleNumber, sale.saleNumber),
       warehouseId: str(p.warehouseId, sale.warehouseId),
       warehouseName: str(p.warehouseName, sale.warehouseName),
-      returnDate: str(p.returnDate, now.slice(0, 10)),
+      returnDate: str(p.returnDate, businessDateIso(now)),
       status: str(p.status, "PENDING") as SaleReturnDetail["status"],
       subtotal: Number(p.subtotal ?? 0),
       gstRate: Number(p.gstRate ?? sale.gstRate),
@@ -748,6 +781,19 @@ export function applyChange(change: SyncChangeDto): void {
     });
     return;
   }
+  if (change.entityType === "till_cash_injection") {
+    applyTillCashInjectionFromSync({
+      id: change.entityId,
+      tillSessionId: str(p.tillSessionId),
+      fundedByUserId: str(p.fundedByUserId),
+      fundedByName: str(p.fundedByName),
+      injectedByUserId: str(p.injectedByUserId),
+      injectedByName: str(p.injectedByName),
+      amount: Number(p.amount ?? 0),
+      createdAt: str(p.createdAt, now),
+    });
+    return;
+  }
   if (change.entityType === "till_withdrawal") {
     upsertTillWithdrawalLocal({
       id: change.entityId,
@@ -775,7 +821,7 @@ export function applyChange(change: SyncChangeDto): void {
       vendorName: str(p.vendorName),
       warehouseId: str(p.warehouseId),
       warehouseName: str(p.warehouseName),
-      returnDate: str(p.returnDate, now.slice(0, 10)),
+      returnDate: str(p.returnDate, businessDateIso(now)),
       notes: str(p.notes),
       status: str(p.status, "OPEN") as VendorReturnDetail["status"],
       subtotal: Number(p.subtotal ?? 0),

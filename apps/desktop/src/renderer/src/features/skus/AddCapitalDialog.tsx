@@ -29,6 +29,7 @@ import {
 import { handleDialogOpenChange } from "@renderer/lib/on-dialog-open-change";
 import { syncNow } from "@renderer/lib/sync/sync-status";
 import { usePageKeyboard } from "@renderer/lib/use-page-keyboard";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export function AddCapitalDialog({
   open,
@@ -52,6 +53,7 @@ export function AddCapitalDialog({
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {

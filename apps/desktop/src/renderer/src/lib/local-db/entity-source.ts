@@ -38,6 +38,7 @@ import type {
   VendorCreditQuery,
   VendorLedger,
   VendorPaymentListQuery,
+  VendorListItem,
   VendorListQuery,
   VendorReturnDetail,
   VendorReturnListQuery,
@@ -54,7 +55,7 @@ import type {
   TaxReportKind,
   TaxReportSummary,
 } from "@blackbox/shared";
-import { ApiError } from "@renderer/lib/api/client";
+import { ApiError, normalizeIpcErrorMessage } from "@renderer/lib/api/client";
 import { dashboardApi } from "@renderer/lib/api/dashboard";
 import { goodsReceiptsApi } from "@renderer/lib/api/goods-receipts";
 import { inventoryReportsApi } from "@renderer/lib/api/inventory-reports";
@@ -255,7 +256,8 @@ export async function loadInventoryOutReturns(
 ): Promise<PaginatedInventoryOutReturns> {
   try {
     const local = await window.blackbox?.localDb?.listInventoryOutReturns?.(query);
-    if (local) return local;
+    // ponytail: an empty local DB (before first full sync) must not hide API data.
+    if (local && (await resolveDataSourceMode()) === "local") return local;
   } catch {
     /* fall through */
   }
@@ -340,12 +342,13 @@ export async function lookupSaleReturn(
     const local = await window.blackbox?.localDb?.lookupSaleReturn?.(returnNumber);
     if (local) return local;
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "";
+    const message =
+      err instanceof Error ? normalizeIpcErrorMessage(err.message) : "";
     if (
       message.startsWith("Already processed by") ||
       message === "Return voucher not found"
     ) {
-      throw err;
+      throw new Error(message);
     }
     /* fall through for online lookup */
   }
@@ -442,7 +445,8 @@ export async function loadVendorReturns(
 ): Promise<PaginatedVendorReturns> {
   try {
     const local = await window.blackbox?.localDb?.listVendorReturns?.(query);
-    if (local) return local;
+    // ponytail: an empty local DB (before first full sync) must not hide API data.
+    if (local && (await resolveDataSourceMode()) === "local") return local;
   } catch {
     /* fall through */
   }
@@ -529,11 +533,35 @@ export async function loadVendors(
   const q: VendorListQuery = { status: "active", ...query };
   try {
     const local = await window.blackbox?.localDb?.listVendors?.(q);
-    if (local) return local;
+    // ponytail: an empty local DB (before first full sync) must not hide API data.
+    if (local && (await resolveDataSourceMode()) === "local") return local;
   } catch {
     /* fall through to API */
   }
   return vendorsApi.list(q);
+}
+
+/** Active (or filtered) vendors for dropdowns — pages through local/API 100-row cap. */
+const VENDOR_LIST_MAX_PAGE_SIZE = 100;
+
+export async function loadAllVendors(
+  query: Omit<VendorListQuery, "page" | "pageSize"> = {},
+): Promise<VendorListItem[]> {
+  const items: VendorListItem[] = [];
+  let page = 1;
+  while (true) {
+    const batch = await loadVendors({
+      ...query,
+      page,
+      pageSize: VENDOR_LIST_MAX_PAGE_SIZE,
+    });
+    items.push(...batch.items);
+    if (batch.items.length === 0 || page * batch.pageSize >= batch.total) {
+      break;
+    }
+    page += 1;
+  }
+  return items;
 }
 
 export async function loadWarehouses(
@@ -541,7 +569,8 @@ export async function loadWarehouses(
 ): Promise<WarehouseListItem[]> {
   try {
     const local = await window.blackbox?.localDb?.listWarehouses?.(status);
-    if (local) return local;
+    // ponytail: an empty local DB (before first full sync) must not hide API data.
+    if (local && (await resolveDataSourceMode()) === "local") return local;
   } catch {
     /* fall through to API */
   }
@@ -571,7 +600,8 @@ export async function loadBrands(
 ): Promise<Brand[]> {
   try {
     const local = await window.blackbox?.localDb?.listBrands?.(status);
-    if (local) return local;
+    // ponytail: an empty local DB (before first full sync) must not hide API data.
+    if (local && (await resolveDataSourceMode()) === "local") return local;
   } catch {
     /* fall through to API */
   }
@@ -583,7 +613,8 @@ export async function loadCategories(
 ): Promise<Category[]> {
   try {
     const local = await window.blackbox?.localDb?.listCategories?.(status);
-    if (local) return local;
+    // ponytail: an empty local DB (before first full sync) must not hide API data.
+    if (local && (await resolveDataSourceMode()) === "local") return local;
   } catch {
     /* fall through to API */
   }

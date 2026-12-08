@@ -24,6 +24,7 @@ import {
 } from "@/lib/admin-api";
 import { toUserFacingError } from "@/lib/api-error";
 import { Badge } from "@blackbox/ui/badge";
+import { useNotifyError, useNotifySuccess } from "@blackbox/ui/notify";
 
 export default function SettingsPage() {
   const { hasPermission } = useAuth();
@@ -31,7 +32,9 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  useNotifySuccess(success);
   const [formError, setFormError] = useState<string | null>(null);
+  useNotifyError(formError);
   const [busy, setBusy] = useState(false);
   const [requireRemoveApproval, setRequireRemoveApproval] = useState(true);
   const [requireFocApproval, setRequireFocApproval] = useState(true);
@@ -306,13 +309,18 @@ export default function SettingsPage() {
                       </select>
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="fbrScenarioId">Sandbox scenario</Label>
+                      <Label htmlFor="fbrScenarioId">Sandbox scenario (fallback)</Label>
                       <Input
                         id="fbrScenarioId"
                         value={fbrScenarioId}
                         placeholder="SN026"
                         onChange={(event) => setFbrScenarioId(event.target.value)}
                       />
+                      <p className="text-muted-foreground text-xs">
+                        Picked automatically from sale types: standard → SN026, 3rd
+                        Schedule → SN027. Used only for other sale types. Production
+                        ignores this.
+                      </p>
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="fbrSellerNtn">Seller NTN</Label>

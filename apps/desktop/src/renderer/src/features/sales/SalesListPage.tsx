@@ -37,6 +37,7 @@ import {
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
 import { defaultRouteForUser } from "@renderer/lib/sales-access";
 import { useSession } from "@renderer/lib/session/context";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 function SaleBillBadge({ status }: { status?: FbrInvoiceStatus | null }) {
   if (status === "excluded") {
@@ -88,6 +89,7 @@ export function SalesListPage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
   const searchRef = useRef<HTMLInputElement>(null);
   const showBillMode = user?.fbrEnabled === true;
   const columnCount = showBillMode ? 8 : 7;
@@ -252,13 +254,33 @@ export function SalesListPage() {
         ) : null}
       </div>
 
-      <ListFilterNav>
+      <ListFilterNav
+        onClear={
+          warehouseId !== "" ||
+          dateFrom !== "" ||
+          dateTo !== "" ||
+          kind !== "" ||
+          status !== "" ||
+          hasFoc !== "" ||
+          search !== ""
+            ? () => {
+                setWarehouseId("");
+                setDateFrom("");
+                setDateTo("");
+                setKind("");
+                setStatus("");
+                setHasFoc("");
+                setSearch("");
+              }
+            : null
+        }
+      >
         <Input
           ref={searchRef}
           placeholder="Search sale or return number…"
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          {...barcodeScanInputProps}
+          {...barcodeScanInputProps()}
         />
         {canReadList && canReturn ? (
           <select
@@ -280,7 +302,7 @@ export function SalesListPage() {
                 setStatus("");
               }
             }}
-            {...filterSelectProps}
+            {...filterSelectProps()}
           >
             <option value="">All types</option>
             <option value="sale">Sale</option>
@@ -291,12 +313,12 @@ export function SalesListPage() {
           className={FILTER_SELECT_CLASS}
           value={statusOptions.includes(status as (typeof SALE_REGISTER_STATUSES)[number]) ? status : ""}
           onChange={(event) => setStatus(event.target.value)}
-          {...filterSelectProps}
+          {...filterSelectProps()}
         >
           <option value="">All statuses</option>
           {statusOptions.map((value) => (
             <option key={value} value={value}>
-              {value}
+              {value.charAt(0) + value.slice(1).toLowerCase()}
             </option>
           ))}
         </select>
@@ -304,7 +326,7 @@ export function SalesListPage() {
           className={FILTER_SELECT_CLASS}
           value={warehouseId}
           onChange={(event) => setWarehouseId(event.target.value)}
-          {...filterSelectProps}
+          {...filterSelectProps()}
         >
           <option value="">All warehouses</option>
           {warehouses.map((warehouse) => (
@@ -333,7 +355,7 @@ export function SalesListPage() {
           className={FILTER_SELECT_CLASS}
           value={hasFoc}
           onChange={(event) => setHasFoc(event.target.value as "" | "yes" | "no")}
-          {...filterSelectProps}
+          {...filterSelectProps()}
         >
           <option value="">FOC bills: all</option>
           <option value="yes">FOC bills only</option>
@@ -348,7 +370,7 @@ export function SalesListPage() {
       ) : null}
 
       <div className="border-border overflow-hidden rounded-lg border">
-        <table className="w-full text-left text-sm">
+        <table className="bb-table w-full text-left text-sm">
           <thead className="bg-muted/40 text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Number</th>

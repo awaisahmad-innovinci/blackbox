@@ -1,4 +1,9 @@
-import { formatMoney } from "@blackbox/shared";
+import {
+  businessDayEndUtc,
+  businessDayStartUtc,
+  formatMoney,
+} from "@blackbox/shared";
+import { escapeLike } from "@blackbox/shared";
 import {
   BadRequestException,
   Injectable,
@@ -105,15 +110,20 @@ export class GoodsReceiptsService {
       });
     }
     if (query.dateFrom) {
-      qb.andWhere("gr.received_at >= :dateFrom", { dateFrom: query.dateFrom });
+      qb.andWhere("gr.received_at >= :dateFrom", {
+        dateFrom: businessDayStartUtc(query.dateFrom),
+      });
     }
     if (query.dateTo) {
-      qb.andWhere("gr.received_at <= :dateTo", { dateTo: query.dateTo });
+      qb.andWhere("gr.received_at <= :dateTo", {
+        dateTo: businessDayEndUtc(query.dateTo),
+      });
     }
     if (query.search?.trim()) {
-      const term = `%${query.search.trim().toLowerCase()}%`;
+      const term = `%${escapeLike(query.search.trim().toLowerCase())}%`;
       qb.andWhere(
         `(LOWER(gr.receipt_number) LIKE :term
+          OR LOWER(COALESCE(gr.voucher_number, '')) LIKE :term
           OR EXISTS (
             SELECT 1 FROM purchase_orders po
             WHERE po.id = gr.purchase_order_id AND LOWER(po.po_number) LIKE :term

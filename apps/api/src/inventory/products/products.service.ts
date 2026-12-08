@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { escapeLike } from "@blackbox/shared";
 import { InjectRepository } from "@nestjs/typeorm";
 import type {
   EntityStatus,
@@ -18,6 +19,7 @@ import type {
   WarehouseStockRow,
 } from "@blackbox/shared";
 import {
+  FBR_STANDARD_SALE_TYPE,
   costWithGst,
   normalizeHsCode,
   nextSkuCodeForProduct,
@@ -105,7 +107,7 @@ export class ProductsService {
       });
     }
     if (query.search?.trim()) {
-      const term = `%${query.search.trim().toLowerCase()}%`;
+      const term = `%${escapeLike(query.search.trim().toLowerCase())}%`;
       qb.andWhere(
         `(LOWER(p.name) LIKE :term
           OR LOWER(p.product_code) LIKE :term
@@ -421,6 +423,7 @@ export class ProductsService {
           costPrice: String(dto.costPrice),
           gstPercent: String(dto.gstPercent ?? 0),
           hsCode,
+          saleType: dto.saleType?.trim() || FBR_STANDARD_SALE_TYPE,
           sellingPrice: String(dto.sellingPrice),
           sellingPricePerPurchaseUnit:
             dto.sellingPricePerPurchaseUnit == null
@@ -593,6 +596,7 @@ export class ProductsService {
       costPrice: toNum(s.costPrice),
       gstPercent: toNum(s.gstPercent),
       hsCode: s.hsCode,
+      saleType: s.saleType,
       sellingPrice: toNum(s.sellingPrice),
       sellingPricePerPurchaseUnit: toNumOrNull(s.sellingPricePerPurchaseUnit),
       saleDiscountPercent: toNum(s.saleDiscountPercent),

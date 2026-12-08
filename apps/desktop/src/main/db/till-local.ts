@@ -19,6 +19,7 @@ import {
   tillOpeningExceedsDrawerMessage,
   tillWithdrawalKind,
   validateTillCanClose,
+  validateTillInjectionAmount,
   validateTillOpeningBalance,
   validateTillOpeningBalanceAmount,
 } from "@blackbox/shared";
@@ -180,8 +181,19 @@ type WithdrawalSyncRow = {
   createdAt: string;
 };
 
+type InjectionSyncRow = {
+  id: string;
+  tillSessionId: string;
+  fundedByUserId: string;
+  fundedByName: string;
+  injectedByUserId: string;
+  injectedByName: string;
+  amount: number;
+  createdAt: string;
+};
+
 function publishOutbox(
-  entityType: "till_session" | "till_withdrawal",
+  entityType: "till_session" | "till_withdrawal" | "till_cash_injection",
   entityId: string,
   payload: Record<string, unknown>,
 ): void {
@@ -260,6 +272,18 @@ function publishWithdrawal(row: WithdrawalSyncRow): void {
     note5000: row.note5000,
     withdrawalTotal: row.withdrawalTotal,
     kind: row.kind,
+    createdAt: row.createdAt,
+  });
+}
+
+function publishInjection(row: InjectionSyncRow): void {
+  publishOutbox("till_cash_injection", row.id, {
+    tillSessionId: row.tillSessionId,
+    fundedByUserId: row.fundedByUserId,
+    fundedByName: row.fundedByName,
+    injectedByUserId: row.injectedByUserId,
+    injectedByName: row.injectedByName,
+    amount: row.amount,
     createdAt: row.createdAt,
   });
 }
@@ -750,6 +774,86 @@ export function collectCashByAmountLocal(input: {
   return detail;
 }
 
+export function injectCashLocal(input: {
+  id: string;
+  managerId: string;
+  managerName: string;
+  fundedByUserId: string;
+  fundedByName: string;
+  amount: number;
+}): TillSessionDetail {
+  const row = getSession(input.id);
+  if (!row) throw new Error("Till session not found");
+  if (row.status !== "OPEN" && row.status !== "CLOSED_LIMIT") {
+    throw new Error("Till must be open or at cash limit to inject cash");
+  }
+
+  const amount = Math.round(input.amount * 10000) / 10000;
+  const validationError = validateTillInjectionAmount(amount);
+  if (validationError) throw new Error(validationError);
+
+  assertManagerCanFundTill(input.fundedByUserId, input.fundedByName, amount);
+
+  const db = getLocalDb();
+  const now = new Date().toISOString();
+  const injectionId = randomUUID();
+  const nextBalance =
+    Math.round((row.current_cash_balance + amount) * 10000) / 10000;
+
+  db.prepare(
+    `
+    insert into till_cash_injections (
+      id, tenant_id, till_session_id,
+      funded_by_user_id, funded_by_name,
+      injected_by_user_id, injected_by_name,
+      amount, created_at
+    ) values (
+      @id, @tenantId, @tillSessionId,
+      @fundedByUserId, @fundedByName,
+      @injectedByUserId, @injectedByName,
+      @amount, @createdAt
+    )
+  `,
+  ).run({
+    id: injectionId,
+    tenantId: DEMO_STORE_TENANT_ID,
+    tillSessionId: row.id,
+    fundedByUserId: input.fundedByUserId,
+    fundedByName: input.fundedByName,
+    injectedByUserId: input.managerId,
+    injectedByName: input.managerName,
+    amount,
+    createdAt: now,
+  });
+
+  db.prepare(
+    `
+    update till_sessions
+    set current_cash_balance = @nextBalance,
+        updated_at = @now
+    where id = @id and tenant_id = @tenantId
+  `,
+  ).run({
+    id: row.id,
+    tenantId: DEMO_STORE_TENANT_ID,
+    nextBalance,
+    now,
+  });
+
+  const detail = publishSavedSession(row.id);
+  publishInjection({
+    id: injectionId,
+    tillSessionId: row.id,
+    fundedByUserId: input.fundedByUserId,
+    fundedByName: input.fundedByName,
+    injectedByUserId: input.managerId,
+    injectedByName: input.managerName,
+    amount,
+    createdAt: now,
+  });
+  return detail;
+}
+
 export function closeTillLocal(input: {
   userId: string;
   userName: string;
@@ -1124,6 +1228,73 @@ export function assertTillCanPayRefundLocal(input: {
   }
 }
 
+export function applyTillCashInjectionFromSync(row: InjectionSyncRow): void {
+  const db = getLocalDb();
+  const existed = db
+    .prepare(
+      `select id from till_cash_injections where id = @id and tenant_id = @tenantId`,
+    )
+    .get({ id: row.id, tenantId: DEMO_STORE_TENANT_ID });
+  upsertTillCashInjectionLocal(row);
+  if (!existed) {
+    const session = getSession(row.tillSessionId);
+    if (session) {
+      const now = new Date().toISOString();
+      const nextBalance =
+        Math.round((session.current_cash_balance + row.amount) * 10000) / 10000;
+      db.prepare(
+        `
+        update till_sessions
+        set current_cash_balance = @nextBalance, updated_at = @now
+        where id = @id and tenant_id = @tenantId
+      `,
+      ).run({
+        id: row.tillSessionId,
+        tenantId: DEMO_STORE_TENANT_ID,
+        nextBalance,
+        now,
+      });
+    }
+  }
+}
+
+export function upsertTillCashInjectionLocal(row: InjectionSyncRow): void {
+  getLocalDb()
+    .prepare(
+      `
+      insert into till_cash_injections (
+        id, tenant_id, till_session_id,
+        funded_by_user_id, funded_by_name,
+        injected_by_user_id, injected_by_name,
+        amount, created_at
+      ) values (
+        @id, @tenantId, @tillSessionId,
+        @fundedByUserId, @fundedByName,
+        @injectedByUserId, @injectedByName,
+        @amount, @createdAt
+      )
+      on conflict(id) do update set
+        till_session_id = excluded.till_session_id,
+        funded_by_user_id = excluded.funded_by_user_id,
+        funded_by_name = excluded.funded_by_name,
+        injected_by_user_id = excluded.injected_by_user_id,
+        injected_by_name = excluded.injected_by_name,
+        amount = excluded.amount
+    `,
+    )
+    .run({
+      id: row.id,
+      tenantId: DEMO_STORE_TENANT_ID,
+      tillSessionId: row.tillSessionId,
+      fundedByUserId: row.fundedByUserId,
+      fundedByName: row.fundedByName,
+      injectedByUserId: row.injectedByUserId,
+      injectedByName: row.injectedByName,
+      amount: row.amount,
+      createdAt: row.createdAt,
+    });
+}
+
 export function upsertTillWithdrawalLocal(row: WithdrawalSyncRow): void {
   getLocalDb()
     .prepare(
@@ -1183,7 +1354,7 @@ export function enqueueExistingTillsOnce(): void {
           `select entity_type || ':' || entity_id as key
            from local_sync_outbox
            where status in ('pending', 'pushing')
-             and entity_type in ('till_session', 'till_withdrawal')`,
+             and entity_type in ('till_session', 'till_withdrawal', 'till_cash_injection')`,
         )
         .all() as { key: string }[]
     ).map((row) => row.key),

@@ -1,4 +1,5 @@
 import { formatMoney } from "@blackbox/shared";
+import { escapeLike } from "@blackbox/shared";
 import {
   BadRequestException,
   ConflictException,
@@ -108,6 +109,8 @@ export class SaleReturnsService {
           productSkuId: line.productSkuId,
           productName: line.productSku?.product?.name ?? "—",
           variantName: line.productSku?.variantName ?? "",
+          sizeValue: line.productSku?.sizeValue ?? null,
+          sizeUnit: line.productSku?.sizeUnit ?? null,
           sku: line.productSku?.sku ?? "—",
           barcode: line.barcode ?? line.productSku?.barcode ?? null,
           soldQuantity,
@@ -150,7 +153,7 @@ export class SaleReturnsService {
       qb.andWhere("r.return_date <= :dateTo", { dateTo: query.dateTo });
     }
     if (query.search?.trim()) {
-      const term = `%${query.search.trim().toLowerCase()}%`;
+      const term = `%${escapeLike(query.search.trim().toLowerCase())}%`;
       qb.andWhere(
         `(LOWER(r.return_number) LIKE :term OR LOWER(sale.sale_number) LIKE :term)`,
         { term },
@@ -307,6 +310,8 @@ export class SaleReturnsService {
         barcode: string | null;
         productName: string;
         variantName: string;
+        sizeValue: string | null;
+        sizeUnit: string | null;
         sku: string;
       };
 
@@ -352,6 +357,8 @@ export class SaleReturnsService {
           barcode: saleLine.barcode ?? saleLine.productSku?.barcode ?? null,
           productName: saleLine.productSku?.product?.name ?? "—",
           variantName: saleLine.productSku?.variantName ?? "",
+          sizeValue: saleLine.productSku?.sizeValue ?? null,
+          sizeUnit: saleLine.productSku?.sizeUnit ?? null,
           sku: saleLine.productSku?.sku ?? "—",
         });
       }
@@ -446,6 +453,8 @@ export class SaleReturnsService {
           productSkuId: line.productSkuId,
           productName: line.productName,
           variantName: line.variantName,
+          sizeValue: line.sizeValue ?? null,
+          sizeUnit: line.sizeUnit ?? null,
           sku: line.sku,
           barcode: line.barcode,
           quantity: line.quantity,
@@ -791,6 +800,8 @@ export class SaleReturnsService {
         productSkuId: l.productSkuId,
         productName: l.productSku?.product?.name ?? "—",
         variantName: l.productSku?.variantName ?? "",
+        sizeValue: l.productSku?.sizeValue ?? null,
+        sizeUnit: l.productSku?.sizeUnit ?? null,
         sku: l.productSku?.sku ?? "—",
         barcode: l.barcode ?? l.productSku?.barcode ?? null,
         quantity: toNum(l.quantity),

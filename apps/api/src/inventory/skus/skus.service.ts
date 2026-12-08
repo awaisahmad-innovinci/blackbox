@@ -4,6 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
+import { escapeLike } from "@blackbox/shared";
 import { InjectRepository } from "@nestjs/typeorm";
 import type {
   EntityStatus,
@@ -85,7 +86,7 @@ export class SkusService {
       .take(50);
 
     if (q?.trim()) {
-      const term = `%${q.trim().toLowerCase()}%`;
+      const term = `%${escapeLike(q.trim().toLowerCase())}%`;
       qb.andWhere(
         `(LOWER(product.name) LIKE :term
           OR LOWER(sku.variant_name) LIKE :term
@@ -110,6 +111,8 @@ export class SkusService {
         productId: sku.productId,
         productName: sku.product.name,
         variantName: sku.variantName,
+        sizeValue: sku.sizeValue,
+        sizeUnit: sku.sizeUnit,
         sku: sku.sku,
         barcode: sku.barcode,
         hsCode: sku.hsCode,
@@ -128,6 +131,8 @@ export class SkusService {
       productId: sku.productId,
       productName: sku.product.name,
       variantName: sku.variantName,
+      sizeValue: sku.sizeValue,
+      sizeUnit: sku.sizeUnit,
       sku: sku.sku,
       barcode: sku.barcode,
       quantityAvailable: availableBySku.get(sku.id) ?? 0,
@@ -180,6 +185,8 @@ export class SkusService {
       productId: sku.productId,
       productName: sku.product.name,
       variantName: sku.variantName,
+      sizeValue: sku.sizeValue,
+      sizeUnit: sku.sizeUnit,
       sku: sku.sku,
       barcode: sku.barcode,
       quantityAvailable,
@@ -281,6 +288,7 @@ export class SkusService {
     sku.gstPercent = String(dto.gstPercent ?? 0);
     const nextHsCode = normalizeHsCode(dto.hsCode);
     if (nextHsCode) sku.hsCode = nextHsCode;
+    if (dto.saleType) sku.saleType = dto.saleType;
     sku.sellingPrice = String(dto.sellingPrice);
     sku.sellingPricePerPurchaseUnit =
       dto.sellingPricePerPurchaseUnit == null
@@ -477,6 +485,7 @@ export class SkusService {
       costPrice: toNum(sku.costPrice),
       gstPercent: toNum(sku.gstPercent),
       hsCode: sku.hsCode,
+      saleType: sku.saleType,
       sellingPrice: toNum(sku.sellingPrice),
       sellingPricePerPurchaseUnit: toNumOrNull(sku.sellingPricePerPurchaseUnit),
       saleDiscountPercent: toNum(sku.saleDiscountPercent),

@@ -410,11 +410,14 @@ export type {
   CashExpenseCategory,
   CashierCashSaleRow,
   CashCollectionRow,
+  CashMovementKind,
+  CashMovementRow,
   TillCollectionStatus,
   CashExpenseRow,
   ManagerDrawerBalance,
   DrawerPerson,
   CashFlowReport,
+  PendingOwnerPaymentRow,
   RecordCashExpenseRequest,
   RecordManagerDrawerOpeningRequest,
   BusinessPeriodBounds,
@@ -426,6 +429,7 @@ export {
   expenseOverDrawerMessage,
   tillWithdrawalKind,
   managerDrawerBalance,
+  periodDrawerBalances,
   tillOpeningExceedsDrawer,
   tillOpeningExceedsDrawerMessage,
   businessPeriodBounds,
@@ -449,6 +453,7 @@ export type {
   WithdrawTillRequest,
   ReopenTillRequest,
   CollectTillCashByAmountRequest,
+  InjectTillCashRequest,
 } from "./till";
 export {
   TILL_NOTE_DENOMINATIONS,
@@ -466,6 +471,7 @@ export {
   emptyTillNotes,
   validateTillOpeningBalance,
   validateTillOpeningBalanceAmount,
+  validateTillInjectionAmount,
   formatTillName,
   validateTillCanCloseBalance,
   validateTillCanCloseHeldBills,
@@ -480,12 +486,14 @@ export type {
   ActivityLogListQuery,
   PaginatedActivityLogs,
   CreateActivityLogRequest,
+  CrudActivityEntity,
 } from "./activity-log";
 export {
   ACTIVITY_LOG_EVENT_TYPES,
   ACTIVITY_LOG_EVENT_LABELS,
+  CRUD_ACTIVITY_ENTITIES,
 } from "./activity-log";
-export type { FbrEnvironment, FbrInvoiceStatus } from "./fbr";
+export type { FbrEnvironment, FbrInvoiceStatus, FbrSaleType } from "./fbr";
 export {
   HS_CODE_PATTERN,
   HS_CODE_MESSAGE,
@@ -496,6 +504,8 @@ export {
   FBR_PRODUCTION_POST_URL,
   DEFAULT_FBR_SCENARIO_ID,
   FBR_STANDARD_SALE_TYPE,
+  FBR_THIRD_SCHEDULE_SALE_TYPE,
+  FBR_SALE_TYPES,
   FBR_UOM_NUMBERS,
   FBR_SANDBOX_BUYER_NTN,
   FBR_SANDBOX_BUYER_NAME,
@@ -506,6 +516,7 @@ export {
 export {
   MASTER_DATA_IMPORT_FILES,
   MASTER_DATA_07_PRODUCT_SKU_HEADERS,
+  PRIOR_MASTER_DATA_07_PRODUCT_SKU_HEADERS,
   PREVIOUS_MASTER_DATA_07_PRODUCT_SKU_HEADERS,
   LEGACY_MASTER_DATA_07_PRODUCT_SKU_HEADERS,
   formatMasterDataHeaderMismatchMessage,
@@ -548,6 +559,7 @@ export {
   INVENTORY_MOVEMENT_TYPE_LABELS,
   inventoryMovementTypeLabel,
   inventoryMovementAffectsWarehouseStock,
+  formatSkuVariantSizeLabel,
 } from "./inventory";
 export {
   DEFAULT_INVENTORY_IN_OUT_REPORT_FILTERS,
@@ -625,6 +637,7 @@ export const normalizeOptionalStoredText = normalizeOptionalStoredTextFn;
 
 export {
   buildReceivedAtIso,
+  businessDateIso,
   businessDayEndUtc,
   businessDayStartUtc,
   formatStoredDateTime,
@@ -644,3 +657,8 @@ export {
   DEFAULT_POS_PRINTER_SETTINGS,
   DEFAULT_POS_CARD_TERMINAL_SETTINGS,
 } from "./pos-hardware";
+
+/** Escape LIKE wildcards so a typed `%` or `_` is searched literally (escape char: backslash). */
+export function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, "\\$&");
+}

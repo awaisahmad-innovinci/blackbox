@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import {
   DataSource,
   EntitySubscriberInterface,
@@ -31,6 +31,7 @@ import {
   VendorSku,
   Warehouse,
 } from "../db/entities";
+import { buildCrudActivity, writeActivityLog } from "../activity-log/crud-activity";
 import { getRequestTenant } from "../common/request-tenant";
 import { SyncService } from "./sync.service";
 
@@ -68,17 +69,63 @@ export class SyncChangeSubscriber implements EntitySubscriberInterface {
     dataSource.subscribers.push(this);
   }
 
-  afterInsert(event: InsertEvent<object>): void {
+  afterInsert(event: InsertEvent<object>): Promise<void> | void {
     const target = event.metadata.target;
     if (typeof target !== "function") return;
     void this.publish(event.entity, target, "insert");
+    return this.logActivity(event, target, "insert");
   }
 
-  afterUpdate(event: UpdateEvent<object>): void {
+  afterUpdate(event: UpdateEvent<object>): Promise<void> | void {
     const target = event.metadata.target;
     if (typeof target !== "function") return;
     void this.publish(event.entity, target, "update");
+    return this.logActivity(event, target, "update");
   }
+
+  /**
+   * Activity log for every add / edit / delete made by a signed-in user — web, desktop
+   * online, and desktop offline changes when they sync (push runs with skipSyncPublish,
+   * which only skips publishing). Written in the same transaction as the change.
+   */
+  private async logActivity(
+    event: InsertEvent<object> | UpdateEvent<object>,
+    target: EntityTarget<object>,
+    kind: "insert" | "update",
+  ): Promise<void> {
+    const ctx = getRequestTenant();
+    if (!ctx?.userId || !ctx.tenantId || !event.entity) return;
+    try {
+      const changed =
+        "updatedColumns" in event
+          ? event.updatedColumns.map((c) => c.propertyName)
+          : [];
+      const old =
+        "databaseEntity" in event
+          ? (event.databaseEntity as Record<string, unknown> | undefined)
+          : undefined;
+      const activity = await buildCrudActivity(
+        event.manager,
+        target,
+        kind,
+        event.entity as Record<string, unknown>,
+        old,
+        changed,
+      );
+      if (!activity) return;
+      await writeActivityLog(
+        event.manager,
+        activity.eventType,
+        activity.summary,
+        activity.metadata,
+      );
+    } catch (error: unknown) {
+      // Logging must never block the user's change.
+      this.logger.warn(`activity log skipped: ${String(error)}`);
+    }
+  }
+
+  private readonly logger = new Logger(SyncChangeSubscriber.name);
 
   private async publish(
     entity: object | undefined,

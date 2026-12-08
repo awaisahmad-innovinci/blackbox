@@ -26,6 +26,7 @@ import {
   paginateClientSlice,
   useResetPageOnFilterChange,
 } from "@renderer/components/list-pagination";
+import { useNotifyError } from "@blackbox/ui/notify";
 
 export type TaxonomyRow = {
   id: string;
@@ -64,6 +65,7 @@ export function TaxonomyListPage({
   const [dataSource, setDataSource] = useState<DataSourceMode>("api");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  useNotifyError(error);
 
   useBarcodeScanTarget({
     kind: "search",
@@ -80,7 +82,7 @@ export function TaxonomyListPage({
     searchRef.current?.focus();
   }, []);
 
-  useResetPageOnFilterChange(setPage, [search, status, dataVersion]);
+  useResetPageOnFilterChange(setPage, [search, status]);
 
   useEffect(() => {
     let cancelled = false;
@@ -126,12 +128,22 @@ export function TaxonomyListPage({
         <Button onClick={() => navigate(`${basePath}/new`)}>{createLabel}</Button>
       </div>
 
-      <ListFilterNav>
+      <ListFilterNav
+        onClear={
+          search !== "" ||
+          status !== "all"
+            ? () => {
+                setSearch("");
+                setStatus("all");
+              }
+            : null
+        }
+      >
         <Input
           ref={searchRef}
           {...barcodeScanInputProps()}
           className="max-w-xs"
-          placeholder="Search…"
+          placeholder="Search name or description…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -144,7 +156,6 @@ export function TaxonomyListPage({
           <option value="all">All statuses</option>
           <option value="active">Active</option>
           <option value="inactive">Inactive</option>
-          <option value="deleted">Deleted</option>
         </select>
       </ListFilterNav>
 
@@ -158,7 +169,7 @@ export function TaxonomyListPage({
       ) : null}
 
       <div className="border-border overflow-hidden rounded-lg border">
-        <table className="w-full text-left text-sm">
+        <table className="bb-table w-full text-left text-sm">
           <thead className="bg-muted/50 text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Name</th>

@@ -1,4 +1,4 @@
-export const ACTIVITY_LOG_EVENT_TYPES = [
+const BASE_ACTIVITY_LOG_EVENT_TYPES = [
   "sale.held_discarded",
   "sale.line_removed",
   "sale.line_qty_adjusted",
@@ -8,6 +8,7 @@ export const ACTIVITY_LOG_EVENT_TYPES = [
   "sale.return_refunded",
   "till.opened",
   "till.cash_collected",
+  "till.cash_injected",
   "till.limit_reached",
   "till.withdrawn_full",
   "till.reopened",
@@ -21,12 +22,74 @@ export const ACTIVITY_LOG_EVENT_TYPES = [
   "cash_expense.recorded",
   "drawer.opened",
   "drawer.submitted",
+  "drawer.submission_accepted",
+  "drawer.submission_rejected",
   "vendor.paid",
   "auth.login",
   "auth.logout",
 ] as const;
 
-export type ActivityLogEventType = (typeof ACTIVITY_LOG_EVENT_TYPES)[number];
+/** Things whose add / edit / delete is logged automatically by the API (plain-word labels). */
+export const CRUD_ACTIVITY_ENTITIES = {
+  product: "Product",
+  product_sku: "Product size",
+  product_sku_barcode: "Barcode",
+  brand: "Brand",
+  category: "Category",
+  unit: "Unit",
+  warehouse: "Warehouse",
+  location: "Location",
+  vendor_group: "Vendor group",
+  vendor: "Vendor",
+  vendor_contact: "Vendor contact",
+  vendor_sku: "Vendor product",
+  purchase_order: "Purchase order",
+  user: "User",
+  role: "Role",
+  device: "Device",
+  shop: "Shop settings",
+} as const;
+
+export type CrudActivityEntity = keyof typeof CRUD_ACTIVITY_ENTITIES;
+const CRUD_ACTIONS = { added: "added", edited: "changed", deleted: "deleted" } as const;
+type CrudActivityEventType = `${CrudActivityEntity}.${keyof typeof CRUD_ACTIONS}`;
+
+/** Other actions logged automatically, or page views. */
+const EXTRA_ACTIVITY_LOG_EVENTS = {
+  "price.changed": "Price changed",
+  "sale.voided": "Sale voided",
+  "purchase_order.sent": "Purchase order sent",
+  "purchase_order.cancelled": "Purchase order cancelled",
+  "goods_receipt.draft_saved": "Purchase voucher draft saved",
+  "goods_receipt.cancelled": "Purchase voucher cancelled",
+  "inventory_out.cancelled": "Inventory out cancelled",
+  "inventory_out_return.cancelled": "Inventory out return cancelled",
+  "vendor_return.settled": "Vendor return settled",
+  "owner_cash.added": "Owner cash added",
+  "user.roles_changed": "User roles changed",
+  "role.permissions_changed": "Role permissions changed",
+  "page.viewed": "Page opened",
+} as const;
+
+export type ActivityLogEventType =
+  | (typeof BASE_ACTIVITY_LOG_EVENT_TYPES)[number]
+  | keyof typeof EXTRA_ACTIVITY_LOG_EVENTS
+  | CrudActivityEventType;
+
+const CRUD_ACTIVITY_LOG_EVENT_LABELS = Object.fromEntries(
+  Object.entries(CRUD_ACTIVITY_ENTITIES).flatMap(([key, label]) =>
+    Object.entries(CRUD_ACTIONS).map(([action, word]) => [
+      `${key}.${action}`,
+      `${label} ${word}`,
+    ]),
+  ),
+) as Record<CrudActivityEventType, string>;
+
+export const ACTIVITY_LOG_EVENT_TYPES: readonly ActivityLogEventType[] = [
+  ...BASE_ACTIVITY_LOG_EVENT_TYPES,
+  ...(Object.keys(EXTRA_ACTIVITY_LOG_EVENTS) as (keyof typeof EXTRA_ACTIVITY_LOG_EVENTS)[]),
+  ...(Object.keys(CRUD_ACTIVITY_LOG_EVENT_LABELS) as CrudActivityEventType[]),
+];
 
 export type ActivityLogItem = {
   id: string;
@@ -77,6 +140,7 @@ export const ACTIVITY_LOG_EVENT_LABELS: Record<ActivityLogEventType, string> = {
   "sale.return_refunded": "Return refund completed",
   "till.opened": "Till opened",
   "till.cash_collected": "Cash collected from till",
+  "till.cash_injected": "Cash injected into till",
   "till.limit_reached": "Till cash limit reached",
   "till.withdrawn_full": "Till fully withdrawn",
   "till.reopened": "Till reopened",
@@ -90,7 +154,11 @@ export const ACTIVITY_LOG_EVENT_LABELS: Record<ActivityLogEventType, string> = {
   "cash_expense.recorded": "Expense recorded",
   "drawer.opened": "Manager drawer opened",
   "drawer.submitted": "Cash submitted to owner",
+  "drawer.submission_accepted": "Cash submission accepted",
+  "drawer.submission_rejected": "Cash submission rejected",
   "vendor.paid": "Vendor payment",
   "auth.login": "Signed in",
   "auth.logout": "Signed out",
+  ...EXTRA_ACTIVITY_LOG_EVENTS,
+  ...CRUD_ACTIVITY_LOG_EVENT_LABELS,
 };

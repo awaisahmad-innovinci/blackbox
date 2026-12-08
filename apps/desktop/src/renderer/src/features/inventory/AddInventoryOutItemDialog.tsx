@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { usePickedRows } from "@renderer/lib/use-picked-rows";
 import { formatMoney } from "@blackbox/shared";
 import type { SellUnit, SkuSearchResult } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
@@ -73,6 +74,7 @@ export function AddInventoryOutItemDialog({
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SkuSearchResult[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const pickedRows = usePickedRows(results, selectedIds);
   const queryRef = useRef<HTMLInputElement>(null);
 
   useBarcodeScanTarget({
@@ -85,12 +87,20 @@ export function AddInventoryOutItemDialog({
 
   useEffect(() => {
     if (!open || !warehouseId) return;
+    let cancelled = false;
     const t = setTimeout(() => {
       void loadSkuSearch(query, warehouseId)
-        .then(setResults)
-        .catch(() => setResults([]));
+        .then((rows) => {
+          if (!cancelled) setResults(rows);
+        })
+        .catch(() => {
+          if (!cancelled) setResults([]);
+        });
     }, 200);
-    return () => clearTimeout(t);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+    };
   }, [query, open, warehouseId]);
 
   function reset() {
@@ -114,9 +124,7 @@ export function AddInventoryOutItemDialog({
   }
 
   function onConfirm() {
-    const chosen = results.filter(
-      (r) => selectedIds.includes(r.id) && !isDisabled(r),
-    );
+    const chosen = pickedRows(isDisabled);
     if (chosen.length === 0) return;
     onAddMany(chosen.map(toDraftOutLine));
     reset();
@@ -150,7 +158,7 @@ export function AddInventoryOutItemDialog({
               {...barcodeScanInputProps()}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search…"
+              placeholder="Product, SKU or barcode…"
               autoFocus
             />
           </div>

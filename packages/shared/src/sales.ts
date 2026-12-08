@@ -1,4 +1,7 @@
-import type { ManagerDrawerBalance } from "./cash-flow";
+import type {
+  ManagerDrawerBalance,
+  PendingOwnerPaymentRow,
+} from "./cash-flow";
 import type { TillStatus } from "./till";
 import type { FbrInvoiceStatus } from "./fbr";
 import { splitInclusiveGst } from "./inventory";
@@ -25,6 +28,8 @@ export interface SaleLineRow {
   productSkuId: string;
   productName: string;
   variantName: string;
+  sizeValue?: string | null;
+  sizeUnit?: string | null;
   sku: string;
   barcode: string | null;
   quantity: number;
@@ -91,6 +96,8 @@ export interface SaleListQuery {
   dateTo?: string;
   /** When true, only sales with any line focQuantity > 0. When false, exclude those. */
   hasFoc?: boolean;
+  /** Local DB only: sales started by this user (held bills). */
+  postedBy?: string;
   page?: number;
   pageSize?: number;
 }
@@ -244,6 +251,8 @@ export interface ReturnableSaleLine {
   productSkuId: string;
   productName: string;
   variantName: string;
+  sizeValue?: string | null;
+  sizeUnit?: string | null;
   sku: string;
   barcode: string | null;
   soldQuantity: number;
@@ -260,6 +269,8 @@ export interface SaleReturnLineRow {
   productSkuId: string;
   productName: string;
   variantName: string;
+  sizeValue?: string | null;
+  sizeUnit?: string | null;
   sku: string;
   barcode: string | null;
   quantity: number;
@@ -435,6 +446,8 @@ export interface OwnerBusinessOverview {
   drawers: ManagerDrawerBalance[];
   cashSubmittedToday: number;
   cashSubmissionsToday: CashSubmissionToday[];
+  /** Open manager submissions awaiting owner action. Not limited to today. */
+  pendingOwnerPayments: PendingOwnerPaymentRow[];
   /** Running owner drawer. Not limited to today. */
   ownerCashBalance: number;
   productCount: number;
