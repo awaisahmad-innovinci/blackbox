@@ -73,6 +73,9 @@ export function normalizeHsCode(
       : `${digitsAndDots.slice(0, firstDot)}.${digitsAndDots
           .slice(firstDot + 1)
           .replace(/\./g, "")}`;
+  // FBR codes are always 1234.5678. Excel drops the zeros (0910.9100 -> 910.91), so put them back.
+  const parts = /^(\d{3,4})\.(\d{1,4})$/.exec(normalized);
+  if (parts) return `${parts[1].padStart(4, "0")}.${parts[2].padEnd(4, "0")}`;
   return normalized || null;
 }
 
