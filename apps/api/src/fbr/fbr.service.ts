@@ -63,7 +63,24 @@ function invoiceDateKarachi(iso: Date | null): string {
 }
 
 const FBR_HS_UOM_URL = "https://gw.fbr.gov.pk/pdi/v2/HS_UOM";
-const FBR_THIRD_SCHEDULE_SANDBOX_SCENARIO = "SN027";
+/**
+ * FBR sandbox scenario per sale type (sandbox only; production sends none).
+ * FBR accepts mixed standard + 3rd Schedule bills under SN026, and 3rd-Schedule-only bills only under SN027.
+ */
+const SANDBOX_SCENARIO_BY_SALE_TYPE: Record<string, string> = {
+  [FBR_STANDARD_SALE_TYPE]: "SN026",
+  [FBR_THIRD_SCHEDULE_SALE_TYPE]: "SN027",
+};
+
+/** Any standard item -> its scenario; otherwise the one scenario all items share; else the Settings fallback. */
+function sandboxScenario(saleTypes: string[], fallback: string): string {
+  if (saleTypes.includes(FBR_STANDARD_SALE_TYPE)) {
+    return SANDBOX_SCENARIO_BY_SALE_TYPE[FBR_STANDARD_SALE_TYPE] ?? fallback;
+  }
+  const mapped = new Set(saleTypes.map((t) => SANDBOX_SCENARIO_BY_SALE_TYPE[t]));
+  const [only] = mapped;
+  return mapped.size === 1 && only ? only : fallback;
+}
 
 function clip(value: string, max = 500): string {
   const trimmed = value.trim();
@@ -169,7 +186,7 @@ export class FbrService {
       // Railway logs: what we sent (no token) and why FBR refused it.
       this.logger.error(
         `FBR invoice failed: sale ${sale.saleNumber} (${url}): ${message}\n` +
-          `items sent: ${JSON.stringify(payload.items)}`,
+          `scenario: ${String(payload.scenarioId ?? "none (production)")}, items sent: ${JSON.stringify(payload.items)}`,
       );
       await this.markFailed(sale, clip(message), tenant.fbrSellerNtn);
     }
@@ -319,10 +336,10 @@ export class FbrService {
       invoiceRefNo: "",
       ...(sandbox
         ? {
-            // Sandbox: an invoice of only 3rd Schedule goods must use SN027 (FBR error 0204).
-            scenarioId: items.every((i) => i.saleType === FBR_THIRD_SCHEDULE_SALE_TYPE)
-              ? FBR_THIRD_SCHEDULE_SANDBOX_SCENARIO
-              : tenant.fbrScenarioId?.trim() || DEFAULT_FBR_SCENARIO_ID,
+            scenarioId: sandboxScenario(
+              items.map((i) => i.saleType),
+              tenant.fbrScenarioId?.trim() || DEFAULT_FBR_SCENARIO_ID,
+            ),
           }
         : {}),
       items,
