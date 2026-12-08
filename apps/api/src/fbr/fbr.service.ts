@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   forwardRef,
 } from "@nestjs/common";
@@ -14,8 +15,9 @@ import {
   FBR_SANDBOX_BUYER_NTN,
   FBR_SANDBOX_POST_URL,
   FBR_STANDARD_SALE_TYPE,
+  FBR_THIRD_SCHEDULE_SALE_TYPE,
   FBR_UOM_NUMBERS,
-  splitInclusiveGst,
+  normalizeHsCode,
   type SaleDetail,
 } from "@blackbox/shared";
 import { Repository } from "typeorm";
@@ -60,6 +62,26 @@ function invoiceDateKarachi(iso: Date | null): string {
   }).format(iso ?? new Date());
 }
 
+const FBR_HS_UOM_URL = "https://gw.fbr.gov.pk/pdi/v2/HS_UOM";
+/**
+ * FBR sandbox scenario per sale type (sandbox only; production sends none).
+ * FBR accepts mixed standard + 3rd Schedule bills under SN026, and 3rd-Schedule-only bills only under SN027.
+ */
+const SANDBOX_SCENARIO_BY_SALE_TYPE: Record<string, string> = {
+  [FBR_STANDARD_SALE_TYPE]: "SN026",
+  [FBR_THIRD_SCHEDULE_SALE_TYPE]: "SN027",
+};
+
+/** Any standard item -> its scenario; otherwise the one scenario all items share; else the Settings fallback. */
+function sandboxScenario(saleTypes: string[], fallback: string): string {
+  if (saleTypes.includes(FBR_STANDARD_SALE_TYPE)) {
+    return SANDBOX_SCENARIO_BY_SALE_TYPE[FBR_STANDARD_SALE_TYPE] ?? fallback;
+  }
+  const mapped = new Set(saleTypes.map((t) => SANDBOX_SCENARIO_BY_SALE_TYPE[t]));
+  const [only] = mapped;
+  return mapped.size === 1 && only ? only : fallback;
+}
+
 function clip(value: string, max = 500): string {
   const trimmed = value.trim();
   return trimmed.length <= max ? trimmed : trimmed.slice(0, max);
@@ -67,6 +89,11 @@ function clip(value: string, max = 500): string {
 
 @Injectable()
 export class FbrService {
+  private readonly logger = new Logger(FbrService.name);
+  /** Unit FBR wants per HS code (from FBR's HS_UOM reference); asked once per code. */
+  // ponytail: in-memory per process, fine for ~200 codes; persist if restarts make lookups slow.
+  private readonly uomByHsCode = new Map<string, string>();
+
   constructor(
     @InjectRepository(Sale) private readonly sales: Repository<Sale>,
     @InjectRepository(SaleLine) private readonly saleLines: Repository<SaleLine>,
@@ -129,14 +156,20 @@ export class FbrService {
       return this.publishAndLoad(saleId);
     }
 
-    const payload = this.buildPayload(sale, lines, tenant);
+    const uoms = await this.unitsFor(lines, tenant.fbrToken!.trim());
+    const payload = this.buildPayload(sale, lines, tenant, uoms);
+    const url =
+      tenant.fbrEnvironment === "production"
+        ? FBR_PRODUCTION_POST_URL
+        : FBR_SANDBOX_POST_URL;
     try {
       const invoiceNumber = await this.postInvoice(
-        tenant.fbrEnvironment === "production"
-          ? FBR_PRODUCTION_POST_URL
-          : FBR_SANDBOX_POST_URL,
+        url,
         tenant.fbrToken!.trim(),
         payload,
+      );
+      this.logger.log(
+        `FBR invoice ok: sale ${sale.saleNumber} -> ${invoiceNumber}`,
       );
       await this.saveSale(sale, {
         fbrInvoiceNumber: invoiceNumber,
@@ -150,6 +183,11 @@ export class FbrService {
         error instanceof Error && error.message.trim()
           ? error.message.trim()
           : "FBR rejected the invoice";
+      // Railway logs: what we sent (no token) and why FBR refused it.
+      this.logger.error(
+        `FBR invoice failed: sale ${sale.saleNumber} (${url}): ${message}\n` +
+          `scenario: ${String(payload.scenarioId ?? "none (production)")}, items sent: ${JSON.stringify(payload.items)}`,
+      );
       await this.markFailed(sale, clip(message), tenant.fbrSellerNtn);
     }
 
@@ -196,10 +234,46 @@ export class FbrService {
     return `Add an HS code before FBR can invoice: ${missing.join(", ")}`;
   }
 
+  /** FBR rejects (0099) a unit that does not match the HS code, so ask FBR which unit each code uses. */
+  private async unitsFor(
+    lines: SaleLine[],
+    token: string,
+  ): Promise<Map<string, string>> {
+    const codes = new Set(
+      lines.map((line) => normalizeHsCode(line.hsCode)).filter(Boolean) as string[],
+    );
+    for (const code of codes) {
+      if (this.uomByHsCode.has(code)) continue;
+      try {
+        const response = await fetch(
+          `${FBR_HS_UOM_URL}?hs_code=${encodeURIComponent(code)}&annexure_id=3`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: AbortSignal.timeout(8_000),
+          },
+        );
+        const units = (await response.json()) as { description?: string }[];
+        const names = Array.isArray(units)
+          ? units.map((u) => u.description?.trim() ?? "").filter(Boolean)
+          : [];
+        const unit = names.includes(FBR_UOM_NUMBERS) ? FBR_UOM_NUMBERS : names[0];
+        if (unit) this.uomByHsCode.set(code, unit);
+      } catch (error: unknown) {
+        this.logger.warn(
+          `FBR unit lookup failed for HS ${code}; sending "${FBR_UOM_NUMBERS}": ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+    }
+    return this.uomByHsCode;
+  }
+
   private buildPayload(
     sale: Sale,
     lines: SaleLine[],
     tenant: Tenant,
+    uoms: Map<string, string>,
   ): Record<string, unknown> {
     const sandbox = tenant.fbrEnvironment !== "production";
     const customerName = sale.customerName?.trim() || DEFAULT_SALE_CUSTOMER_NAME;
@@ -208,9 +282,13 @@ export class FbrService {
 
     const items = lines.map((line) => {
       const inclusive = Number(line.lineTotal ?? 0);
-      const split = splitInclusiveGst(inclusive, Number(line.gstPercent ?? 0));
-      const valueSalesExcludingST = money(split.exGst);
-      const salesTaxApplicable = money(split.gstAmount);
+      const ratePercent = Math.max(0, Number(line.gstPercent ?? 0) || 0);
+      // FBR checks tax = sent value x rate, so work the tax out from the rounded value.
+      const valueSalesExcludingST = money(inclusive / (1 + ratePercent / 100));
+      const salesTaxApplicable = money(valueSalesExcludingST * (ratePercent / 100));
+      const saleType =
+        line.productSku?.saleType?.trim() || FBR_STANDARD_SALE_TYPE;
+      const hsCode = normalizeHsCode(line.hsCode) ?? line.hsCode;
       const paidQty = Number(line.quantity ?? 0);
       const focQty = Number(line.focQuantity ?? 0);
       const quantity = paidQty > 0 ? paidQty : focQty;
@@ -221,14 +299,16 @@ export class FbrService {
         line.productSku?.sku ||
         "Item";
       return {
-        hsCode: line.hsCode,
+        hsCode,
         productDescription: clip(description, 150),
         rate: formatRate(Number(line.gstPercent ?? 0)),
-        uoM: FBR_UOM_NUMBERS,
+        uoM: (hsCode && uoms.get(hsCode)) || FBR_UOM_NUMBERS,
         quantity,
         totalValues: money(valueSalesExcludingST + salesTaxApplicable),
         valueSalesExcludingST,
-        fixedNotifiedValueOrRetailPrice: 0,
+        // 3rd Schedule tax is worked out on the retail value; 0 makes FBR's check fail.
+        fixedNotifiedValueOrRetailPrice:
+          saleType === FBR_THIRD_SCHEDULE_SALE_TYPE ? valueSalesExcludingST : 0,
         salesTaxApplicable,
         salesTaxWithheldAtSource: 0,
         extraTax: 0,
@@ -236,8 +316,7 @@ export class FbrService {
         sroScheduleNo: "",
         fedPayable: 0,
         discount: 0,
-        saleType:
-          line.productSku?.saleType?.trim() || FBR_STANDARD_SALE_TYPE,
+        saleType,
         sroItemSerialNo: "",
       };
     });
@@ -256,7 +335,12 @@ export class FbrService {
       buyerRegistrationType: "Unregistered",
       invoiceRefNo: "",
       ...(sandbox
-        ? { scenarioId: tenant.fbrScenarioId?.trim() || DEFAULT_FBR_SCENARIO_ID }
+        ? {
+            scenarioId: sandboxScenario(
+              items.map((i) => i.saleType),
+              tenant.fbrScenarioId?.trim() || DEFAULT_FBR_SCENARIO_ID,
+            ),
+          }
         : {}),
       items,
     };
@@ -293,10 +377,17 @@ export class FbrService {
       try {
         body = JSON.parse(text) as FbrPostResponse;
       } catch {
+        // FBR sends an HTML/text error page here; keep what it said.
+        this.logger.error(
+          `FBR non-JSON reply (HTTP ${response.status}): ${text.slice(0, 1500)}`,
+        );
+        const said = text
+          .replace(/<[^>]*>/g, " ")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 200);
         throw new Error(
-          response.ok
-            ? "FBR returned a response that was not JSON"
-            : `FBR request failed (${response.status})`,
+          `${response.ok ? "FBR returned a response that was not JSON" : `FBR request failed (${response.status})`}${said ? `: ${said}` : ""}`,
         );
       }
     }
@@ -313,6 +404,9 @@ export class FbrService {
       return invoiceNumber;
     }
 
+    this.logger.error(
+      `FBR rejected invoice (HTTP ${response.status}): ${text.slice(0, 1500)}`,
+    );
     const detail =
       itemError?.error ||
       validation?.error ||

@@ -1,6 +1,6 @@
 {
   "name": "@blackbox/desktop",
-  "version": "0.0.10",
+  "version": "0.0.11",
   "private": true,
   "description": "Blackbox desktop POS",
   "author": "Innovinci Tech <admin@innovincitech.com>",

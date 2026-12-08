@@ -309,13 +309,18 @@ export default function SettingsPage() {
                       </select>
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="fbrScenarioId">Sandbox scenario</Label>
+                      <Label htmlFor="fbrScenarioId">Sandbox scenario (fallback)</Label>
                       <Input
                         id="fbrScenarioId"
                         value={fbrScenarioId}
                         placeholder="SN026"
                         onChange={(event) => setFbrScenarioId(event.target.value)}
                       />
+                      <p className="text-muted-foreground text-xs">
+                        Picked automatically from sale types: standard → SN026, 3rd
+                        Schedule → SN027. Used only for other sale types. Production
+                        ignores this.
+                      </p>
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="fbrSellerNtn">Seller NTN</Label>
