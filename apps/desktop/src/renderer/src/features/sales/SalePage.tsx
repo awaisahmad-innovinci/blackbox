@@ -2290,7 +2290,7 @@ export function SalePage() {
           <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1">
             <Button
               type="button"
-              className="bg-blue-600 text-white hover:bg-blue-700"
+              className="bg-blue-600 text-white hover:bg-blue-700 disabled:bg-zinc-200 disabled:text-zinc-500 disabled:opacity-100"
               disabled={!warehouseId || itemOpen || scanBusy || tillBlocked}
               onClick={() => setItemOpen(true)}
             >
@@ -2299,7 +2299,7 @@ export function SalePage() {
             </Button>
             <Button
               type="button"
-              className="bg-purple-600 text-white hover:bg-purple-700"
+              className="bg-purple-600 text-white hover:bg-purple-700 disabled:bg-zinc-200 disabled:text-zinc-500 disabled:opacity-100"
               disabled={
                 !warehouseId || itemOpen || focItemOpen || scanBusy || tillBlocked
               }
@@ -2310,7 +2310,7 @@ export function SalePage() {
             </Button>
             <Button
               type="button"
-              className="bg-red-600 text-white hover:bg-red-700"
+              className="bg-red-600 text-white hover:bg-red-700 disabled:bg-zinc-200 disabled:text-zinc-500 disabled:opacity-100"
               disabled={lines.length === 0}
               onClick={() => setRemoveScanOpen(true)}
             >
@@ -2319,7 +2319,7 @@ export function SalePage() {
             </Button>
             <Button
               type="button"
-              className="bg-amber-500 text-amber-950 hover:bg-amber-600"
+              className="bg-amber-500 text-amber-950 hover:bg-amber-600 disabled:bg-zinc-200 disabled:text-zinc-500 disabled:opacity-100"
               disabled={lines.length === 0}
               onClick={() => setAdjustScanOpen(true)}
             >
@@ -2328,7 +2328,7 @@ export function SalePage() {
             </Button>
             <Button
               type="button"
-              className="bg-slate-600 text-white hover:bg-slate-700"
+              className="bg-slate-600 text-white hover:bg-slate-700 disabled:bg-zinc-200 disabled:text-zinc-500 disabled:opacity-100"
               disabled={!canHold || holding}
               onClick={() => void onHoldBill()}
             >
@@ -2800,7 +2800,7 @@ export function SalePage() {
             <Button
               type="button"
               size="lg"
-              className="w-full bg-emerald-700 text-white hover:bg-emerald-800"
+              className="w-full bg-emerald-700 text-white hover:bg-emerald-800 disabled:bg-zinc-200 disabled:text-zinc-500 disabled:opacity-100"
               disabled={saving || !canPost}
               onClick={() => void onConfirm()}
             >
