@@ -62,6 +62,9 @@ function invoiceDateKarachi(iso: Date | null): string {
   }).format(iso ?? new Date());
 }
 
+const FBR_HS_UOM_URL = "https://gw.fbr.gov.pk/pdi/v2/HS_UOM";
+const FBR_THIRD_SCHEDULE_SANDBOX_SCENARIO = "SN027";
+
 function clip(value: string, max = 500): string {
   const trimmed = value.trim();
   return trimmed.length <= max ? trimmed : trimmed.slice(0, max);
@@ -70,6 +73,9 @@ function clip(value: string, max = 500): string {
 @Injectable()
 export class FbrService {
   private readonly logger = new Logger(FbrService.name);
+  /** Unit FBR wants per HS code (from FBR's HS_UOM reference); asked once per code. */
+  // ponytail: in-memory per process, fine for ~200 codes; persist if restarts make lookups slow.
+  private readonly uomByHsCode = new Map<string, string>();
 
   constructor(
     @InjectRepository(Sale) private readonly sales: Repository<Sale>,
@@ -133,7 +139,8 @@ export class FbrService {
       return this.publishAndLoad(saleId);
     }
 
-    const payload = this.buildPayload(sale, lines, tenant);
+    const uoms = await this.unitsFor(lines, tenant.fbrToken!.trim());
+    const payload = this.buildPayload(sale, lines, tenant, uoms);
     const url =
       tenant.fbrEnvironment === "production"
         ? FBR_PRODUCTION_POST_URL
@@ -210,10 +217,46 @@ export class FbrService {
     return `Add an HS code before FBR can invoice: ${missing.join(", ")}`;
   }
 
+  /** FBR rejects (0099) a unit that does not match the HS code, so ask FBR which unit each code uses. */
+  private async unitsFor(
+    lines: SaleLine[],
+    token: string,
+  ): Promise<Map<string, string>> {
+    const codes = new Set(
+      lines.map((line) => normalizeHsCode(line.hsCode)).filter(Boolean) as string[],
+    );
+    for (const code of codes) {
+      if (this.uomByHsCode.has(code)) continue;
+      try {
+        const response = await fetch(
+          `${FBR_HS_UOM_URL}?hs_code=${encodeURIComponent(code)}&annexure_id=3`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: AbortSignal.timeout(8_000),
+          },
+        );
+        const units = (await response.json()) as { description?: string }[];
+        const names = Array.isArray(units)
+          ? units.map((u) => u.description?.trim() ?? "").filter(Boolean)
+          : [];
+        const unit = names.includes(FBR_UOM_NUMBERS) ? FBR_UOM_NUMBERS : names[0];
+        if (unit) this.uomByHsCode.set(code, unit);
+      } catch (error: unknown) {
+        this.logger.warn(
+          `FBR unit lookup failed for HS ${code}; sending "${FBR_UOM_NUMBERS}": ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+    }
+    return this.uomByHsCode;
+  }
+
   private buildPayload(
     sale: Sale,
     lines: SaleLine[],
     tenant: Tenant,
+    uoms: Map<string, string>,
   ): Record<string, unknown> {
     const sandbox = tenant.fbrEnvironment !== "production";
     const customerName = sale.customerName?.trim() || DEFAULT_SALE_CUSTOMER_NAME;
@@ -228,6 +271,7 @@ export class FbrService {
       const salesTaxApplicable = money(valueSalesExcludingST * (ratePercent / 100));
       const saleType =
         line.productSku?.saleType?.trim() || FBR_STANDARD_SALE_TYPE;
+      const hsCode = normalizeHsCode(line.hsCode) ?? line.hsCode;
       const paidQty = Number(line.quantity ?? 0);
       const focQty = Number(line.focQuantity ?? 0);
       const quantity = paidQty > 0 ? paidQty : focQty;
@@ -238,10 +282,10 @@ export class FbrService {
         line.productSku?.sku ||
         "Item";
       return {
-        hsCode: normalizeHsCode(line.hsCode) ?? line.hsCode,
+        hsCode,
         productDescription: clip(description, 150),
         rate: formatRate(Number(line.gstPercent ?? 0)),
-        uoM: FBR_UOM_NUMBERS,
+        uoM: (hsCode && uoms.get(hsCode)) || FBR_UOM_NUMBERS,
         quantity,
         totalValues: money(valueSalesExcludingST + salesTaxApplicable),
         valueSalesExcludingST,
@@ -274,7 +318,12 @@ export class FbrService {
       buyerRegistrationType: "Unregistered",
       invoiceRefNo: "",
       ...(sandbox
-        ? { scenarioId: tenant.fbrScenarioId?.trim() || DEFAULT_FBR_SCENARIO_ID }
+        ? {
+            // Sandbox: an invoice of only 3rd Schedule goods must use SN027 (FBR error 0204).
+            scenarioId: items.every((i) => i.saleType === FBR_THIRD_SCHEDULE_SALE_TYPE)
+              ? FBR_THIRD_SCHEDULE_SANDBOX_SCENARIO
+              : tenant.fbrScenarioId?.trim() || DEFAULT_FBR_SCENARIO_ID,
+          }
         : {}),
       items,
     };
