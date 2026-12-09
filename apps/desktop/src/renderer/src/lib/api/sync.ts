@@ -30,17 +30,23 @@ import {
 } from "@renderer/lib/session/device-lock";
 import { bumpDataVersion } from "@renderer/lib/sync/sync-status";
 
+const SYNC_REQUEST_TIMEOUT_MS = 120_000;
+const PUSH_CHUNK_SIZE = 20;
+
 export const syncApi = {
   push(stream: SyncStream, changes: SyncChangeInput[]) {
     return apiFetch<SyncPushResponse>("/sync/push", {
       method: "POST",
       body: JSON.stringify({ stream, changes }),
+      timeoutMs: SYNC_REQUEST_TIMEOUT_MS,
     });
   },
   pull(stream: SyncStream, cursor: string, limit?: number) {
     const q = new URLSearchParams({ stream, cursor });
     if (limit) q.set("limit", String(limit));
-    return apiFetch<SyncPullResponse>(`/sync/pull?${q.toString()}`);
+    return apiFetch<SyncPullResponse>(`/sync/pull?${q.toString()}`, {
+      timeoutMs: SYNC_REQUEST_TIMEOUT_MS,
+    });
   },
   status() {
     return apiFetch<SyncStatusResponse>("/sync/status");
@@ -48,10 +54,13 @@ export const syncApi = {
   completeFullResync() {
     return apiFetch<{ ok: true }>("/sync/full-resync-complete", {
       method: "POST",
+      timeoutMs: SYNC_REQUEST_TIMEOUT_MS,
     });
   },
   catalogReference() {
-    return apiFetch<SyncCatalogReference>("/sync/catalog?section=reference");
+    return apiFetch<SyncCatalogReference>("/sync/catalog?section=reference", {
+      timeoutMs: SYNC_REQUEST_TIMEOUT_MS,
+    });
   },
   catalogProducts(page: number, pageSize = SYNC_CATALOG_PAGE_SIZE) {
     const q = new URLSearchParams({
@@ -61,6 +70,7 @@ export const syncApi = {
     });
     return apiFetch<SyncCatalogPage<SyncCatalogProductRow>>(
       `/sync/catalog?${q.toString()}`,
+      { timeoutMs: SYNC_REQUEST_TIMEOUT_MS },
     );
   },
   catalogVendors(page: number, pageSize = SYNC_CATALOG_PAGE_SIZE) {
@@ -71,6 +81,7 @@ export const syncApi = {
     });
     return apiFetch<SyncCatalogPage<SyncCatalogVendorRow>>(
       `/sync/catalog?${q.toString()}`,
+      { timeoutMs: SYNC_REQUEST_TIMEOUT_MS },
     );
   },
   catalogStock(page: number, pageSize = SYNC_CATALOG_PAGE_SIZE) {
@@ -81,6 +92,7 @@ export const syncApi = {
     });
     return apiFetch<SyncCatalogPage<WarehouseStockRow>>(
       `/sync/catalog?${q.toString()}`,
+      { timeoutMs: SYNC_REQUEST_TIMEOUT_MS },
     );
   },
   catalogActivityLogs(
@@ -94,6 +106,7 @@ export const syncApi = {
     });
     return apiFetch<SyncCatalogPage<ActivityLogItem>>(
       `/sync/catalog?${q.toString()}`,
+      { timeoutMs: SYNC_REQUEST_TIMEOUT_MS },
     );
   },
   catalogInventoryMovements(
@@ -107,6 +120,7 @@ export const syncApi = {
     });
     return apiFetch<SyncCatalogPage<InventoryMovementListItem>>(
       `/sync/catalog?${q.toString()}`,
+      { timeoutMs: SYNC_REQUEST_TIMEOUT_MS },
     );
   },
   catalogDocuments<T>(
@@ -120,7 +134,9 @@ export const syncApi = {
       page: String(page),
       pageSize: String(pageSize),
     });
-    return apiFetch<SyncCatalogPage<T>>(`/sync/catalog?${q.toString()}`);
+    return apiFetch<SyncCatalogPage<T>>(`/sync/catalog?${q.toString()}`, {
+      timeoutMs: SYNC_REQUEST_TIMEOUT_MS,
+    });
   },
   entityVersionHeads(
     stream: SyncStream,
@@ -140,6 +156,7 @@ export const syncApi = {
     if (options?.entityId) q.set("entityId", options.entityId);
     return apiFetch<SyncEntityVersionHeadsResponse>(
       `/sync/entity-version-heads?${q.toString()}`,
+      { timeoutMs: SYNC_REQUEST_TIMEOUT_MS },
     );
   },
   cashLedger(
@@ -154,6 +171,7 @@ export const syncApi = {
     });
     return apiFetch<SyncCashLedgerBootstrapPage>(
       `/sync/cash-ledger?${q.toString()}`,
+      { timeoutMs: SYNC_REQUEST_TIMEOUT_MS },
     );
   },
 };
@@ -409,7 +427,13 @@ export async function runIncrementalSync(): Promise<IncrementalSyncResult> {
     }
     for (const [stream, batch] of byStream) {
       if (stream === "auth_snapshot") continue;
-      pushed += await pushOutboxBatch(bridge, stream, batch);
+      for (let i = 0; i < batch.length; i += PUSH_CHUNK_SIZE) {
+        pushed += await pushOutboxBatch(
+          bridge,
+          stream,
+          batch.slice(i, i + PUSH_CHUNK_SIZE),
+        );
+      }
     }
   }
 
