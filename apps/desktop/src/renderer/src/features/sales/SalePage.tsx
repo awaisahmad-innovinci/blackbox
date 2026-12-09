@@ -2133,7 +2133,7 @@ export function SalePage() {
         : "Online";
 
   return (
-    <div className="flex h-full flex-col gap-4">
+    <div className="flex h-full min-h-0 flex-col gap-4 overflow-y-auto lg:overflow-hidden">
       {printSaleId ? (
         <PostedSaleAutoPrint saleId={printSaleId} onDone={onPostedSalePrinted} />
       ) : null}
@@ -2247,8 +2247,8 @@ export function SalePage() {
         </div>
       ) : null}
 
-      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[3fr_2fr]">
-        <div className="flex min-h-0 flex-col gap-3">
+      <div className="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,3fr)_minmax(320px,2fr)]">
+        <div className="flex min-h-0 min-w-0 flex-col gap-3">
           <div className="space-y-2">
             <Label htmlFor="saleScanInput" className="sr-only">
               Scan barcode
@@ -2287,7 +2287,7 @@ export function SalePage() {
             </p>
           </div>
 
-          <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1">
+          <div className="flex flex-wrap gap-2">
             <Button
               type="button"
               className="bg-blue-600 text-white hover:bg-blue-700 disabled:bg-zinc-200 disabled:text-zinc-500 disabled:opacity-100"
@@ -2365,7 +2365,7 @@ export function SalePage() {
             </div>
           ) : null}
 
-          <div className="border-border min-h-0 flex-1 overflow-auto rounded-lg border">
+          <div className="border-border min-h-[220px] max-h-[45vh] flex-1 overflow-auto rounded-lg border lg:min-h-0 lg:max-h-none">
             <table className="bb-table w-full text-left text-sm">
               <thead className="bg-muted/40 text-muted-foreground sticky top-0 z-10">
                 <tr>
@@ -2493,7 +2493,7 @@ export function SalePage() {
           </div>
         </div>
 
-        <aside className="border-border lg:max-h-full lg:self-start lg:overflow-y-auto space-y-4 rounded-lg border p-4">
+        <aside className="border-border min-w-0 lg:max-h-full lg:self-start lg:overflow-y-auto space-y-4 rounded-lg border p-4">
           <div>
             <p className="text-muted-foreground text-xs uppercase tracking-wide">
               Invoice

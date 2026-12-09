@@ -1,6 +1,9 @@
 const MICRONS_PER_MM = 1000;
 const MICRONS_PER_PX = 25400 / 96;
+/** Printable width of an 80mm thermal roll (page box sent to the printer). */
 const RECEIPT_WIDTH_MM = 72;
+/** Receipt block width inside the page; the remaining space is split evenly left and right. */
+const RECEIPT_CONTENT_WIDTH_MM = 60;
 const MIN_RECEIPT_HEIGHT_MM = 40;
 
 /**
@@ -34,19 +37,19 @@ function measureThermalPrintHeightPx(slip: Element): number {
 
   const clone = slip.cloneNode(true) as HTMLElement;
   clone.style.boxSizing = "border-box";
-  clone.style.width = "100%";
-  clone.style.maxWidth = "100%";
-  clone.style.margin = "0";
-  clone.style.padding = "1mm 1.5mm 8mm";
+  clone.style.width = `${RECEIPT_CONTENT_WIDTH_MM}mm`;
+  clone.style.maxWidth = `${RECEIPT_CONTENT_WIDTH_MM}mm`;
+  clone.style.margin = "0 auto";
+  clone.style.padding = "1mm 2mm 8mm 2mm";
   clone.style.fontFamily = "Arial, Helvetica, sans-serif";
-  clone.style.fontSize = "14px";
+  clone.style.fontSize = "11px";
   clone.style.fontWeight = "600";
   clone.style.lineHeight = "1.35";
 
   host.appendChild(clone);
   document.body.appendChild(host);
   try {
-    return Math.max(clone.scrollHeight, Math.ceil(slip.scrollHeight * (14 / 11)));
+    return Math.max(clone.scrollHeight, slip.scrollHeight);
   } finally {
     host.remove();
   }

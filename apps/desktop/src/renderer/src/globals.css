@@ -323,13 +323,14 @@
     box-sizing: border-box !important;
     color: #000 !important;
     font-family: Arial, Helvetica, sans-serif !important;
-    font-size: 14px !important;
+    font-size: 11px !important;
     font-weight: 600 !important;
     line-height: 1.35 !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    margin: 0 auto !important;
-    padding: 1mm 1.5mm 8mm !important;
+    /* 60mm block offset 3mm from printable left edge to center evenly on the physical paper roll. */
+    width: 60mm !important;
+    max-width: 60mm !important;
+    margin: 0 auto 0 3mm !important;
+    padding: 1mm 2mm 8mm 2mm !important;
     word-break: normal !important;
     overflow-wrap: break-word !important;
     -webkit-print-color-adjust: exact;
@@ -351,11 +352,11 @@
   [data-thermal-receipt] p,
   [data-thermal-receipt] span,
   [data-thermal-receipt] div {
-    font-size: 14px !important;
+    font-size: 11px !important;
   }
 
   [data-thermal-receipt] header p:first-of-type {
-    font-size: 18px !important;
+    font-size: 15px !important;
     font-weight: 700 !important;
     line-height: 1.2 !important;
   }
