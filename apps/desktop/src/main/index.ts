@@ -1218,7 +1218,7 @@ function registerIpc(): void {
         silent: Boolean(receiptPrinter),
         ...(receiptPrinter ? { deviceName: receiptPrinter } : {}),
         printBackground: true,
-        preferCSSPageSize: false,
+        preferCSSPageSize: true,
         scaleFactor: 100,
         margins: { marginType: "none" as const },
         pageSize: { width, height },
