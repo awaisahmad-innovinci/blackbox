@@ -47,6 +47,8 @@ function typeOrmPostgresUrl(rawUrl: string): {
           poolSize: poolMax,
           extra: {
             max: poolMax,
+            idleTimeoutMillis: 60_000,
+            connectionTimeoutMillis: 20_000,
             keepAlive: true,
             keepAliveInitialDelayMillis: 10_000,
           },
