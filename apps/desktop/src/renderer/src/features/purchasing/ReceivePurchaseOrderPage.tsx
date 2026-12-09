@@ -30,8 +30,6 @@ import { FORM_GRID } from "@renderer/lib/form-layout";
 import { Button } from "@blackbox/ui/button";
 import { Input } from "@blackbox/ui/input";
 import { Label } from "@blackbox/ui/label";
-import { PrintButton } from "@renderer/components/print-button";
-import { PrintDocument } from "@renderer/components/print-document";
 import { ConfirmDialog } from "@renderer/components/confirm-dialog";
 import {
   KEYBOARD_HINT_ENTER,
@@ -54,7 +52,7 @@ import { allocateReceiptNumber } from "@renderer/lib/document-numbers";
 import { useSession } from "@renderer/lib/session/context";
 import { canPayVendorOnGoodsReceipt } from "@renderer/lib/sales-access";
 import { UpdateVendorSkuPriceDialog } from "./UpdateVendorSkuPriceDialog";
-import { useNotifyError, useNotifySuccess } from "@blackbox/ui/notify";
+import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 type DraftLine = ReceivingLineDraft & {
   receiveQuantity: number;
@@ -331,8 +329,6 @@ export function ReceivePurchaseOrderPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [success, setSuccess] = useState<GoodsReceiptDetail | null>(null);
-  useNotifySuccess(success ? "Goods receipt saved." : null);
 
   const [priceEdit, setPriceEdit] = useState<{
     productLabel: string;
@@ -397,7 +393,7 @@ export function ReceivePurchaseOrderPage() {
   }, [id]);
 
   useEffect(() => {
-    if (loading || success) return;
+    if (loading) return;
     requestAnimationFrame(() => {
       if (pendingReturns.length > 0) {
         firstSettlementRef.current?.focus();
@@ -405,7 +401,7 @@ export function ReceivePurchaseOrderPage() {
         firstReceiveQtyRef.current?.focus();
       }
     });
-  }, [loading, success, pendingReturns.length, lines.length]);
+  }, [loading, pendingReturns.length, lines.length]);
 
   useEffect(() => {
     if (!header?.vendorId) {
@@ -864,7 +860,11 @@ export function ReceivePurchaseOrderPage() {
           );
         }
         void syncNow();
-        setSuccess(receipt);
+        notify.success("Goods receipt saved.");
+        navigate(`/goods-receipts/${receipt.id}`, {
+          replace: true,
+          state: { receipt },
+        });
         return;
       }
       for (const line of lines) {
@@ -910,7 +910,11 @@ export function ReceivePurchaseOrderPage() {
         /* optional cache */
       }
 
-      setSuccess(receipt);
+      notify.success("Goods receipt saved.");
+      navigate(`/goods-receipts/${receipt.id}`, {
+        replace: true,
+        state: { receipt },
+      });
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to confirm receiving"));
     } finally {
@@ -919,7 +923,7 @@ export function ReceivePurchaseOrderPage() {
   }
 
   usePageKeyboard({
-    enabled: !loading && !success && Boolean(header),
+    enabled: !loading && Boolean(header),
     onSave: () => {
       if (saving || totalReceiveQty <= 0) return;
       if (!validateReceive()) return;
@@ -929,73 +933,6 @@ export function ReceivePurchaseOrderPage() {
 
   if (loading) {
     return <p className="text-muted-foreground text-sm">Loading…</p>;
-  }
-
-  if (success) {
-    return (
-      <PrintDocument title="Purchase voucher">
-        <div className="space-y-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <h1 className="text-2xl font-semibold tracking-tight">
-                Receiving Voucher Created
-              </h1>
-              <p className="text-muted-foreground mt-1 text-sm">
-                Inventory has been updated for the selected warehouse.
-              </p>
-            </div>
-            <div className="no-print">
-              <PrintButton />
-            </div>
-          </div>
-          <dl className="grid gap-3 text-sm sm:grid-cols-2">
-          <div>
-            <dt className="text-muted-foreground">Receipt</dt>
-            <dd className="font-medium">{success.receiptNumber}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Purchase Order</dt>
-            <dd className="font-medium">{success.poNumber}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Warehouse</dt>
-            <dd className="font-medium">{success.warehouseName}</dd>
-          </div>
-          <div>
-            <dt className="text-muted-foreground">Total</dt>
-            <dd className="font-medium tabular-nums">
-              {formatMoney(success.total)}
-            </dd>
-          </div>
-          {success.returnCredit > 0 ? (
-            <div>
-              <dt className="text-muted-foreground">Return credit</dt>
-              <dd className="font-medium tabular-nums">
-                {formatMoney(success.returnCredit)}
-              </dd>
-            </div>
-          ) : null}
-        </dl>
-        <div className="no-print flex flex-wrap gap-3">
-          <Button
-            onClick={() =>
-              navigate(`/goods-receipts/${success.id}`, {
-                state: { receipt: success },
-              })
-            }
-          >
-            View Receipt
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => navigate("/purchase-orders")}
-          >
-            Back to Purchase Orders
-          </Button>
-        </div>
-        </div>
-      </PrintDocument>
-    );
   }
 
   if (!header) {

@@ -1,5 +1,5 @@
 import type { AuthResponse, AuthUser, LoginRequest } from "@blackbox/shared";
-import { apiFetch } from "./client";
+import { apiFetch, isNetworkError } from "./client";
 import { clearAuthTokens, getRefreshToken, setAuthTokens } from "./session";
 
 function parseJwt(token: string): { tenantId?: string; deviceId?: string } {
@@ -103,7 +103,7 @@ export async function restoreDesktopSession(): Promise<RestoreResult> {
   try {
     return { status: "signed-in", user: await fetchCurrentUser() };
   } catch (error: unknown) {
-    if (error instanceof TypeError) return { status: "offline" };
+    if (isNetworkError(error)) return { status: "offline" };
   }
   clearAuthTokens();
   return { status: "signed-out" };

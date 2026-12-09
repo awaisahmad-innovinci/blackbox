@@ -342,6 +342,12 @@
     overflow-wrap: break-word !important;
   }
 
+  [data-thermal-receipt] li,
+  [data-thermal-receipt] tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
   [data-thermal-receipt] p,
   [data-thermal-receipt] span,
   [data-thermal-receipt] div {
