@@ -596,7 +596,9 @@ export function SalePage() {
         if (cancelled) return;
         if (detail.status !== "DRAFT") {
           if (!routeDraftId) await writeOpenSaleId(user?.id, null);
-          if (routeDraftId) navigate(`/sales/${detail.id}`, { replace: true });
+          if (routeDraftId && !salePostCompletedRef.current) {
+            navigate("/sales/new", { replace: true });
+          }
           return;
         }
         if (
