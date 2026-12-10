@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, shell } from "electron";
+import dns from "node:dns";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type {
@@ -52,6 +53,7 @@ import {
   reopenLocalDb,
   wipeLocalDb,
 } from "./db";
+import { registerApiBridgeIpc, logRendererApiNetErrors } from "./api-bridge";
 import { startSilentUpdates } from "./silent-update";
 import {
   completeSaleReturnStandaloneLocal,
@@ -1444,6 +1446,12 @@ if (!gotSingleInstanceLock) {
   });
 }
 
+// Avoid ERR_CONNECTION_RESET on ISP middleboxes that drop fragmented Post-Quantum TLS ClientHello
+// packets or UDP 443 QUIC traffic, and prefer IPv4 DNS answers on flaky IPv6 resolvers.
+dns.setDefaultResultOrder("ipv4first");
+app.commandLine.appendSwitch("disable-quic");
+app.commandLine.appendSwitch("disable-features", "UseMLKEM,PostQuantumKyber");
+
 if (gotSingleInstanceLock) app.whenReady().then(() => {
   try {
     initLocalDb();
@@ -1462,6 +1470,8 @@ if (gotSingleInstanceLock) app.whenReady().then(() => {
   }
 
   registerIpc();
+  registerApiBridgeIpc();
+  logRendererApiNetErrors();
   createWindow();
   startSilentUpdates();
 

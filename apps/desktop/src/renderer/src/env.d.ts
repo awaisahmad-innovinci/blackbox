@@ -106,6 +106,23 @@ declare global {
         heightMicrons: number;
         silent?: boolean;
       }) => Promise<boolean>;
+      api?: {
+        request: (request: {
+          url: string;
+          method: string;
+          headers: Record<string, string>;
+          body?: string;
+          timeoutMs: number;
+        }) => Promise<
+          | { networkError: string }
+          | {
+              status: number;
+              statusText: string;
+              headers: Record<string, string>;
+              body: string;
+            }
+        >;
+      };
       localDb?: {
         getStatus: () => Promise<LocalDbStatus>;
         wipe: () => Promise<{ ok: true }>;
