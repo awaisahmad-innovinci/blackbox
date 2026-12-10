@@ -80,6 +80,53 @@ export function getApiErrorMessage(
     : fallback;
 }
 
+/**
+ * Sends an API request. Uses the Electron main-process bridge when available (JSON bodies only),
+ * which avoids renderer-only Chromium network failures; otherwise falls back to `fetch`.
+ */
+async function networkFetch(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  const bridge = typeof window !== "undefined" ? window.blackbox?.api : undefined;
+  const body = init.body;
+  if (!bridge || (body != null && typeof body !== "string")) {
+    return fetch(url, init);
+  }
+
+  const signal = init.signal ?? undefined;
+  if (signal?.aborted) throw signal.reason;
+
+  const headers = Object.fromEntries(new Headers(init.headers ?? {}).entries());
+  const pending = bridge.request({
+    url,
+    method: (init.method ?? "GET").toUpperCase(),
+    headers,
+    body: typeof body === "string" ? body : undefined,
+    timeoutMs,
+  });
+  const abortable = signal
+    ? new Promise<never>((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason), {
+          once: true,
+        });
+      })
+    : null;
+  const result = await (abortable ? Promise.race([pending, abortable]) : pending);
+
+  if ("networkError" in result) {
+    throw new TypeError(result.networkError);
+  }
+  const noBody =
+    result.status === 204 || result.status === 205 || result.status === 304;
+  return new Response(noBody ? null : result.body, {
+    status: result.status,
+    statusText: result.statusText,
+    headers: result.headers,
+  });
+}
+
 type ApiFetchOptions = RequestInit & {
   /** Skip the Authorization header and 401 refresh (login / refresh calls). */
   skipAuth?: boolean;
@@ -120,15 +167,19 @@ export async function refreshAccessToken(): Promise<RefreshOutcome> {
     const refreshToken = getRefreshToken();
     if (!refreshToken || !API_URL) return "unauthorized";
     try {
-      const res = await fetch(`${API_URL}/auth/refresh`, {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-          "Content-Type": "application/json",
+      const res = await networkFetch(
+        `${API_URL}/auth/refresh`,
+        {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ refreshToken }),
+          signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
         },
-        body: JSON.stringify({ refreshToken }),
-        signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),
-      });
+        REFRESH_TIMEOUT_MS,
+      );
       if (res.status === 401 || res.status === 403) return "unauthorized";
       if (!res.ok) return "network-error";
       const body = (await res.json()) as AuthResponse;
@@ -168,18 +219,22 @@ export async function apiFetch<T>(
   let lastError: unknown;
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
-      res = await fetch(`${API_URL}${path}`, {
-        ...rest,
-        signal: buildFetchSignal(callerSignal, effectiveTimeout),
-        headers: {
-          Accept: "application/json",
-          ...(init?.body && !(init.body instanceof FormData)
-            ? { "Content-Type": "application/json" }
-            : {}),
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-          ...init?.headers,
+      res = await networkFetch(
+        `${API_URL}${path}`,
+        {
+          ...rest,
+          signal: buildFetchSignal(callerSignal, effectiveTimeout),
+          headers: {
+            Accept: "application/json",
+            ...(init?.body && !(init.body instanceof FormData)
+              ? { "Content-Type": "application/json" }
+              : {}),
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            ...init?.headers,
+          },
         },
-      });
+        effectiveTimeout,
+      );
       break;
     } catch (error: unknown) {
       lastError = error;

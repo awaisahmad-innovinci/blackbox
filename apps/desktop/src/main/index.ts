@@ -53,6 +53,7 @@ import {
   reopenLocalDb,
   wipeLocalDb,
 } from "./db";
+import { registerApiBridgeIpc, logRendererApiNetErrors } from "./api-bridge";
 import { startSilentUpdates } from "./silent-update";
 import {
   completeSaleReturnStandaloneLocal,
@@ -1469,6 +1470,8 @@ if (gotSingleInstanceLock) app.whenReady().then(() => {
   }
 
   registerIpc();
+  registerApiBridgeIpc();
+  logRendererApiNetErrors();
   createWindow();
   startSilentUpdates();
 
