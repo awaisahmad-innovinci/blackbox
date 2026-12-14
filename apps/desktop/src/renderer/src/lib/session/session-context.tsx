@@ -12,9 +12,11 @@ import {
   desktopLogin,
   desktopLogout,
   fetchCurrentDevice,
+  fetchCurrentUser,
   restoreDesktopSession,
   type CurrentDevice,
 } from "@renderer/lib/api/auth";
+import { ApiError, isNetworkError } from "@renderer/lib/api/client";
 import {
   awaitFirstTrustBootstrap,
   startForcedFullSync,
@@ -83,6 +85,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [signingOut, setSigningOut] = useState(false);
   const mounted = useRef(true);
   const offlineRef = useRef(false);
+  const deviceStateRef = useRef<DeviceState>("unknown");
   const holdingRef = useRef(false);
   const wipedRef = useRef(false);
   const restoreRef = useRef<Promise<void> | null>(null);
@@ -92,6 +95,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const needsInitialBootstrapRef = useRef(false);
   const initialBootstrapRef = useRef<Promise<void> | null>(null);
   offlineRef.current = offline;
+  deviceStateRef.current = deviceState;
 
   const applyDeviceState = useCallback((next: DeviceState) => {
     if (holdingRef.current || next === "revoked") {
@@ -239,12 +243,31 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       const device = await fetchCurrentDevice();
       if (epoch !== deviceEpoch.current) return;
+      if (offlineRef.current && mounted.current) {
+        setOffline(false);
+        void fetchCurrentUser()
+          .then((freshUser) => {
+            if (!mounted.current) return;
+            writeCachedUser(freshUser);
+            setUser(freshUser);
+            void refreshSupervisorTotpCache();
+          })
+          .catch(() => undefined);
+      }
       await applyRemoteDevice(device);
     } catch (error: unknown) {
       if (epoch !== deviceEpoch.current) return;
       if (isDeviceRevokedMessage(error)) {
         await wipeLocalData();
         if (mounted.current) applyDeviceState("revoked");
+        return;
+      }
+      const isTransient =
+        isNetworkError(error) ||
+        (error instanceof ApiError && error.status >= 500);
+      if (isTransient && deviceStateRef.current === "trusted") {
+        // Keep the device trusted across transient network/API blips so auto-sync
+        // continues backing off and retrying instead of shutting down.
         return;
       }
       if (!holdingRef.current && mounted.current) applyDeviceState("unknown");
@@ -336,9 +359,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => stopAutoSync();
   }, [status, deviceState, deviceLocked]);
 
-  // Trust and revoke happen in the web admin, so keep checking while signed in.
+  // Trust and revoke happen in the web admin, and offline startups must recover
+  // automatically once the API becomes reachable, so keep polling while signed in.
   useEffect(() => {
-    if (status !== "signed-in" || offline) return;
+    if (status !== "signed-in") return;
     const timer = setInterval(() => {
       void refreshDeviceState();
     }, DEVICE_POLL_MS);
@@ -352,7 +376,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("online", onFocus);
     };
-  }, [status, offline, refreshDeviceState]);
+  }, [status, refreshDeviceState]);
 
   const signIn = useCallback(
     async (identifier: string, password: string) => {

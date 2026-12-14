@@ -36,7 +36,7 @@ import {
   type DraftOutReturnLine,
 } from "./AddInventoryOutReturnItemDialog";
 import { draftLinesFromInventoryOut } from "./out-return-prefill";
-import { useNotifyError, useNotifySuccess } from "@blackbox/ui/notify";
+import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 type DraftLine = DraftOutReturnLine;
 
@@ -64,8 +64,6 @@ export function InventoryOutReturnFormPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useNotifyError(error);
-  const [success, setSuccess] = useState<InventoryOutReturnDetail | null>(null);
-  useNotifySuccess(success ? "Stock returned in." : null);
   const [prefillApplied, setPrefillApplied] = useState(false);
 
   useEffect(() => {
@@ -258,7 +256,11 @@ export function InventoryOutReturnFormPage() {
           );
         }
         void syncNow();
-        setSuccess(detail);
+        notify.success("Stock returned in.");
+        navigate(`/inventory/out-returns/${detail.id}`, {
+          replace: true,
+          state: { detail },
+        });
         return;
       }
 
@@ -283,7 +285,11 @@ export function InventoryOutReturnFormPage() {
       } catch {
         /* optional cache */
       }
-      setSuccess(detail);
+      notify.success("Stock returned in.");
+      navigate(`/inventory/out-returns/${detail.id}`, {
+        replace: true,
+        state: { detail },
+      });
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to post return"));
     } finally {
@@ -292,40 +298,19 @@ export function InventoryOutReturnFormPage() {
   }
 
   usePageKeyboard({
-    enabled: !success,
+    enabled: true,
     onSave: () => {
       if (!saving && lines.length > 0) void onConfirm();
     },
     onScan: () => {
-      if (!warehouseId || itemOpen || scanBusy || success) return;
+      if (!warehouseId || itemOpen || scanBusy) return;
       setScanOpen(true);
     },
     onAddItem: () => {
-      if (!warehouseId || success) return;
+      if (!warehouseId) return;
       setItemOpen(true);
     },
   });
-
-  if (success) {
-    return (
-      <div className="space-y-4">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {success.returnNumber}
-        </h1>
-        <p className="text-muted-foreground text-sm">
-          Return posted · {success.status}
-        </p>
-        <div className="flex gap-2">
-          <Button onClick={() => navigate(`/inventory/out-returns/${success.id}`)}>
-            View
-          </Button>
-          <Button variant="ghost" onClick={() => navigate("/inventory/out-returns")}>
-            Back to list
-          </Button>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-6">

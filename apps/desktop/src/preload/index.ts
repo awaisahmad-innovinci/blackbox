@@ -100,6 +100,24 @@ contextBridge.exposeInMainWorld("blackbox", {
     silent?: boolean;
   }) =>
     ipcRenderer.invoke("print:page", options) as Promise<boolean>,
+  api: {
+    request: (request: {
+      url: string;
+      method: string;
+      headers: Record<string, string>;
+      body?: string;
+      timeoutMs: number;
+    }) =>
+      ipcRenderer.invoke("api:request", request) as Promise<
+        | { networkError: string }
+        | {
+            status: number;
+            statusText: string;
+            headers: Record<string, string>;
+            body: string;
+          }
+      >,
+  },
   localDb: {
     getStatus: () =>
       ipcRenderer.invoke("localDb:getStatus") as Promise<LocalDbStatus>,

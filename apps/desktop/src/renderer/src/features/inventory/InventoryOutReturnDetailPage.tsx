@@ -1,16 +1,24 @@
 import { useEffect, useState } from "react";
 import { formatMoney } from "@blackbox/shared";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import type { InventoryOutReturnDetail } from "@blackbox/shared";
 import { DetailHeader } from "@renderer/components/detail-page";
 import { ListTableRow } from "@renderer/components/list-table-row";
+import { PrintButton } from "@renderer/components/print-button";
+import { PrintDocument } from "@renderer/components/print-document";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { loadInventoryOutReturn } from "@renderer/lib/local-db/entity-source";
 import { useNotifyError } from "@blackbox/ui/notify";
 
 export function InventoryOutReturnDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const [detail, setDetail] = useState<InventoryOutReturnDetail | null>(null);
+  const location = useLocation();
+  const seeded = (
+    location.state as { detail?: InventoryOutReturnDetail } | null
+  )?.detail;
+  const [detail, setDetail] = useState<InventoryOutReturnDetail | null>(
+    seeded ?? null,
+  );
   const [error, setError] = useState<string | null>(null);
   useNotifyError(error);
 
@@ -25,14 +33,14 @@ export function InventoryOutReturnDetailPage() {
         }
       })
       .catch((err: unknown) => {
-        if (!cancelled) {
+        if (!cancelled && !seeded) {
           setError(getApiErrorMessage(err, "Failed to load return"));
         }
       });
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, seeded]);
 
   if (error && !detail) {
     return (
@@ -51,13 +59,16 @@ export function InventoryOutReturnDetailPage() {
 
   return (
     <div className="bb-detail">
+    <PrintDocument title="Inventory out return">
       <DetailHeader
         backTo="/inventory/out-returns"
         backLabel="out returns"
         title={detail.returnNumber}
         status={detail.status}
         subtitle="Inventory out return"
-      />
+      >
+        <PrintButton />
+      </DetailHeader>
 
       <section className="bb-panel">
       <h2>Overview</h2>
@@ -107,6 +118,7 @@ export function InventoryOutReturnDetailPage() {
         </table>
       </div>
       </section>
+    </PrintDocument>
     </div>
   );
 }

@@ -58,7 +58,7 @@ import {
   formatReturnableAvailable,
   returnLineTotalFromPcs,
 } from "./vendor-return-line";
-import { useNotifyError, useNotifySuccess } from "@blackbox/ui/notify";
+import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 function todayIso(): string {
   return businessDateIso();
@@ -84,8 +84,6 @@ export function VendorReturnFormPage() {
   const [error, setError] = useState<string | null>(null);
   useNotifyError(error);
   const [saving, setSaving] = useState(false);
-  const [success, setSuccess] = useState<VendorReturnDetail | null>(null);
-  useNotifySuccess(success ? "Vendor return saved." : null);
   const [vendorPickOpen, setVendorPickOpen] = useState(false);
   const [vendorPickCandidates, setVendorPickCandidates] = useState<
     VendorReturnScanCandidate[]
@@ -416,7 +414,11 @@ export function VendorReturnFormPage() {
           );
         }
         void syncNow();
-        setSuccess(detail);
+        notify.success("Vendor return saved.");
+        navigate(`/inventory/returns/${detail.id}`, {
+          replace: true,
+          state: { detail },
+        });
         return;
       }
 
@@ -438,7 +440,11 @@ export function VendorReturnFormPage() {
       } catch {
         /* optional cache */
       }
-      setSuccess(detail);
+      notify.success("Vendor return saved.");
+      navigate(`/inventory/returns/${detail.id}`, {
+        replace: true,
+        state: { detail },
+      });
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to post vendor return"));
     } finally {
@@ -447,48 +453,19 @@ export function VendorReturnFormPage() {
   }
 
   usePageKeyboard({
-    enabled: !success,
+    enabled: true,
     onSave: () => {
       if (!saving) void onConfirm();
     },
     onScan: () => {
-      if (!warehouseId || itemOpen || scanBusy || success || vendorPickOpen) return;
+      if (!warehouseId || itemOpen || scanBusy || vendorPickOpen) return;
       setScanOpen(true);
     },
     onAddItem: () => {
-      if (!vendorId || !warehouseId || success) return;
+      if (!vendorId || !warehouseId) return;
       setItemOpen(true);
     },
   });
-
-  if (success) {
-    return (
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Return Posted
-          </h1>
-          <p className="text-muted-foreground mt-1 text-sm">
-            {success.returnNumber} · Stock removed at purchase cost
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          <Button
-            onClick={() =>
-              navigate(`/inventory/returns/${success.id}`, {
-                state: { detail: success },
-              })
-            }
-          >
-            View return
-          </Button>
-          <Button variant="outline" onClick={() => navigate("/inventory/returns")}>
-            Back to list
-          </Button>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="space-y-6">
@@ -564,7 +541,7 @@ export function VendorReturnFormPage() {
               type="button"
               variant="outline"
               disabled={
-                !warehouseId || itemOpen || scanBusy || Boolean(success) || vendorPickOpen
+                !warehouseId || itemOpen || scanBusy || vendorPickOpen
               }
               onClick={() => setScanOpen(true)}
             >

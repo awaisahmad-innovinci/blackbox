@@ -1,5 +1,9 @@
 import { useSyncExternalStore } from "react";
-import { getApiErrorMessage } from "@renderer/lib/api/client";
+import {
+  getApiErrorMessage,
+  isNetworkError,
+  isTimeoutError,
+} from "@renderer/lib/api/client";
 import { runIncrementalSync } from "@renderer/lib/api/sync";
 import { refreshSupervisorTotpCache } from "@renderer/lib/api/totp";
 import { flushPendingFbrSales } from "@renderer/lib/sales/flush-pending-fbr";
@@ -87,12 +91,14 @@ export async function syncNow(): Promise<boolean> {
     await flushPendingFbrSales();
     return true;
   } catch (error: unknown) {
-    const offline = error instanceof TypeError;
+    const offline = isNetworkError(error);
     setState({
       offline,
-      lastError: offline
-        ? "Offline — changes are queued locally."
-        : getApiErrorMessage(error, "Sync failed"),
+      lastError: isTimeoutError(error)
+        ? "Slow connection — sync timed out and will retry automatically."
+        : offline
+          ? "Offline — changes are queued locally."
+          : getApiErrorMessage(error, "Sync failed"),
     });
     return false;
   } finally {
