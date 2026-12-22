@@ -51,8 +51,8 @@ import {
   escapeLike,
   businessDayStartUtc,
   businessPeriodBounds,
-  DEMO_STORE_TENANT_ID,
 } from "@blackbox/shared";
+import { DEMO_STORE_TENANT_ID } from "./current-tenant";
 import { getLocalDb } from "./index";
 import { countHeldBillsForCashierLocal } from "./sales-local";
 import {

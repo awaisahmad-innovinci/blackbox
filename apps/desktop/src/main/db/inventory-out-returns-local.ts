@@ -1,5 +1,5 @@
 import type { InventoryOutReturnDetail } from "@blackbox/shared";
-import { DEMO_STORE_TENANT_ID } from "@blackbox/shared";
+import { DEMO_STORE_TENANT_ID } from "./current-tenant";
 import { getLocalDb } from "./index";
 
 export function upsertInventoryOutReturnLocal(detail: InventoryOutReturnDetail): void {

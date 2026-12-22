@@ -4,7 +4,7 @@ import type {
   UnitListItem,
   VendorGroup,
 } from "@blackbox/shared";
-import { DEMO_STORE_TENANT_ID } from "@blackbox/shared";
+import { DEMO_STORE_TENANT_ID } from "./current-tenant";
 import { getLocalDb } from "./index";
 
 function nowIso(): string {

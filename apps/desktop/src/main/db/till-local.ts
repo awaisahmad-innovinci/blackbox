@@ -9,7 +9,6 @@ import type {
 } from "@blackbox/shared";
 import {
   computeTillDenominationTotal,
-  DEMO_STORE_TENANT_ID,
   emptyTillNotes,
   formatTillName,
   streamForEntity,
@@ -23,6 +22,7 @@ import {
   validateTillOpeningBalance,
   validateTillOpeningBalanceAmount,
 } from "@blackbox/shared";
+import { DEMO_STORE_TENANT_ID } from "./current-tenant";
 import {
   countHeldBillsForCashierLocal,
   openCartHasProductsLocal,

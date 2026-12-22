@@ -1,5 +1,8 @@
 import type { SaleDetail } from "@blackbox/shared";
-import { asFbrInvoiceStatus, DEMO_STORE_TENANT_ID } from "@blackbox/shared";
+import {
+  asFbrInvoiceStatus,
+} from "@blackbox/shared";
+import { DEMO_STORE_TENANT_ID } from "./current-tenant";
 import type Database from "better-sqlite3";
 import { applyInventoryOutBalanceDeltaLocal, getInventoryOutBalanceQtyLocal } from "./inventory-out-balance-local";
 import { getLocalDb } from "./index";

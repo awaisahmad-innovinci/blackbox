@@ -1,5 +1,4 @@
 import {
-  DEMO_STORE_TENANT_ID,
   businessDayStartUtc,
   applyTaxReportCollectedTaxKind,
   applyTaxReportPaidTaxKind,
@@ -8,6 +7,7 @@ import {
   type TaxReportPaidToVendors,
   type TaxReportSummary,
 } from "@blackbox/shared";
+import { DEMO_STORE_TENANT_ID } from "./current-tenant";
 import { getLocalDb } from "./index";
 
 function round4(n: number): number {

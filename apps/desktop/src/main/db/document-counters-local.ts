@@ -3,8 +3,8 @@ import {
   businessInitials,
   documentNumberPrefix,
   maxSequentialSuffix,
-  DEMO_STORE_TENANT_ID,
 } from "@blackbox/shared";
+import { DEMO_STORE_TENANT_ID } from "./current-tenant";
 import type Database from "better-sqlite3";
 import { getLocalDb } from "./index";
 import { readIdentity } from "./identity";

@@ -1,5 +1,4 @@
 import {
-  DEMO_STORE_TENANT_ID,
   businessPeriodBounds,
   expenseExceedsDrawer,
   expenseOverDrawerMessage,
@@ -16,6 +15,7 @@ import {
   type ManagerDrawerBalance,
   type PendingOwnerPaymentRow,
 } from "@blackbox/shared";
+import { DEMO_STORE_TENANT_ID } from "./current-tenant";
 import { getLocalDb } from "./index";
 
 function roundMoney(value: number): number {

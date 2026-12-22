@@ -1,5 +1,5 @@
 import type { SaleReturnDetail, SaleReturnLookupSummary } from "@blackbox/shared";
-import { DEMO_STORE_TENANT_ID } from "@blackbox/shared";
+import { DEMO_STORE_TENANT_ID } from "./current-tenant";
 import type Database from "better-sqlite3";
 import { getSaleReturnLocal } from "./entity-get-local";
 import { applyInventoryOutBalanceDeltaLocal } from "./inventory-out-balance-local";

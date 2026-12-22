@@ -43,9 +43,9 @@ import type {
 import {
   asFbrInvoiceStatus,
   businessDateIso,
-  DEMO_STORE_TENANT_ID,
   escapeLike,
 } from "@blackbox/shared";
+import { DEMO_STORE_TENANT_ID } from "./current-tenant";
 import { getLocalDb } from "./index";
 import {
   findBarcodeMatchLocal,

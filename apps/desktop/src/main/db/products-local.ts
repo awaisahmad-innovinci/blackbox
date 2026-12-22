@@ -1,6 +1,6 @@
 import type { ProductDetail, ProductSkuDetail } from "@blackbox/shared";
 import { FBR_STANDARD_SALE_TYPE } from "@blackbox/shared";
-import { DEMO_STORE_TENANT_ID } from "@blackbox/shared";
+import { DEMO_STORE_TENANT_ID } from "./current-tenant";
 import { getLocalDb } from "./index";
 import { syncVendorSkusPurchaseFromProductSkuLocal } from "./vendors-local";
 

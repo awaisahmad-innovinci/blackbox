@@ -1,9 +1,9 @@
 import type { SkuDetail, WarehouseStockRow } from "@blackbox/shared";
 import {
-  DEMO_STORE_TENANT_ID,
   roundMoney4,
   weightedAvgUnitCost,
 } from "@blackbox/shared";
+import { DEMO_STORE_TENANT_ID } from "./current-tenant";
 import { getLocalDb } from "./index";
 import { getSkuLocal } from "./entity-get-local";
 

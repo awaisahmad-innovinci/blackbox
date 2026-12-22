@@ -1,6 +1,12 @@
 import Database from "better-sqlite3";
-import { rmSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { app } from "electron";
 import { sqlitePathFor, readIdentity } from "./identity";
+import {
+  LEGACY_DEMO_STORE_TENANT_ID,
+  syncCurrentTenantFromIdentity,
+} from "./current-tenant";
 import { runLocalMigrations } from "./migrations";
 import { resetStalePushing } from "./outbox-local";
 
@@ -8,13 +14,16 @@ export const WIPED_DB_MESSAGE =
   "Local data was erased because this device is not trusted";
 
 const LOCAL_DB_NOT_INITIALIZED = "Local SQLite database is not initialized";
+const DEVICE_IDENTITY_NOT_BOUND = "Device identity is not bound";
 
 export function isLocalDbUnavailable(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
   return (
     msg === WIPED_DB_MESSAGE ||
     msg === LOCAL_DB_NOT_INITIALIZED ||
-    msg.includes("Local data was erased")
+    msg === DEVICE_IDENTITY_NOT_BOUND ||
+    msg.includes("Local data was erased") ||
+    msg.includes("Device identity is not bound")
   );
 }
 
@@ -57,7 +66,6 @@ function sleepMs(ms: number): void {
   }
 }
 
-
 function openLocalDbConnection(path: string): Database.Database {
   const conn = new Database(path);
   conn.pragma("busy_timeout = 5000");
@@ -66,10 +74,58 @@ function openLocalDbConnection(path: string): Database.Database {
   return conn;
 }
 
+/** Drop the pre-auth legacy SQLite file; data now lives under tenants/<id>/devices/. */
+function removeLegacyRootSqlite(): void {
+  const root = join(app.getPath("userData"), "blackbox-local.sqlite");
+  for (const file of [root, `${root}-wal`, `${root}-shm`]) {
+    if (!existsSync(file)) continue;
+    try {
+      rmSync(file, { force: true });
+    } catch {
+      /* already gone */
+    }
+  }
+}
+
+/**
+ * One-shot: rows written under the old hard-coded demo tenant become visible
+ * under the bound tenant without wiping local / pending outbox data.
+ */
+function retagLegacyDemoTenantRows(
+  conn: Database.Database,
+  tenantId: string,
+): void {
+  if (tenantId === LEGACY_DEMO_STORE_TENANT_ID) return;
+
+  const tables = conn
+    .prepare(
+      `select name from sqlite_master
+       where type = 'table' and name not like 'sqlite_%'`,
+    )
+    .all() as Array<{ name: string }>;
+
+  const run = conn.transaction(() => {
+    for (const { name } of tables) {
+      const cols = conn.prepare(`pragma table_info(${JSON.stringify(name)})`).all() as Array<{
+        name: string;
+      }>;
+      if (!cols.some((c) => c.name === "tenant_id")) continue;
+      conn
+        .prepare(
+          `update ${name} set tenant_id = ? where tenant_id = ?`,
+        )
+        .run(tenantId, LEGACY_DEMO_STORE_TENANT_ID);
+    }
+  });
+  run();
+}
+
 export function getLocalDb(): Database.Database {
   if (holdClosed) {
     throw new Error(WIPED_DB_MESSAGE);
   }
+  // Keep the live DEMO_STORE_TENANT_ID binding aligned with identity on every access.
+  syncCurrentTenantFromIdentity();
   if (db) return db;
 
   if (!lazyRecoveryAttempted && readIdentity()) {
@@ -81,7 +137,7 @@ export function getLocalDb(): Database.Database {
     }
   }
 
-  throw new Error("Local SQLite database is not initialized");
+  throw new Error(LOCAL_DB_NOT_INITIALIZED);
 }
 
 /** Open (or create) the local warehouse DB and apply migrations. */
@@ -89,9 +145,21 @@ export function initLocalDb(): Database.Database {
   if (holdClosed) {
     throw new Error(WIPED_DB_MESSAGE);
   }
-  if (db) return db;
+  if (db) {
+    syncCurrentTenantFromIdentity();
+    return db;
+  }
 
-  const path = sqlitePathFor(readIdentity());
+  removeLegacyRootSqlite();
+
+  const identity = readIdentity();
+  if (!identity?.tenantId?.trim() || !identity.deviceId?.trim()) {
+    initError = DEVICE_IDENTITY_NOT_BOUND;
+    throw new Error(DEVICE_IDENTITY_NOT_BOUND);
+  }
+
+  const tenantId = syncCurrentTenantFromIdentity();
+  const path = sqlitePathFor(identity);
   dbPath = path;
 
   let lastErr: unknown;
@@ -100,6 +168,11 @@ export function initLocalDb(): Database.Database {
     try {
       conn = openLocalDbConnection(path);
       runLocalMigrations(conn);
+      try {
+        retagLegacyDemoTenantRows(conn, tenantId);
+      } catch (err) {
+        console.warn("[localDb] legacy tenant retag skipped during init:", err);
+      }
       try {
         resetStalePushing(conn);
       } catch (err) {
@@ -135,7 +208,7 @@ export function getLocalDbStatus(): LocalDbStatus {
     return {
       connected: false,
       path: dbPath,
-      error: initError ?? "Local SQLite database is not initialized",
+      error: initError ?? LOCAL_DB_NOT_INITIALIZED,
     };
   }
 

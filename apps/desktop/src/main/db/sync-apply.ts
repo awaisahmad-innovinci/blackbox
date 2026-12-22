@@ -22,9 +22,9 @@ import type {
 import {
   asFbrInvoiceStatus,
   businessDateIso,
-  DEMO_STORE_TENANT_ID,
   inventoryMovementAffectsWarehouseStock,
 } from "@blackbox/shared";
+import { DEMO_STORE_TENANT_ID } from "./current-tenant";
 import { getLocalDb } from "./index";
 import { readIdentity } from "./identity";
 import {

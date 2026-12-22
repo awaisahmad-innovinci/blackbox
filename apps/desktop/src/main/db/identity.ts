@@ -67,7 +67,15 @@ export function readIdentity(): DeviceIdentity | null {
   const path = join(dir(), FILE);
   if (!existsSync(path)) return null;
   try {
-    return JSON.parse(readFileSync(path, "utf8")) as DeviceIdentity;
+    const parsed = JSON.parse(readFileSync(path, "utf8")) as Partial<DeviceIdentity>;
+    const tenantId = parsed.tenantId?.trim();
+    const deviceId = parsed.deviceId?.trim();
+    if (!tenantId || !deviceId) return null;
+    return {
+      tenantId,
+      deviceId,
+      instanceId: parsed.instanceId?.trim() || "",
+    };
   } catch {
     return null;
   }
@@ -85,7 +93,9 @@ export function clearIdentity(): void {
 
 export function sqlitePathFor(identity: DeviceIdentity | null): string {
   const root = app.getPath("userData");
-  if (!identity) return join(root, "blackbox-local.sqlite");
+  if (!identity?.tenantId || !identity.deviceId) {
+    return join(root, "blackbox-local.sqlite");
+  }
   const folder = join(root, "tenants", identity.tenantId, "devices");
   mkdirSync(folder, { recursive: true });
   return join(folder, `${identity.deviceId}.sqlite`);
