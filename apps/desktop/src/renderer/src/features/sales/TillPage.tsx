@@ -12,6 +12,7 @@ import {
   validateTillCanCloseOpenCart,
   validateTillOpeningBalance,
   validateTillOpeningBalanceAmount,
+  normalizeTillWithdrawalReason,
 } from "@blackbox/shared";
 import { Button } from "@blackbox/ui/button";
 import { Lock, Minus, Plus, Undo2 } from "lucide-react";
@@ -24,6 +25,7 @@ import {
 } from "@blackbox/ui/dialog";
 import { Input } from "@blackbox/ui/input";
 import { Label } from "@blackbox/ui/label";
+import { Textarea } from "@blackbox/ui/textarea";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { tillsApi } from "@renderer/lib/api/tills";
 import {
@@ -92,6 +94,7 @@ export function TillPage() {
     | null
   >(null);
   const [managerForm, setManagerForm] = useState(createEmptyTillFormState());
+  const [withdrawReason, setWithdrawReason] = useState("");
   const [collectDialogOpen, setCollectDialogOpen] = useState(false);
   const [injectDialog, setInjectDialog] = useState<{
     tillId: string;
@@ -322,7 +325,10 @@ export function TillPage() {
           id: managerDialog.tillId,
           managerId: user.id,
           managerName: user.fullName?.trim() || user.username,
-          body: managerForm.notes,
+          body: {
+            ...managerForm.notes,
+            reason: normalizeTillWithdrawalReason(withdrawReason),
+          },
         });
       } else {
         const balance = Number(managerForm.openingBalance);
@@ -338,6 +344,7 @@ export function TillPage() {
       }
       setManagerDialog(null);
       setManagerForm(createEmptyTillFormState());
+      setWithdrawReason("");
       await refresh();
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Till action failed"));
@@ -768,6 +775,7 @@ export function TillPage() {
                               onClick={() => {
                                 setManagerDialog({ kind: "withdraw", tillId: row.id });
                                 setManagerForm(createEmptyTillFormState());
+                                setWithdrawReason("");
                               }}
                             >
                               Withdraw
@@ -799,7 +807,10 @@ export function TillPage() {
       <Dialog
         open={managerDialog != null}
         onOpenChange={(open) => {
-          if (!open) setManagerDialog(null);
+          if (!open) {
+            setManagerDialog(null);
+            setWithdrawReason("");
+          }
         }}
       >
         <DialogContent className="max-w-2xl">
@@ -830,6 +841,19 @@ export function TillPage() {
             }
             disabled={busy || managerDialog?.kind !== "reopen"}
           />
+          {managerDialog?.kind === "withdraw" ? (
+            <div className="space-y-2">
+              <Label htmlFor="tillWithdrawReason">Reason (optional)</Label>
+              <Textarea
+                id="tillWithdrawReason"
+                value={withdrawReason}
+                disabled={busy}
+                onChange={(event) => setWithdrawReason(event.target.value)}
+                placeholder="Why is this cash being withdrawn?"
+                rows={3}
+              />
+            </div>
+          ) : null}
           <DialogFooter>
             <Button
               variant="outline"

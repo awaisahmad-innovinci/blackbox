@@ -1675,6 +1675,46 @@ where units_per_purchase_unit > 0;
       );
     },
   },
+  {
+    id: "054_till_withdrawal_reason",
+    sql: `-- column added in after()`,
+    after: (db) => {
+      const cols = (
+        db.prepare("pragma table_info(till_withdrawals)").all() as {
+          name: string;
+        }[]
+      ).map((column) => column.name);
+      if (cols.length === 0) return;
+      if (!cols.includes("reason")) {
+        db.exec(`alter table till_withdrawals add column reason text`);
+      }
+    },
+  },
+  {
+    id: "055_inventory_adjustments",
+    sql: `
+create table if not exists inventory_adjustments (
+  id text primary key,
+  tenant_id text not null,
+  warehouse_id text not null,
+  product_sku_id text not null,
+  location text not null,
+  quantity real not null,
+  reason text not null,
+  created_by_user_id text,
+  approved_by_user_id text,
+  created_at text not null,
+  sync_status text not null default 'synced',
+  server_updated_at text
+);
+create index if not exists inventory_adjustments_tenant_id_idx
+  on inventory_adjustments (tenant_id);
+create index if not exists inventory_adjustments_product_sku_id_idx
+  on inventory_adjustments (product_sku_id);
+create index if not exists inventory_adjustments_warehouse_id_idx
+  on inventory_adjustments (warehouse_id);
+`,
+  },
 ];
 
 export function runLocalMigrations(db: Database.Database): void {

@@ -1,18 +1,25 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
 import { escapeLike } from "@blackbox/shared";
 import { InjectRepository } from "@nestjs/typeorm";
 import type {
+  CreateInventoryAdjustmentRequest,
   EntityStatus,
+  InventoryAdjustmentDetail,
   OpeningStockRequest,
   SkuBarcodeLookupResult,
   SkuDetail,
   SkuSearchResult,
   WarehouseStockRow,
+} from "@blackbox/shared";
+import {
+  INVENTORY_ADJUSTMENT_LOCATION_LABELS,
+  INVENTORY_ADJUSTMENT_REASON_LABELS,
 } from "@blackbox/shared";
 import {
   costWithGst,
@@ -29,6 +36,7 @@ import {
   InventoryStock,
   ProductSku,
   Unit,
+  User,
   VendorSku,
   Warehouse,
 } from "../../db/entities";
@@ -37,6 +45,14 @@ import { FixedTenantContext } from "../common/fixed-tenant.context";
 import { getInventoryOutBalanceQty } from "../inventory-out/inventory-out-balance";
 import { UpdateProductSkuDto } from "../products/dto/product.dto";
 import { SkuBarcodesService } from "./sku-barcodes.service";
+import { ActivityLogService } from "../../activity-log/activity-log.service";
+import { TotpService } from "../../auth/totp/totp.service";
+import { getRequestTenant } from "../../common/request-tenant";
+import {
+  applyInventoryAdjustment,
+  toInventoryAdjustmentDetail,
+} from "../inventory-adjustments/inventory-adjustment-apply";
+import { randomUUID } from "node:crypto";
 
 function toNum(value: string | null | undefined, fallback = 0): number {
   if (value == null || value === "") return fallback;
@@ -67,6 +83,8 @@ export class SkusService {
     private readonly vendorSkus: Repository<VendorSku>,
     private readonly skuBarcodes: SkuBarcodesService,
     private readonly dataSource: DataSource,
+    private readonly totp: TotpService,
+    private readonly activityLog: ActivityLogService,
   ) {}
 
   async search(
@@ -116,6 +134,9 @@ export class SkusService {
         sku: sku.sku,
         barcode: sku.barcode,
         hsCode: sku.hsCode,
+        unitsPerPurchaseUnit: toNum(sku.unitsPerPurchaseUnit, 1),
+        sellingPrice: toNum(sku.sellingPrice),
+        sellingPricePerPurchaseUnit: toNumOrNull(sku.sellingPricePerPurchaseUnit),
       }));
     }
 
@@ -139,6 +160,9 @@ export class SkusService {
       costPrice: toNum(sku.costPrice),
       gstPercent: toNum(sku.gstPercent),
       hsCode: sku.hsCode,
+      unitsPerPurchaseUnit: toNum(sku.unitsPerPurchaseUnit, 1),
+      sellingPrice: toNum(sku.sellingPrice),
+      sellingPricePerPurchaseUnit: toNumOrNull(sku.sellingPricePerPurchaseUnit),
     }));
   }
 
@@ -364,25 +388,103 @@ export class SkusService {
     const sku = await this.skus.findOne({ where: { id, tenantId } });
     if (!sku) throw new NotFoundException("SKU not found");
 
-    const rows = await this.stock
-      .createQueryBuilder("st")
-      .innerJoinAndSelect("st.productSku", "s")
-      .innerJoinAndSelect("st.warehouse", "w")
-      .where("st.tenant_id = :tenantId", { tenantId })
-      .andWhere("st.product_sku_id = :id", { id })
-      .orderBy("w.name", "ASC")
-      .getMany();
+    const rows = (await this.dataSource.query(
+      `select
+         keys.warehouse_id as "warehouseId",
+         w.name as "warehouseName",
+         keys.product_sku_id as "productSkuId",
+         s.sku as sku,
+         s.variant_name as "variantName",
+         coalesce(st.quantity_on_hand, 0) as "quantityOnHand",
+         coalesce(st.quantity_reserved, 0) as "quantityReserved",
+         coalesce(st.quantity_available, 0) as "quantityAvailable",
+         coalesce(out.quantity, 0) as "floorQuantity"
+       from (
+         select st.warehouse_id, st.product_sku_id
+         from inventory_stock st
+         where st.product_sku_id = $1 and st.tenant_id = $2
+         union
+         select out.warehouse_id, out.product_sku_id
+         from inventory_out_items out
+         where out.product_sku_id = $1 and out.tenant_id = $2 and out.quantity <> 0
+       ) keys
+       inner join product_skus s
+         on s.id = keys.product_sku_id and s.tenant_id = $2
+       inner join warehouses w
+         on w.id = keys.warehouse_id and w.tenant_id = $2
+       left join inventory_stock st
+         on st.tenant_id = $2
+        and st.warehouse_id = keys.warehouse_id
+        and st.product_sku_id = keys.product_sku_id
+       left join inventory_out_items out
+         on out.tenant_id = $2
+        and out.warehouse_id = keys.warehouse_id
+        and out.product_sku_id = keys.product_sku_id
+       order by w.name asc`,
+      [id, tenantId],
+    )) as Array<Record<string, unknown>>;
 
-    return rows.map((st) => ({
-      warehouseId: st.warehouseId,
-      warehouseName: st.warehouse.name,
-      productSkuId: st.productSkuId,
-      sku: st.productSku.sku,
-      variantName: st.productSku.variantName,
-      quantityOnHand: toNum(st.quantityOnHand),
-      quantityReserved: toNum(st.quantityReserved),
-      quantityAvailable: toNum(st.quantityAvailable),
+    return rows.map((row) => ({
+      warehouseId: String(row.warehouseId),
+      warehouseName: String(row.warehouseName),
+      productSkuId: String(row.productSkuId),
+      sku: String(row.sku),
+      variantName: String(row.variantName ?? ""),
+      quantityOnHand: toNum(String(row.quantityOnHand ?? "")),
+      quantityReserved: toNum(String(row.quantityReserved ?? "")),
+      quantityAvailable: toNum(String(row.quantityAvailable ?? "")),
+      floorQuantity: toNum(String(row.floorQuantity ?? "")),
     }));
+  }
+
+  async adjustStock(
+    id: string,
+    input: CreateInventoryAdjustmentRequest,
+  ): Promise<InventoryAdjustmentDetail> {
+    const ctx = getRequestTenant();
+    if (!ctx?.userId) {
+      throw new ForbiddenException("Authentication required");
+    }
+    const tenantId = this.fixedTenant.tenantId;
+    const approver = await this.totp.verifyOwnerApprovalCode(
+      tenantId,
+      input.ownerCode,
+    );
+    const saved = await this.dataSource.transaction((manager) =>
+      applyInventoryAdjustment(manager, tenantId, {
+        id: randomUUID(),
+        warehouseId: input.warehouseId,
+        productSkuId: id,
+        location: input.location,
+        quantity: input.quantity,
+        reason: input.reason,
+        createdByUserId: ctx.userId,
+        approvedByUserId: approver.userId,
+        deduct: true,
+      }),
+    );
+    const detail = toInventoryAdjustmentDetail(saved);
+    const actor = await this.dataSource.getRepository(User).findOne({
+      where: { id: ctx.userId, tenantId },
+    });
+    const actorName =
+      actor?.fullName?.trim() || actor?.username || "User";
+    await this.activityLog.logFromContext({
+      tenantId,
+      eventType: "inventory.stock_adjusted",
+      actorUserId: ctx.userId,
+      supervisorUserId: approver.userId,
+      summary: `${actorName} wrote off ${detail.quantity} of ${detail.sku} from ${INVENTORY_ADJUSTMENT_LOCATION_LABELS[detail.location].toLowerCase()} as ${INVENTORY_ADJUSTMENT_REASON_LABELS[detail.reason]}`,
+      metadata: {
+        adjustmentId: detail.id,
+        productSkuId: detail.productSkuId,
+        warehouseId: detail.warehouseId,
+        location: detail.location,
+        quantity: detail.quantity,
+        reason: detail.reason,
+      },
+    });
+    return detail;
   }
 
   async addOpeningStock(

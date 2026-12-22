@@ -19,6 +19,7 @@ import type {
   VendorPaymentListQuery,
   InventoryInOutReport,
   InventoryMovementListItem,
+  InventoryAdjustmentDetail,
   InventoryOutDetail,
   InventoryOutListQuery,
   InventoryOutReturnDetail,
@@ -176,6 +177,9 @@ declare global {
         ) => Promise<{ ok: true }>;
         upsertInventoryOuts: (
           rows: InventoryOutDetail[],
+        ) => Promise<{ ok: true }>;
+        upsertInventoryAdjustments: (
+          rows: InventoryAdjustmentDetail[],
         ) => Promise<{ ok: true }>;
         upsertInventoryOutReturn: (
           detail: InventoryOutReturnDetail,
@@ -339,6 +343,7 @@ declare global {
           amount: number;
           supervisorUserId?: string;
           collectedByName?: string;
+          reason?: string | null;
         }) => Promise<TillSessionDetail>;
         closeTill: (input: {
           userId: string;

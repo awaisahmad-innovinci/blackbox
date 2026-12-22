@@ -60,6 +60,9 @@ export class TillWithdrawal {
   @Column({ type: "text", default: "full" })
   kind!: string;
 
+  @Column({ type: "text", nullable: true })
+  reason!: string | null;
+
   @CreateDateColumn({ name: "created_at", type: "timestamptz" })
   createdAt!: Date;
 

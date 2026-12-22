@@ -9,6 +9,7 @@ import type {
   GoodsReceiptDetail,
   GoodsReceiptListQuery,
   InventoryMovementListItem,
+  InventoryAdjustmentDetail,
   InventoryOutDetail,
   InventoryOutListQuery,
   InventoryOutReturnDetail,
@@ -78,6 +79,7 @@ import {
   upsertInventoryOutLocal,
   upsertInventoryOutsLocal,
 } from "./db/inventory-out-local";
+import { upsertInventoryAdjustmentsLocal } from "./db/inventory-adjustments-local";
 import {
   applyInventoryOutBalanceDeltaLocal,
   rebuildInventoryOutBalanceFromDocumentsLocal,
@@ -483,6 +485,13 @@ function registerIpc(): void {
     },
   );
   ipcMain.handle(
+    "localDb:upsertInventoryAdjustments",
+    (_event, rows: InventoryAdjustmentDetail[]) => {
+      upsertInventoryAdjustmentsLocal(rows);
+      return { ok: true as const };
+    },
+  );
+  ipcMain.handle(
     "localDb:upsertInventoryOutReturns",
     (_event, rows: InventoryOutReturnDetail[]) => {
       upsertInventoryOutReturnsLocal(rows);
@@ -728,6 +737,7 @@ function registerIpc(): void {
         amount: number;
         supervisorUserId?: string;
         collectedByName?: string;
+        reason?: string | null;
       },
     ) => collectCashByAmountLocal(input),
   );

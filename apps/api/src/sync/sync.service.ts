@@ -43,6 +43,7 @@ import {
   DeviceUser,
   GoodsReceipt,
   GoodsReceiptItem,
+  InventoryAdjustment,
   InventoryMovement,
   InventoryOut,
   InventoryOutLine,
@@ -82,6 +83,7 @@ import {
 } from "../db/entities";
 import { applyInventoryOutBalanceDelta } from "../inventory/inventory-out/inventory-out-balance";
 import { rebuildInventoryOutBalanceFromDocuments } from "../inventory/inventory-out/inventory-out-balance-rebuild";
+import { applyInventoryAdjustment } from "../inventory/inventory-adjustments/inventory-adjustment-apply";
 import type { SyncChangeInputDto, SyncPushDto } from "./dto/sync.dto";
 import {
   classifySalePush,
@@ -494,6 +496,18 @@ export class SyncService {
     }
   }
 
+  private assertInventoryAdjustmentAllowed(
+    user: TenantContext,
+    item: SyncChangeInputDto,
+  ): void {
+    if (item.entityType !== "inventory_adjustment") return;
+    if (!user.permissions.includes("inventory.adjust.write")) {
+      throw new ForbiddenException(
+        "Inventory quantity write-off requires inventory.adjust.write",
+      );
+    }
+  }
+
   private async applyPushItem(
     user: TenantContext,
     device: Device,
@@ -621,6 +635,7 @@ export class SyncService {
         }
 
         this.assertOpeningBalanceAllowed(user, item);
+        this.assertInventoryAdjustmentAllowed(user, item);
 
         let effectiveBase = item.baseEntityVersion;
         if (
@@ -768,7 +783,12 @@ export class SyncService {
           reason: String(change.payload.reason ?? ""),
         }),
       );
-      if (inventoryMovementAffectsWarehouseStock(movementType)) {
+      if (
+        inventoryMovementAffectsWarehouseStock(
+          movementType,
+          (change.payload.referenceType as string | null) ?? null,
+        )
+      ) {
         let stock = await manager.findOne(InventoryStock, {
           where: { tenantId, productSkuId: skuId, warehouseId },
         });
@@ -1081,6 +1101,23 @@ export class SyncService {
         await rebuildInventoryOutBalanceFromDocuments(manager, tenantId);
         break;
       }
+      case "inventory_adjustment": {
+        await applyInventoryAdjustment(manager, tenantId, {
+          id: change.entityId,
+          warehouseId: String(p.warehouseId ?? ""),
+          productSkuId: String(p.productSkuId ?? ""),
+          location: String(p.location ?? ""),
+          quantity: Number(p.quantity ?? 0),
+          reason: String(p.reason ?? ""),
+          createdByUserId:
+            typeof p.createdByUserId === "string" ? p.createdByUserId : null,
+          approvedByUserId:
+            typeof p.approvedByUserId === "string" ? p.approvedByUserId : null,
+          createdAt: typeof p.createdAt === "string" ? p.createdAt : null,
+          deduct: true,
+        });
+        break;
+      }
       case "sale": {
         const replay = change.saleReplayMode ?? "full";
         if (replay === "noop") {
@@ -1262,6 +1299,10 @@ export class SyncService {
       note5000: Number(p.note5000 ?? 0),
       withdrawalTotal: String(p.withdrawalTotal ?? 0),
       kind: String(p.kind ?? "full"),
+      reason:
+        typeof p.reason === "string" && p.reason.trim()
+          ? p.reason.trim()
+          : null,
     });
     await manager.save(row);
     const createdAt = p.createdAt ? new Date(String(p.createdAt)) : null;
@@ -1310,6 +1351,14 @@ export class SyncService {
       });
       if (row && row.status === "POSTED") {
         return { status: row.status };
+      }
+    }
+    if (entityType === "inventory_adjustment") {
+      const row = await manager.findOne(InventoryAdjustment, {
+        where: { id: entityId, tenantId },
+      });
+      if (row) {
+        return { id: row.id };
       }
     }
     if (entityType === "sale") {
@@ -2106,7 +2155,7 @@ export class SyncService {
             barcode: (item.barcode as string | null | undefined) ?? null,
           }),
         );
-        if (productSkuId && qty > 0 && !existing && row.status !== "COMPLETED") {
+        if (productSkuId && qty > 0 && !existing) {
           const balance = await manager.findOne(InventoryOutItem, {
             where: { tenantId, warehouseId: row.warehouseId, productSkuId },
           });

@@ -24,6 +24,18 @@ import {
 } from "@renderer/components/keyboard-hints";
 import { ListPickFocusable, ListPickRow } from "@renderer/components/list-table-row";
 
+function skuUnitSalePrice(row: SkuSearchResult): number {
+  const sellingPrice = row.sellingPrice ?? 0;
+  if (sellingPrice > 0) return sellingPrice;
+  const perBox = row.sellingPricePerPurchaseUnit;
+  const units =
+    (row.unitsPerPurchaseUnit ?? 1) > 0 ? (row.unitsPerPurchaseUnit ?? 1) : 1;
+  if (perBox != null && perBox > 0 && units > 1) {
+    return Math.round((perBox / units) * 10000) / 10000;
+  }
+  return sellingPrice;
+}
+
 export function AddSaleItemDialog({
   open,
   warehouseId,
@@ -288,36 +300,38 @@ export function AddSaleItemDialog({
                         readOnly
                       />
                     </ListPickFocusable>
-                    <span className="flex-1">
-                      <span className="font-medium">
-                        {formatSkuVariantSizeLabel({
-                          productName: r.productName,
-                          variantName: r.variantName,
-                          sizeValue: r.sizeValue,
-                          sizeUnit: r.sizeUnit,
-                        })}
+                    <span className="flex min-w-0 flex-1 items-start gap-3">
+                      <span className="min-w-0 flex-1">
+                        <span className="font-medium">
+                          {formatSkuVariantSizeLabel({
+                            productName: r.productName,
+                            variantName: r.variantName,
+                            sizeValue: r.sizeValue,
+                            sizeUnit: r.sizeUnit,
+                          })}
+                        </span>
+                        {balancePending ? (
+                          <span className="text-muted-foreground ml-2 text-xs">
+                            Checking…
+                          </span>
+                        ) : unavailable ? (
+                          <span className="text-muted-foreground ml-2 text-xs">
+                            No POS balance
+                          </span>
+                        ) : null}
+                        <span className="text-muted-foreground block">
+                          {r.sku}
+                          {r.barcode ? ` · ${r.barcode}` : ""}
+                        </span>
+                        {!balancePending && !unavailable ? (
+                          <span className="text-muted-foreground block tabular-nums">
+                            POS balance {balance.toLocaleString()}
+                          </span>
+                        ) : null}
                       </span>
-                      {balancePending ? (
-                        <span className="text-muted-foreground ml-2 text-xs">
-                          Checking…
-                        </span>
-                      ) : unavailable ? (
-                        <span className="text-muted-foreground ml-2 text-xs">
-                          No POS balance
-                        </span>
-                      ) : null}
-                      <span className="text-muted-foreground block">
-                        {r.sku}
-                        {r.barcode ? ` · ${r.barcode}` : ""}
+                      <span className="shrink-0 text-right text-base font-semibold tabular-nums">
+                       price : {formatMoney(skuUnitSalePrice(r))}
                       </span>
-                      {!balancePending && !unavailable ? (
-                        <span className="text-muted-foreground block tabular-nums">
-                          POS balance {balance.toLocaleString()}
-                          {(r.sellingPrice ?? 0) > 0
-                            ? ` · Price ${formatMoney((r.sellingPrice ?? 0))}`
-                            : ""}
-                        </span>
-                      ) : null}
                     </span>
                   </ListPickRow>
                 );
