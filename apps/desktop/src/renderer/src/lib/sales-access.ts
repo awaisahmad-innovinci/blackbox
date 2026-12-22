@@ -1,3 +1,4 @@
+import { reportsForPermissions } from "@blackbox/shared";
 const FULL_NAV_PREFIXES = [
   "products.",
   "inventory.",
@@ -173,6 +174,10 @@ export function isRouteAllowed(pathname: string, permissions: string[]): boolean
 
   if (pathname === "/cash-flow") {
     return showManagerDashboard(permissions);
+  }
+
+  if (pathname === "/reports") {
+    return reportsForPermissions(permissions).length > 0;
   }
 
   if (pathname === "/reports/taxes" || pathname.startsWith("/reports/")) {

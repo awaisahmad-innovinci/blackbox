@@ -138,6 +138,17 @@ export function TillPage() {
     if (!canReadTill) navigate(defaultRouteForUser(permissions), { replace: true });
   }, [canReadTill, navigate, permissions]);
 
+  // F9: cashier's own shift summary (big numbers, no typing).
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "F9" || document.querySelector("[role=dialog]")) return;
+      event.preventDefault();
+      navigate("/reports?kind=my-shift");
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [navigate]);
+
   async function refresh(): Promise<void> {
     if (!user) return;
     setLoading(true);
@@ -503,6 +514,9 @@ export function TillPage() {
               ) : null}
             </>
           ) : null}
+          <Button variant="outline" onClick={() => navigate("/reports?kind=my-shift")} title="My shift today (F9)">
+            My shift (F9)
+          </Button>
           <Button variant="outline" onClick={() => navigate("/sales/new")}>
             Back to sale
           </Button>

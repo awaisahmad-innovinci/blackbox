@@ -14,6 +14,7 @@ import { CategoryFormPage } from "./features/categories/CategoryFormPage";
 import { DashboardPage } from "./features/dashboard/DashboardPage";
 import { CashFlowPage } from "./features/cash-flow/CashFlowPage";
 import { TaxReportPage } from "./features/reports/TaxReportPage";
+import { ReportsPage } from "./features/reports/ReportsPage";
 import { InventoryInOutReportPage } from "./features/inventory/InventoryInOutReportPage";
 import { InventoryOutDetailPage } from "./features/inventory/InventoryOutDetailPage";
 import { InventoryOutListPage } from "./features/inventory/InventoryOutListPage";
@@ -184,6 +185,7 @@ function AuthenticatedApp() {
           <Route path="sales/refund-return" element={<SaleReturnRefundPage />} />
           <Route path="sales/till" element={<TillPage />} />
           <Route path="activity" element={<ActivityLogPage />} />
+          <Route path="reports" element={<ReportsPage />} />
           <Route path="reports/taxes" element={<TaxReportPage />} />
           <Route path="sales/new/:draftId" element={<SalePage />} />
           <Route path="sales/new" element={<NewSaleRoute />} />

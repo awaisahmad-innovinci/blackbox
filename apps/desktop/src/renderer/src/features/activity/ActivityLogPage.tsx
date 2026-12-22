@@ -1,3 +1,4 @@
+import { ExportCsvButton } from "@renderer/components/export-csv-button";
 import { useCallback, useEffect, useState } from "react";
 import type {
   ActivityLogEventType,
@@ -67,11 +68,33 @@ export function ActivityLogPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Activity log</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          POS actions that required manager approval or till events
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Activity log</h1>
+          <p className="text-muted-foreground mt-1 text-sm">
+            POS actions that required manager approval or till events
+          </p>
+        </div>
+        <ExportCsvButton
+          name="activity-log"
+          columns={[
+            { key: "createdAt", label: "Time" },
+            { key: "eventType", label: "Event" },
+            { key: "actorName", label: "By" },
+            { key: "supervisorName", label: "Approved by" },
+            { key: "subjectName", label: "For" },
+            { key: "summary", label: "Summary" },
+          ]}
+          load={(page, pageSize) =>
+            loadActivityLogs({
+              page,
+              pageSize,
+              dateFrom: dateFrom || undefined,
+              dateTo: dateTo || undefined,
+              eventType: eventType || undefined,
+            })
+          }
+        />
       </div>
 
       <div className="grid gap-4 sm:grid-cols-4">

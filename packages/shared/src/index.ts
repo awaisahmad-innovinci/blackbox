@@ -680,3 +680,25 @@ export {
 export function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, "\\$&");
 }
+export {
+  REPORT_KINDS,
+  REPORT_DEFS,
+  COST_MISSING,
+  reportsForPermissions,
+  canViewReport,
+  resolveReportPeriod,
+  toCsv,
+  reportCsvFilename,
+} from "./reports";
+export type {
+  ReportKind,
+  ReportGroup,
+  ReportDef,
+  ReportCell,
+  ReportColumn,
+  ReportColumnType,
+  ReportRow,
+  ReportResult,
+  ReportQuery,
+  ReportPeriodPreset,
+} from "./reports";

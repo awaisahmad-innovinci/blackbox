@@ -76,6 +76,8 @@ import type {
   WarehouseStockRow,
   TaxReportKind,
   TaxReportSummary,
+  ReportQuery,
+  ReportResult,
 } from "@blackbox/shared";
 
 export type LocalDbStatus =
@@ -532,6 +534,7 @@ declare global {
           vendorId?: string | null,
           taxKind?: TaxReportKind,
         ) => Promise<TaxReportSummary>;
+        report: (query: ReportQuery) => Promise<ReportResult>;
       };
       identity?: {
         getComputerName: () => Promise<string>;

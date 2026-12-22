@@ -1,3 +1,4 @@
+import { ExportCsvButton } from "@renderer/components/export-csv-button";
 import { useEffect, useRef, useState } from "react";
 import { formatMoney } from "@blackbox/shared";
 import { useNavigate } from "react-router-dom";
@@ -163,6 +164,31 @@ export function GoodsReceiptsListPage() {
               : "Showing API data"}
           </p>
         </div>
+        <ExportCsvButton
+          name="purchase-vouchers"
+          columns={[
+            { key: "receiptNumber", label: "Voucher" },
+            { key: "poNumber", label: "PO number" },
+            { key: "receivedAt", label: "Received" },
+            { key: "vendorName", label: "Vendor" },
+            { key: "warehouseName", label: "Warehouse" },
+            { key: "status", label: "Status" },
+            { key: "itemCount", label: "Items" },
+            { key: "total", label: "Total" },
+          ]}
+          load={(page, pageSize) =>
+            loadGoodsReceipts({
+              search: search.trim() || undefined,
+              status: status || undefined,
+              vendorId: vendorId || undefined,
+              warehouseId: warehouseId || undefined,
+              dateFrom: dateFrom || undefined,
+              dateTo: dateTo || undefined,
+              page,
+              pageSize,
+            })
+          }
+        />
       </div>
 
       <ListFilterNav

@@ -2,6 +2,11 @@
 @source "../../../../../packages/ui/src/**/*.{ts,tsx}";
 @source "./**/*.{ts,tsx}";
 
+/* Shehwar #1: scale the whole UI with the screen (all sizes are rem). 1024px ≈ 15px, 1600px+ = 18px (previous fixed size). */
+html {
+  font-size: clamp(14px, 0.5vw + 10px, 18px);
+}
+
 @layer components {
   .bb-panel {
     @apply rounded-2xl border border-border/80 bg-card p-6 shadow-[0_12px_32px_-18px_oklch(0.32_0.03_262/0.16)];

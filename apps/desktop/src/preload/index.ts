@@ -74,6 +74,8 @@ import type {
   WarehouseStockRow,
   TaxReportKind,
   TaxReportSummary,
+  ReportQuery,
+  ReportResult,
 } from "@blackbox/shared";
 
 type LocalDbStatus =
@@ -792,6 +794,8 @@ contextBridge.exposeInMainWorld("blackbox", {
         vendorId,
         taxKind,
       ) as Promise<TaxReportSummary>,
+    report: (query: ReportQuery) =>
+      ipcRenderer.invoke("localDb:report", query) as Promise<ReportResult>,
   },
   identity: {
     getComputerName: () =>

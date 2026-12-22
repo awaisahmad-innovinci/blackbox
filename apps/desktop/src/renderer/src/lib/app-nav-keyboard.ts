@@ -1,3 +1,4 @@
+import { reportsForPermissions } from "@blackbox/shared";
 import {
   canAccessSalesList,
   canAccessSaleReturn,
@@ -44,6 +45,7 @@ export type AppNavSectionId =
   | "sale"
   | "activity"
   | "taxReport"
+  | "reports"
   | "warehouses"
   | "inventory"
   | "purchasing"
@@ -94,6 +96,13 @@ export const APP_NAV_SECTIONS = [
     kind: "link",
     to: "/activity",
     requiresPermission: "activity.read",
+  },
+  {
+    id: "reports",
+    label: "Reports",
+    shortcut: "o",
+    kind: "link",
+    to: "/reports",
   },
   {
     id: "taxReport",
@@ -303,7 +312,10 @@ function isNavSectionVisible(
 export function visibleNavSections(permissions: string[]): AppNavSection[] {
   if (isCashierOnlyNav(permissions)) {
     return APP_NAV_SECTIONS.filter(
-      (s) => s.id === "dashboard" || s.id === "sale",
+      (s) =>
+        s.id === "dashboard" ||
+        s.id === "sale" ||
+        (s.id === "reports" && reportsForPermissions(permissions).length > 0),
     ).map((section) => normalizeNavSection(section));
   }
 
@@ -311,6 +323,11 @@ export function visibleNavSections(permissions: string[]): AppNavSection[] {
     if (section.id === "sale") {
       const resolved = resolveSaleNavSection(permissions);
       return resolved ? [resolved] : [];
+    }
+    if (section.id === "reports") {
+      return reportsForPermissions(permissions).length > 0
+        ? [normalizeNavSection(section)]
+        : [];
     }
     if (!isNavSectionVisible(section, permissions)) {
       return [];
