@@ -61,6 +61,7 @@ import { SupplierPriceCells } from "@renderer/features/inventory/supplier-price-
 import { useConfirm } from "@renderer/components/confirm-provider";
 import { wrapDialogOpenChange } from "@renderer/lib/on-dialog-open-change";
 import { AddCapitalDialog } from "./AddCapitalDialog";
+import { AdjustQtyDialog } from "./AdjustQtyDialog";
 import { AddSkuBarcodeDialog } from "./AddSkuBarcodeDialog";
 import { useNotifyError } from "@blackbox/ui/notify";
 
@@ -115,6 +116,7 @@ export function SkuProfilePage() {
   const [editOpen, setEditOpen] = useState(false);
   const [addBarcodeOpen, setAddBarcodeOpen] = useState(false);
   const [addCapitalOpen, setAddCapitalOpen] = useState(false);
+  const [adjustQtyOpen, setAdjustQtyOpen] = useState(false);
   const [units, setUnits] = useState<UnitListItem[]>([]);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -732,33 +734,46 @@ export function SkuProfilePage() {
 
       <section className="bb-panel space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-medium">Inventory by warehouse</h2>
-          {sku.trackInventory &&
-          user?.permissions.includes("inventory.opening.write") ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setAddCapitalOpen(true)}
-            >
-              Add capital
-            </Button>
-          ) : null}
+          <h2 className="text-lg font-medium">Inventory by warehouse & floor</h2>
+          <div className="flex flex-wrap items-center gap-2">
+            {sku.trackInventory &&
+            user?.permissions.includes("inventory.adjust.write") ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setAdjustQtyOpen(true)}
+              >
+                Adjust qty
+              </Button>
+            ) : null}
+            {sku.trackInventory &&
+            user?.permissions.includes("inventory.opening.write") ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setAddCapitalOpen(true)}
+              >
+                Add capital
+              </Button>
+            ) : null}
+          </div>
         </div>
         <div className="border-border overflow-x-auto rounded-lg border">
           <table className="bb-table w-full text-left text-sm">
             <thead className="bg-muted/50 text-muted-foreground">
               <tr>
                 <th className="px-4 py-3 font-medium">Warehouse</th>
-                <th className="px-4 py-3 font-medium">On hand</th>
+                <th className="px-4 py-3 font-medium">Warehouse qty</th>
                 <th className="px-4 py-3 font-medium">Reserved</th>
                 <th className="px-4 py-3 font-medium">Available</th>
+                <th className="px-4 py-3 font-medium">Floor qty</th>
               </tr>
             </thead>
             <tbody>
               {inventory.length === 0 ? (
                 <tr className="border-border border-t">
                   <td
-                    colSpan={4}
+                    colSpan={5}
                     className="text-muted-foreground px-4 py-6 text-center"
                   >
                     No stock lines.
@@ -776,6 +791,9 @@ export function SkuProfilePage() {
                     </td>
                     <td className="px-4 py-3 tabular-nums">
                       {row.quantityAvailable}
+                    </td>
+                    <td className="px-4 py-3 tabular-nums">
+                      {row.floorQuantity ?? 0}
                     </td>
                   </ListTableRow>
                 ))
@@ -1082,6 +1100,23 @@ export function SkuProfilePage() {
           baseUnitName={sku.baseUnitName}
           onClose={() => setAddCapitalOpen(false)}
           onAdded={() => {
+            void reload().catch((err: unknown) => {
+              setError(getApiErrorMessage(err, "Failed to load SKU"));
+            });
+          }}
+        />
+      ) : null}
+
+      {id && sku.trackInventory ? (
+        <AdjustQtyDialog
+          open={adjustQtyOpen}
+          skuId={id}
+          sku={sku.sku}
+          variantName={sku.variantName}
+          baseUnitName={sku.baseUnitName}
+          inventory={inventory}
+          onClose={() => setAdjustQtyOpen(false)}
+          onAdjusted={() => {
             void reload().catch((err: unknown) => {
               setError(getApiErrorMessage(err, "Failed to load SKU"));
             });

@@ -15,6 +15,7 @@ import {
   type GoodsReceiptDetail,
   type GoodsReceiptItemRow,
   type GoodsReceiptStatus,
+  type InventoryAdjustmentDetail,
   type InventoryOutDetail,
   type InventoryOutItemRow,
   type InventoryOutStatus,
@@ -59,6 +60,7 @@ import {
   Category,
   GoodsReceipt,
   GoodsReceiptItem,
+  InventoryAdjustment,
   InventoryMovement,
   InventoryOut,
   InventoryOutLine,
@@ -181,6 +183,8 @@ export class SyncCatalogService {
     private readonly activityLogs: Repository<ActivityLog>,
     @InjectRepository(InventoryMovement)
     private readonly inventoryMovements: Repository<InventoryMovement>,
+    @InjectRepository(InventoryAdjustment)
+    private readonly inventoryAdjustments: Repository<InventoryAdjustment>,
   ) {}
 
   async snapshot(
@@ -197,6 +201,7 @@ export class SyncCatalogService {
     | SyncCatalogPage<PurchaseOrderDetail>
     | SyncCatalogPage<GoodsReceiptDetail>
     | SyncCatalogPage<InventoryOutDetail>
+    | SyncCatalogPage<InventoryAdjustmentDetail>
     | SyncCatalogPage<VendorReturnDetail>
     | SyncCatalogPage<SaleDetail>
     | SyncCatalogPage<SaleReturnDetail>
@@ -500,6 +505,8 @@ export class SyncCatalogService {
         return this.goodsReceiptPage(tenantId, page);
       case "inventoryOuts":
         return this.inventoryOutPage(tenantId, page);
+      case "inventoryAdjustments":
+        return this.inventoryAdjustmentPage(tenantId, page);
       case "vendorReturns":
         return this.vendorReturnPage(tenantId, page);
       case "sales":
@@ -663,6 +670,39 @@ export class SyncCatalogService {
       };
     });
     return { items, total, page: page.page, pageSize: page.pageSize };
+  }
+
+  private async inventoryAdjustmentPage(
+    tenantId: string,
+    page: ReturnType<typeof pageArgs>,
+  ): Promise<SyncCatalogPage<InventoryAdjustmentDetail>> {
+    const total = await this.inventoryAdjustments.count({ where: { tenantId } });
+    const rows = await this.inventoryAdjustments.find({
+      where: { tenantId },
+      relations: { warehouse: true, productSku: true },
+      order: { createdAt: "ASC", id: "ASC" },
+      skip: page.skip,
+      take: page.pageSize,
+    });
+    return {
+      items: rows.map((row) => ({
+        id: row.id,
+        warehouseId: row.warehouseId,
+        warehouseName: row.warehouse?.name ?? "",
+        productSkuId: row.productSkuId,
+        sku: row.productSku?.sku ?? "",
+        variantName: row.productSku?.variantName ?? "",
+        location: row.location as InventoryAdjustmentDetail["location"],
+        quantity: Number(row.quantity),
+        reason: row.reason as InventoryAdjustmentDetail["reason"],
+        createdByUserId: row.createdByUserId,
+        approvedByUserId: row.approvedByUserId,
+        createdAt: row.createdAt.toISOString(),
+      })),
+      total,
+      page: page.page,
+      pageSize: page.pageSize,
+    };
   }
 
   private async inventoryOutPage(

@@ -18,6 +18,7 @@ import type {
   WarehouseStockRow,
 } from "./inventory";
 import type { SaleDetail, SaleReturnDetail } from "./sales";
+import type { InventoryAdjustmentDetail } from "./inventory";
 
 export const SYNC_STREAMS = [
   "auth_snapshot",
@@ -53,6 +54,7 @@ export const SYNC_CATALOG_DOCUMENT_KINDS = [
   "purchaseOrders",
   "goodsReceipts",
   "inventoryOuts",
+  "inventoryAdjustments",
   "vendorReturns",
   "sales",
   "saleReturns",
@@ -110,6 +112,7 @@ export type PurchasingEntityType =
   | "vendor_ledger_entry"
   | "inventory_out"
   | "inventory_out_return"
+  | "inventory_adjustment"
   | "vendor_return"
   | "sale"
   | "sale_return"
@@ -239,6 +242,8 @@ export type SyncCatalogStockPage = SyncCatalogPage<WarehouseStockRow>;
 export type SyncCatalogPurchaseOrderPage = SyncCatalogPage<PurchaseOrderDetail>;
 export type SyncCatalogGoodsReceiptPage = SyncCatalogPage<GoodsReceiptDetail>;
 export type SyncCatalogInventoryOutPage = SyncCatalogPage<InventoryOutDetail>;
+export type SyncCatalogInventoryAdjustmentPage =
+  SyncCatalogPage<InventoryAdjustmentDetail>;
 export type SyncCatalogVendorReturnPage = SyncCatalogPage<VendorReturnDetail>;
 export type SyncCatalogSalesPage = SyncCatalogPage<SaleDetail>;
 export type SyncCatalogSaleReturnsPage = SyncCatalogPage<SaleReturnDetail>;
@@ -260,6 +265,7 @@ export function streamForEntity(entityType: SyncEntityType): SyncStream {
     entityType === "vendor_ledger_entry" ||
     entityType === "inventory_out" ||
     entityType === "inventory_out_return" ||
+    entityType === "inventory_adjustment" ||
     entityType === "vendor_return" ||
     entityType === "sale" ||
     entityType === "sale_return" ||

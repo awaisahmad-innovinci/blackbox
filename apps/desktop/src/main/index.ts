@@ -9,6 +9,7 @@ import type {
   GoodsReceiptDetail,
   GoodsReceiptListQuery,
   InventoryMovementListItem,
+  InventoryAdjustmentDetail,
   InventoryOutDetail,
   InventoryOutListQuery,
   InventoryOutReturnDetail,
@@ -78,6 +79,7 @@ import {
   upsertInventoryOutLocal,
   upsertInventoryOutsLocal,
 } from "./db/inventory-out-local";
+import { upsertInventoryAdjustmentsLocal } from "./db/inventory-adjustments-local";
 import {
   applyInventoryOutBalanceDeltaLocal,
   rebuildInventoryOutBalanceFromDocumentsLocal,
@@ -202,6 +204,7 @@ import {
 } from "./db/sku-barcodes-local";
 import { getCashFlowLocal, getOwnerCashBalanceLocal } from "./db/cash-flow-local";
 import { getTaxReportSummaryLocal } from "./db/tax-report-local";
+import { listSalesReportFiltersLocal, runReportLocal } from "./db/reports-local";
 import {
   getCashierDashboardSummaryLocal,
   getDashboardSummaryLocal,
@@ -290,6 +293,8 @@ function createWindow(): void {
   const mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
+    minWidth: 1024,
+    minHeight: 600,
     show: false,
     autoHideMenuBar: true,
     webPreferences: {
@@ -305,6 +310,7 @@ function createWindow(): void {
   });
 
   mainWindow.on("ready-to-show", () => {
+    mainWindow.maximize();
     mainWindow.show();
   });
 
@@ -479,6 +485,13 @@ function registerIpc(): void {
     "localDb:upsertInventoryOuts",
     (_event, rows: InventoryOutDetail[]) => {
       upsertInventoryOutsLocal(rows);
+      return { ok: true as const };
+    },
+  );
+  ipcMain.handle(
+    "localDb:upsertInventoryAdjustments",
+    (_event, rows: InventoryAdjustmentDetail[]) => {
+      upsertInventoryAdjustmentsLocal(rows);
       return { ok: true as const };
     },
   );
@@ -728,6 +741,7 @@ function registerIpc(): void {
         amount: number;
         supervisorUserId?: string;
         collectedByName?: string;
+        reason?: string | null;
       },
     ) => collectCashByAmountLocal(input),
   );
@@ -1200,6 +1214,11 @@ function registerIpc(): void {
       taxKind?: import("@blackbox/shared").TaxReportKind,
     ) => getTaxReportSummaryLocal(dateFrom, dateTo, vendorId, taxKind),
   );
+  ipcMain.handle(
+    "localDb:report",
+    (_event, query: import("@blackbox/shared").ReportQuery) => runReportLocal(query),
+  );
+  ipcMain.handle("localDb:reportFilters", () => listSalesReportFiltersLocal());
 
   ipcMain.handle("app:getVersion", () => app.getVersion());
   ipcMain.handle(
@@ -1212,12 +1231,12 @@ function registerIpc(): void {
       if (!win) return false;
       const width = Math.round(options.widthMicrons);
       const height = Math.round(options.heightMicrons);
-      // Silent only when a receipt printer is configured (Till → Printer settings); else show the dialog.
+      // Silent slips never show a dialog: configured receipt printer (Till → Printer settings), else the OS default printer.
       const receiptPrinter = options.silent
         ? loadPosPrinterSettings().printerName.trim()
         : "";
       const printOptions = {
-        silent: Boolean(receiptPrinter),
+        silent: options.silent === true,
         ...(receiptPrinter ? { deviceName: receiptPrinter } : {}),
         printBackground: true,
         preferCSSPageSize: true,

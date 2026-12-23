@@ -1,3 +1,4 @@
+import { ExportCsvButton } from "@renderer/components/export-csv-button";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type {
@@ -153,7 +154,33 @@ export function ProductsListPage() {
               : "Showing API data"}
           </p>
         </div>
-        <Button onClick={() => navigate("/products/new")}>+ Add Product</Button>
+        <div className="flex flex-wrap gap-2">
+          <ExportCsvButton
+            name="products"
+            columns={[
+              { key: "productCode", label: "Code" },
+              { key: "name", label: "Product" },
+              { key: "brandName", label: "Brand" },
+              { key: "categoryName", label: "Category" },
+              { key: "productType", label: "Type" },
+              { key: "status", label: "Status" },
+              { key: "skuCount", label: "SKUs" },
+              { key: "totalAvailable", label: "Qty available" },
+              { key: "supplierCount", label: "Suppliers" },
+            ]}
+            load={(page, pageSize) =>
+              loadProducts({
+                search: search.trim() || undefined,
+                status: status || undefined,
+                brandId: brandId || undefined,
+                categoryId: categoryId || undefined,
+                page,
+                pageSize,
+              })
+            }
+          />
+          <Button onClick={() => navigate("/products/new")}>+ Add Product</Button>
+        </div>
       </div>
 
       <ListFilterNav

@@ -1,3 +1,4 @@
+import { ExportCsvButton } from "@renderer/components/export-csv-button";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { EntityStatusFilter, VendorGroup, VendorListItem, VendorListQuery } from "@blackbox/shared";
@@ -142,7 +143,34 @@ export function VendorsListPage() {
               : "Showing API data"}
           </p>
         </div>
-        <Button onClick={() => navigate("/vendors/new")}>+ Add Vendor</Button>
+        <div className="flex flex-wrap gap-2">
+          <ExportCsvButton
+            name="vendors"
+            columns={[
+              { key: "vendorCode", label: "Code" },
+              { key: "name", label: "Vendor" },
+              { key: "groupName", label: "Group" },
+              { key: "city", label: "City" },
+              { key: "primaryContactName", label: "Contact" },
+              { key: "primaryContactPhone", label: "Phone" },
+              { key: "suppliedSkuCount", label: "SKUs supplied" },
+              { key: "status", label: "Status" },
+            ]}
+            load={(page, pageSize) => {
+              const query: VendorListQuery = {
+                search: search.trim() || undefined,
+                status: status || "all",
+                groupId: groupId || undefined,
+                page,
+                pageSize,
+              };
+              return dataSource === "local" && window.blackbox?.localDb?.listVendors
+                ? window.blackbox.localDb.listVendors(query)
+                : vendorsApi.list(query);
+            }}
+          />
+          <Button onClick={() => navigate("/vendors/new")}>+ Add Vendor</Button>
+        </div>
       </div>
 
       <ListFilterNav

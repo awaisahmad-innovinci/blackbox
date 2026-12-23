@@ -20,6 +20,7 @@ export const PERMISSIONS = [
   "warehouses.write",
   "inventory.access",
   "inventory.opening.write",
+  "inventory.adjust.write",
   "purchasing.access",
   "vendors.access",
   "sales.read",
@@ -55,6 +56,8 @@ export const PERMISSION_DESCRIPTIONS: Record<Permission, string> = {
   "inventory.access":
     "Access inventory module (products, brands, stock movements, reports)",
   "inventory.opening.write": "Record opening warehouse quantity",
+  "inventory.adjust.write":
+    "Write off lost or stolen warehouse or floor quantity",
   "purchasing.access":
     "Access purchasing module (purchase orders, goods receipts)",
   "vendors.access": "Access vendors module (vendors and vendor groups)",

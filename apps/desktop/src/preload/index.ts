@@ -18,6 +18,7 @@ import type {
   VendorPaymentListQuery,
   InventoryInOutReport,
   InventoryMovementListItem,
+  InventoryAdjustmentDetail,
   InventoryOutDetail,
   InventoryOutListQuery,
   InventoryOutReturnDetail,
@@ -73,6 +74,8 @@ import type {
   WarehouseStockRow,
   TaxReportKind,
   TaxReportSummary,
+  ReportQuery,
+  ReportResult,
 } from "@blackbox/shared";
 
 type LocalDbStatus =
@@ -186,6 +189,11 @@ contextBridge.exposeInMainWorld("blackbox", {
       ipcRenderer.invoke("localDb:upsertInventoryOut", detail) as Promise<Ok>,
     upsertInventoryOuts: (rows: InventoryOutDetail[]) =>
       ipcRenderer.invoke("localDb:upsertInventoryOuts", rows) as Promise<Ok>,
+    upsertInventoryAdjustments: (rows: InventoryAdjustmentDetail[]) =>
+      ipcRenderer.invoke(
+        "localDb:upsertInventoryAdjustments",
+        rows,
+      ) as Promise<Ok>,
     upsertInventoryOutReturn: (detail: InventoryOutReturnDetail) =>
       ipcRenderer.invoke(
         "localDb:upsertInventoryOutReturn",
@@ -381,6 +389,7 @@ contextBridge.exposeInMainWorld("blackbox", {
       amount: number;
       supervisorUserId?: string;
       collectedByName?: string;
+      reason?: string | null;
     }) =>
       ipcRenderer.invoke("localDb:collectCashByAmount", input) as Promise<TillSessionDetail>,
     closeTill: (input: {
@@ -785,6 +794,13 @@ contextBridge.exposeInMainWorld("blackbox", {
         vendorId,
         taxKind,
       ) as Promise<TaxReportSummary>,
+    report: (query: ReportQuery) =>
+      ipcRenderer.invoke("localDb:report", query) as Promise<ReportResult>,
+    reportFilters: () =>
+      ipcRenderer.invoke("localDb:reportFilters") as Promise<{
+        products: { id: string; name: string }[];
+        cashiers: { id: string; name: string }[];
+      }>,
   },
   identity: {
     getComputerName: () =>

@@ -24,6 +24,7 @@ import {
   businessDateIso,
   DEMO_STORE_TENANT_ID,
   inventoryMovementAffectsWarehouseStock,
+  normalizeTillWithdrawalReason,
 } from "@blackbox/shared";
 import { getLocalDb } from "./index";
 import { readIdentity } from "./identity";
@@ -65,6 +66,7 @@ import {
   upsertManagerDrawerSubmissionLocal,
 } from "./cash-flow-local";
 import { upsertInventoryOutLocal } from "./inventory-out-local";
+import { applyInventoryAdjustmentLocal } from "./inventory-adjustments-local";
 import {
   applyInventoryOutBalanceDeltaLocal,
   rebuildInventoryOutBalanceFromDocumentsLocal,
@@ -553,6 +555,10 @@ export function applyChange(change: SyncChangeDto): void {
     rebuildInventoryOutBalanceFromDocumentsLocal();
     return;
   }
+  if (change.entityType === "inventory_adjustment") {
+    applyInventoryAdjustmentLocal(p, change.entityId);
+    return;
+  }
   if (change.entityType === "inventory_out_return") {
     const db = getLocalDb();
     const existed = db
@@ -722,7 +728,7 @@ export function applyChange(change: SyncChangeDto): void {
       updatedAt: str(p.updatedAt, now),
     });
 
-    if (!existed && str(p.status, "PENDING") !== "COMPLETED") {
+    if (!existed) {
       const warehouseId = str(p.warehouseId, sale.warehouseId);
       for (const item of items) {
         const balanceRow = db
@@ -809,6 +815,9 @@ export function applyChange(change: SyncChangeDto): void {
       note5000: Number(p.note5000 ?? 0),
       withdrawalTotal: Number(p.withdrawalTotal ?? 0),
       kind: str(p.kind, "full"),
+      reason: normalizeTillWithdrawalReason(
+        typeof p.reason === "string" ? p.reason : null,
+      ),
       createdAt: str(p.createdAt, now),
     });
     return;
@@ -859,7 +868,12 @@ export function applyChange(change: SyncChangeDto): void {
       reason: str(p.reason),
       createdAt: str(p.createdAt, now),
     });
-    if (inventoryMovementAffectsWarehouseStock(movementType)) {
+    if (
+      inventoryMovementAffectsWarehouseStock(
+        movementType,
+        (p.referenceType as string | null) ?? null,
+      )
+    ) {
       applyStockDeltaLocal(str(p.productSkuId), str(p.warehouseId), signed);
     }
   }

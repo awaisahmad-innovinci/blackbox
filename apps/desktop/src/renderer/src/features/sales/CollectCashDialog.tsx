@@ -12,6 +12,8 @@ import {
 } from "@blackbox/ui/dialog";
 import { Input } from "@blackbox/ui/input";
 import { Label } from "@blackbox/ui/label";
+import { Textarea } from "@blackbox/ui/textarea";
+import { normalizeTillWithdrawalReason } from "@blackbox/shared";
 import { useSupervisorTotp } from "@renderer/components/supervisor-totp-provider";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { collectCashByAmountFromTill } from "@renderer/lib/local-db/till-source";
@@ -43,6 +45,7 @@ export function CollectCashDialog({
     string | undefined
   >();
   const [receivedAmount, setReceivedAmount] = useState("");
+  const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   useNotifyError(error);
   const [busy, setBusy] = useState(false);
@@ -51,6 +54,7 @@ export function CollectCashDialog({
     if (!open) return;
     setError(null);
     setReceivedAmount("");
+    setReason("");
     setSupervisorUserId(undefined);
     setSupervisorDisplayName(undefined);
     setStep(requireApproval ? "authorize" : "receive");
@@ -85,6 +89,7 @@ export function CollectCashDialog({
         amount,
         supervisorUserId,
         supervisorDisplayName,
+        reason: normalizeTillWithdrawalReason(reason),
       });
       onSuccess(updated);
       onOpenChange(false);
@@ -157,6 +162,17 @@ export function CollectCashDialog({
               <p className="text-muted-foreground text-xs">
                 Max {formatMoney(session.currentCashBalance)} in till
               </p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="cashWithdrawalReason">Reason (optional)</Label>
+              <Textarea
+                id="cashWithdrawalReason"
+                value={reason}
+                disabled={busy}
+                onChange={(event) => setReason(event.target.value)}
+                placeholder="Why is this cash being withdrawn?"
+                rows={3}
+              />
             </div>
           </div>
         )}

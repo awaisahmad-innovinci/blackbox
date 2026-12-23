@@ -1,5 +1,6 @@
 import type {
   GoodsReceiptDetail,
+  InventoryAdjustmentDetail,
   InventoryOutDetail,
   SaleDetail,
   SaleReturnDetail,
@@ -36,6 +37,7 @@ export type SyncPhase =
   | "stock"
   | "goodsReceipts"
   | "inventoryOut"
+  | "inventoryAdjustments"
   | "vendorReturns"
   | "sales"
   | "saleReturns"
@@ -67,6 +69,7 @@ function requireLocalDb() {
     !localDb.upsertStockRows ||
     !localDb.upsertGoodsReceipts ||
     !localDb.upsertInventoryOuts ||
+    !localDb.upsertInventoryAdjustments ||
     !localDb.upsertInventoryMovements ||
     !localDb.setSyncMeta
   ) {
@@ -96,6 +99,7 @@ const CATALOG_PAGE_KEYS = {
   purchaseOrders: "catalog_purchase_orders_next_page",
   goodsReceipts: "catalog_goods_receipts_next_page",
   inventoryOuts: "catalog_inventory_outs_next_page",
+  inventoryAdjustments: "catalog_inventory_adjustments_next_page",
   vendorReturns: "catalog_vendor_returns_next_page",
   sales: CATALOG_OPERATIONAL_PAGE_KEYS.sales,
   saleReturns: CATALOG_OPERATIONAL_PAGE_KEYS.saleReturns,
@@ -411,6 +415,14 @@ export async function runFullPull(
   await pullDocumentSection(
     report,
     pageOptions,
+    "inventoryAdjustments",
+    "inventoryAdjustments",
+    "inventory adjustments",
+    (rows) => localDb.upsertInventoryAdjustments(rows),
+  );
+  await pullDocumentSection(
+    report,
+    pageOptions,
     "vendorReturns",
     "vendorReturns",
     "vendor returns",
@@ -541,6 +553,7 @@ type DocumentRow = {
   purchaseOrders: PurchaseOrderDetail;
   goodsReceipts: GoodsReceiptDetail;
   inventoryOuts: InventoryOutDetail;
+  inventoryAdjustments: InventoryAdjustmentDetail;
   vendorReturns: VendorReturnDetail;
   sales: SaleDetail;
   saleReturns: SaleReturnDetail;

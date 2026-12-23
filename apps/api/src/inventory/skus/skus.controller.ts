@@ -12,6 +12,7 @@ import {
 } from "@nestjs/common";
 import type {
   CreateSkuBarcodeRequest,
+  InventoryAdjustmentDetail,
   OpeningStockRequest,
   SkuBarcode,
   SkuBarcodeLookupResult,
@@ -37,6 +38,7 @@ import { UpdateProductSkuDto } from "../products/dto/product.dto";
 import { VendorSkusService } from "../vendors/vendor-skus.service";
 import { SkuBarcodesService } from "./sku-barcodes.service";
 import { SkusService } from "./skus.service";
+import { StockAdjustmentDto } from "./dto/stock-adjustment.dto";
 
 class SearchSkusQueryDto {
   @IsOptional()
@@ -158,6 +160,16 @@ export class SkusController {
     @Body() dto: OpeningStockBodyDto,
   ): Promise<WarehouseStockRow> {
     return this.skus.addOpeningStock(id, dto);
+  }
+
+  @Post(":id/stock-adjustments")
+  @UseGuards(JwtAuthGuard, PermissionsGuard)
+  @RequirePermissions("inventory.adjust.write")
+  adjustStock(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() dto: StockAdjustmentDto,
+  ): Promise<InventoryAdjustmentDetail> {
+    return this.skus.adjustStock(id, dto);
   }
 
   @Get(":id/inventory")

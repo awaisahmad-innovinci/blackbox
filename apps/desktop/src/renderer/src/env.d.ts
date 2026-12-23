@@ -19,6 +19,7 @@ import type {
   VendorPaymentListQuery,
   InventoryInOutReport,
   InventoryMovementListItem,
+  InventoryAdjustmentDetail,
   InventoryOutDetail,
   InventoryOutListQuery,
   InventoryOutReturnDetail,
@@ -75,6 +76,8 @@ import type {
   WarehouseStockRow,
   TaxReportKind,
   TaxReportSummary,
+  ReportQuery,
+  ReportResult,
 } from "@blackbox/shared";
 
 export type LocalDbStatus =
@@ -176,6 +179,9 @@ declare global {
         ) => Promise<{ ok: true }>;
         upsertInventoryOuts: (
           rows: InventoryOutDetail[],
+        ) => Promise<{ ok: true }>;
+        upsertInventoryAdjustments: (
+          rows: InventoryAdjustmentDetail[],
         ) => Promise<{ ok: true }>;
         upsertInventoryOutReturn: (
           detail: InventoryOutReturnDetail,
@@ -339,6 +345,7 @@ declare global {
           amount: number;
           supervisorUserId?: string;
           collectedByName?: string;
+          reason?: string | null;
         }) => Promise<TillSessionDetail>;
         closeTill: (input: {
           userId: string;
@@ -527,6 +534,11 @@ declare global {
           vendorId?: string | null,
           taxKind?: TaxReportKind,
         ) => Promise<TaxReportSummary>;
+        report: (query: ReportQuery) => Promise<ReportResult>;
+        reportFilters: () => Promise<{
+          products: { id: string; name: string }[];
+          cashiers: { id: string; name: string }[];
+        }>;
       };
       identity?: {
         getComputerName: () => Promise<string>;

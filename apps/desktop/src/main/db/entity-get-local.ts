@@ -770,21 +770,42 @@ export function listSkuInventoryLocal(skuId: string): WarehouseStockRow[] {
   const rows = db
     .prepare(
       `select
-         st.warehouse_id as warehouseId,
+         keys.warehouse_id as warehouseId,
          w.name as warehouseName,
-         st.product_sku_id as productSkuId,
+         keys.product_sku_id as productSkuId,
          s.sku,
          s.variant_name as variantName,
-         st.quantity_on_hand as quantityOnHand,
-         st.quantity_reserved as quantityReserved,
-         st.quantity_available as quantityAvailable
-       from inventory_stock st
-       inner join product_skus s on s.id = st.product_sku_id
-       inner join warehouses w on w.id = st.warehouse_id
-       where st.product_sku_id = ? and st.tenant_id = ?
+         coalesce(st.quantity_on_hand, 0) as quantityOnHand,
+         coalesce(st.quantity_reserved, 0) as quantityReserved,
+         coalesce(st.quantity_available, 0) as quantityAvailable,
+         coalesce(out.quantity, 0) as floorQuantity
+       from (
+         select st.warehouse_id, st.product_sku_id
+         from inventory_stock st
+         where st.product_sku_id = @skuId and st.tenant_id = @tenantId
+         union
+         select out.warehouse_id, out.product_sku_id
+         from inventory_out_items out
+         where out.product_sku_id = @skuId
+           and out.tenant_id = @tenantId
+           and out.quantity != 0
+       ) keys
+       inner join product_skus s on s.id = keys.product_sku_id
+       inner join warehouses w on w.id = keys.warehouse_id
+       left join inventory_stock st
+         on st.tenant_id = @tenantId
+        and st.warehouse_id = keys.warehouse_id
+        and st.product_sku_id = keys.product_sku_id
+       left join inventory_out_items out
+         on out.tenant_id = @tenantId
+        and out.warehouse_id = keys.warehouse_id
+        and out.product_sku_id = keys.product_sku_id
        order by w.name collate nocase`,
     )
-    .all(skuId, DEMO_STORE_TENANT_ID) as Array<Record<string, unknown>>;
+    .all({
+      skuId,
+      tenantId: DEMO_STORE_TENANT_ID,
+    }) as Array<Record<string, unknown>>;
   return rows.map((r) => ({
     warehouseId: String(r.warehouseId),
     warehouseName: String(r.warehouseName),
@@ -794,6 +815,7 @@ export function listSkuInventoryLocal(skuId: string): WarehouseStockRow[] {
     quantityOnHand: num(r.quantityOnHand),
     quantityReserved: num(r.quantityReserved),
     quantityAvailable: num(r.quantityAvailable),
+    floorQuantity: num(r.floorQuantity),
   }));
 }
 
@@ -826,6 +848,13 @@ function mapSkuSearchRow(
     ...(r.gstPercent != null ? { gstPercent: num(r.gstPercent) } : {}),
     ...(r.hsCode != null && String(r.hsCode).trim() !== ""
       ? { hsCode: String(r.hsCode) }
+      : {}),
+    ...(r.sellingPrice != null ? { sellingPrice: num(r.sellingPrice) } : {}),
+    ...(r.sellingPricePerPurchaseUnit !== undefined
+      ? { sellingPricePerPurchaseUnit: numOrNull(r.sellingPricePerPurchaseUnit) }
+      : {}),
+    ...(r.unitsPerPurchaseUnit != null
+      ? { unitsPerPurchaseUnit: num(r.unitsPerPurchaseUnit, 1) }
       : {}),
     ...(warehouseId
       ? {
@@ -860,6 +889,7 @@ export function searchSkusLocal(
          s.hs_code as hsCode,
          s.selling_price as sellingPrice,
          s.selling_price_per_purchase_unit as sellingPricePerPurchaseUnit,
+         s.units_per_purchase_unit as unitsPerPurchaseUnit,
          coalesce(st.quantity_available, 0) as quantityAvailable
        from product_skus s
        inner join products p on p.id = s.product_id

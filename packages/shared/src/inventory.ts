@@ -49,9 +49,70 @@ export function inventoryMovementTypeLabel(
 /** POS sales/returns adjust floor balance via sale entities, not warehouse stock. */
 export function inventoryMovementAffectsWarehouseStock(
   movementType: InventoryMovementType,
+  referenceType?: string | null,
 ): boolean {
+  if (referenceType === "inventory_adjustment") return false;
   return movementType !== "SALE" && movementType !== "SALE_RETURN";
 }
+
+export const INVENTORY_ADJUSTMENT_LOCATIONS = ["WAREHOUSE", "FLOOR"] as const;
+export type InventoryAdjustmentLocation =
+  (typeof INVENTORY_ADJUSTMENT_LOCATIONS)[number];
+
+export const INVENTORY_ADJUSTMENT_REASONS = ["LOST", "STOLEN"] as const;
+export type InventoryAdjustmentReason =
+  (typeof INVENTORY_ADJUSTMENT_REASONS)[number];
+
+export const INVENTORY_ADJUSTMENT_REASON_LABELS: Record<
+  InventoryAdjustmentReason,
+  string
+> = {
+  LOST: "Lost",
+  STOLEN: "Stolen",
+};
+
+export const INVENTORY_ADJUSTMENT_LOCATION_LABELS: Record<
+  InventoryAdjustmentLocation,
+  string
+> = {
+  WAREHOUSE: "Warehouse",
+  FLOOR: "Floor",
+};
+
+export function isInventoryAdjustmentLocation(
+  value: string,
+): value is InventoryAdjustmentLocation {
+  return (INVENTORY_ADJUSTMENT_LOCATIONS as readonly string[]).includes(value);
+}
+
+export function isInventoryAdjustmentReason(
+  value: string,
+): value is InventoryAdjustmentReason {
+  return (INVENTORY_ADJUSTMENT_REASONS as readonly string[]).includes(value);
+}
+
+export type InventoryAdjustmentDetail = {
+  id: string;
+  warehouseId: string;
+  warehouseName: string;
+  productSkuId: string;
+  sku: string;
+  variantName: string;
+  location: InventoryAdjustmentLocation;
+  quantity: number;
+  reason: InventoryAdjustmentReason;
+  createdByUserId: string | null;
+  approvedByUserId: string | null;
+  createdAt: string;
+};
+
+export type CreateInventoryAdjustmentRequest = {
+  warehouseId: string;
+  location: InventoryAdjustmentLocation;
+  quantity: number;
+  reason: InventoryAdjustmentReason;
+  ownerCode: string;
+};
 
 export const INVENTORY_OUT_STATUSES = ["POSTED", "CANCELLED"] as const;
 export type InventoryOutStatus = (typeof INVENTORY_OUT_STATUSES)[number];

@@ -44,6 +44,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<
     "warehouses.read",
     "warehouses.write",
     "inventory.access",
+    "inventory.adjust.write",
     "purchasing.access",
     "vendors.access",
   ],

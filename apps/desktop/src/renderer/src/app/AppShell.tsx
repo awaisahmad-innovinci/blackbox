@@ -403,7 +403,7 @@ export function AppShell() {
   return (
     <div className="bb-shell bg-background text-foreground flex h-screen flex-col overflow-hidden">
       <header className="border-border bg-card z-10 shrink-0 border-b">
-        <div className="mx-auto flex min-h-14 w-full max-w-none items-center gap-6 px-8 py-2 lg:px-10">
+        <div className="mx-auto flex min-h-14 w-full max-w-none items-center gap-3 px-4 py-2 lg:gap-6 lg:px-10">
           <Link
             to="/"
             className="flex items-center gap-2 text-lg font-semibold tracking-tight"
@@ -413,7 +413,7 @@ export function AppShell() {
           <nav
             role="menubar"
             aria-label="Main"
-            className="flex items-center gap-1"
+            className="flex min-w-0 flex-wrap items-center gap-1"
             onKeyDown={handleMenubarKeyDown}
           >
             {sections.map((section, index) => {

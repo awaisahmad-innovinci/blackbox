@@ -1,6 +1,8 @@
 import type {
+  CreateInventoryAdjustmentRequest,
   CreateProductSkuRequest,
   CreateSkuBarcodeRequest,
+  InventoryAdjustmentDetail,
   OpeningStockRequest,
   SkuBarcode,
   SkuBarcodeLookupResult,
@@ -66,6 +68,15 @@ export const skusApi = {
     body: OpeningStockRequest,
   ): Promise<WarehouseStockRow> {
     return apiFetch<WarehouseStockRow>(`/skus/${id}/opening-stock`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  },
+  adjustStock(
+    id: string,
+    body: CreateInventoryAdjustmentRequest,
+  ): Promise<InventoryAdjustmentDetail> {
+    return apiFetch<InventoryAdjustmentDetail>(`/skus/${id}/stock-adjustments`, {
       method: "POST",
       body: JSON.stringify(body),
     });

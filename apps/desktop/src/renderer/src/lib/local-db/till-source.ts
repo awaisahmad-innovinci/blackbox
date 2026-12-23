@@ -1,4 +1,8 @@
-import { formatMoney } from "@blackbox/shared";
+import {
+  appendTillWithdrawalReasonToSummary,
+  formatMoney,
+  normalizeTillWithdrawalReason,
+} from "@blackbox/shared";
 import type {
   CollectTillCashByAmountRequest,
   OpenTillRequest,
@@ -175,17 +179,22 @@ export async function collectCashTill(input: {
       const supervisorId = input.body.supervisorUserId ?? input.managerId;
       const authenticatorName =
         input.supervisorDisplayName?.trim() || input.managerName;
+      const reason = normalizeTillWithdrawalReason(input.body.reason);
       await logActivityEvent(
         {
           eventType: "till.cash_collected",
           actorUserId: supervisorId,
           supervisorUserId: supervisorId,
           subjectUserId: detail.userId,
-          summary: `${authenticatorName} received Rs ${formatMoney(amount)} cash from ${detail.userName}'s till`,
+          summary: appendTillWithdrawalReasonToSummary(
+            `${authenticatorName} received Rs ${formatMoney(amount)} cash from ${detail.userName}'s till`,
+            reason,
+          ),
           metadata: {
             tillSessionId: detail.id,
             amount,
             remainingBalance: detail.currentCashBalance,
+            reason,
           },
         },
         {
@@ -260,10 +269,12 @@ export async function collectCashByAmountFromTill(input: {
   amount: number;
   supervisorUserId?: string;
   supervisorDisplayName?: string;
+  reason?: string | null;
 }): Promise<TillSessionDetail> {
   const body: CollectTillCashByAmountRequest = {
     amount: input.amount,
     supervisorUserId: input.supervisorUserId,
+    reason: input.reason,
   };
   try {
     if (window.blackbox?.localDb?.collectCashByAmount) {
@@ -273,21 +284,27 @@ export async function collectCashByAmountFromTill(input: {
         amount: input.amount,
         supervisorUserId: input.supervisorUserId,
         collectedByName: input.supervisorDisplayName,
+        reason: input.reason,
       });
       const supervisorId = input.supervisorUserId ?? input.cashierUserId;
       const authenticatorName =
         input.supervisorDisplayName?.trim() || "Manager";
+      const reason = normalizeTillWithdrawalReason(input.reason);
       await logActivityEvent(
         {
           eventType: "till.cash_collected",
           actorUserId: supervisorId,
           supervisorUserId: input.supervisorUserId ?? null,
           subjectUserId: input.cashierUserId,
-          summary: `${authenticatorName} received Rs ${formatMoney(input.amount)} cash from ${input.cashierName}'s till`,
+          summary: appendTillWithdrawalReasonToSummary(
+            `${authenticatorName} received Rs ${formatMoney(input.amount)} cash from ${input.cashierName}'s till`,
+            reason,
+          ),
           metadata: {
             tillSessionId: detail.id,
             amount: input.amount,
             remainingBalance: detail.currentCashBalance,
+            reason,
           },
         },
         {
@@ -314,14 +331,18 @@ export async function withdrawTill(input: {
     if (window.blackbox?.localDb?.withdrawTill) {
       const detail = await window.blackbox.localDb.withdrawTill(input);
       const amount = computeTillDenominationTotal(input.body);
+      const reason = normalizeTillWithdrawalReason(input.body.reason);
       await logActivityEvent(
         {
           eventType: "till.withdrawn_full",
           actorUserId: input.managerId,
           supervisorUserId: input.body.supervisorUserId ?? input.managerId,
           subjectUserId: detail.userId,
-          summary: `Withdrew Rs ${formatMoney(amount)} from ${detail.userName} till`,
-          metadata: { tillSessionId: detail.id, amount },
+          summary: appendTillWithdrawalReasonToSummary(
+            `Withdrew Rs ${formatMoney(amount)} from ${detail.userName} till`,
+            reason,
+          ),
+          metadata: { tillSessionId: detail.id, amount, reason },
         },
         {
           actorName: input.managerName,

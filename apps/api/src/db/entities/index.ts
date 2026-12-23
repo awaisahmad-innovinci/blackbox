@@ -24,6 +24,7 @@ import { VendorSku } from "./vendor-sku.entity";
 import { Warehouse } from "./warehouse.entity";
 import { InventoryStock } from "./inventory-stock.entity";
 import { InventoryMovement } from "./inventory-movement.entity";
+import { InventoryAdjustment } from "./inventory-adjustment.entity";
 import { PurchaseOrder } from "./purchase-order.entity";
 import { PurchaseOrderItem } from "./purchase-order-item.entity";
 import { GoodsReceipt } from "./goods-receipt.entity";
@@ -80,6 +81,7 @@ export const entities = [
   Warehouse,
   InventoryStock,
   InventoryMovement,
+  InventoryAdjustment,
   PurchaseOrder,
   PurchaseOrderItem,
   GoodsReceipt,
@@ -137,6 +139,7 @@ export {
   Warehouse,
   InventoryStock,
   InventoryMovement,
+  InventoryAdjustment,
   PurchaseOrder,
   PurchaseOrderItem,
   GoodsReceipt,
