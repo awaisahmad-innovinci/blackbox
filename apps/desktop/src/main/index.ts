@@ -204,7 +204,7 @@ import {
 } from "./db/sku-barcodes-local";
 import { getCashFlowLocal, getOwnerCashBalanceLocal } from "./db/cash-flow-local";
 import { getTaxReportSummaryLocal } from "./db/tax-report-local";
-import { runReportLocal } from "./db/reports-local";
+import { listSalesReportFiltersLocal, runReportLocal } from "./db/reports-local";
 import {
   getCashierDashboardSummaryLocal,
   getDashboardSummaryLocal,
@@ -1218,6 +1218,7 @@ function registerIpc(): void {
     "localDb:report",
     (_event, query: import("@blackbox/shared").ReportQuery) => runReportLocal(query),
   );
+  ipcMain.handle("localDb:reportFilters", () => listSalesReportFiltersLocal());
 
   ipcMain.handle("app:getVersion", () => app.getVersion());
   ipcMain.handle(

@@ -40,6 +40,52 @@ function window(q: ReportQuery): Params {
     to: businessDayStartUtc(next.toISOString().slice(0, 10)),
     dFrom: q.dateFrom,
     dTo: q.dateTo,
+    productId: q.productId?.trim() ?? "",
+    categoryId: q.categoryId?.trim() ?? "",
+    cashierId: q.cashierId?.trim() ?? "",
+    vendorId: q.vendorId?.trim() ?? "",
+  };
+}
+
+export const UNCATEGORIZED_CATEGORY_ID = "__none__";
+
+export type SalesReportFilterOption = { id: string; name: string };
+
+export type SalesReportFilters = {
+  products: SalesReportFilterOption[];
+  cashiers: SalesReportFilterOption[];
+};
+
+/** Product and cashier dropdowns for the sales reports. Categories use listCategoriesLocal. */
+export function listSalesReportFiltersLocal(): SalesReportFilters {
+  const products = all(
+    `select id, name from products
+     where tenant_id = @t and deleted_at is null and status = 'active'
+     order by name collate nocase`,
+  ).map((r) => ({ id: str(r.id), name: str(r.name) }));
+
+  const cashierRows = all(
+    `select posted_by as id, posted_by_name as name
+     from sales
+     where tenant_id = @t and status = 'POSTED' and posted_by is not null and trim(posted_by) != ''
+     union all
+     select refunded_by as id, refunded_by_name as name
+     from sale_returns
+     where tenant_id = @t and status = 'COMPLETED'
+       and refunded_by is not null and trim(refunded_by) != ''`,
+  );
+  const cashiers = new Map<string, string>();
+  for (const row of cashierRows) {
+    const id = str(row.id);
+    const name = str(row.name).trim();
+    const prev = cashiers.get(id);
+    if (!prev || prev === "Unknown") cashiers.set(id, name || "Unknown");
+  }
+  return {
+    products,
+    cashiers: [...cashiers.entries()]
+      .map(([id, name]) => ({ id, name }))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })),
   };
 }
 
@@ -47,7 +93,7 @@ function window(q: ReportQuery): Params {
 const PCS = `(case when l.sell_unit = 'box' then coalesce(nullif(s2.units_per_purchase_unit, 0), 1) else 1 end)`;
 const PRODUCT = `trim(p.name || case when coalesce(s2.variant_name, '') != '' then ' ' || s2.variant_name else '' end)`;
 const POSTED_IN_RANGE = `s.tenant_id = @t and s.status = 'POSTED' and s.posted_at >= @from and s.posted_at < @to`;
-const RETURNS_IN_RANGE = `r.tenant_id = @t and r.status = 'POSTED' and r.return_date >= @dFrom and r.return_date <= @dTo`;
+const RETURNS_IN_RANGE = `r.tenant_id = @t and r.status = 'COMPLETED' and r.return_date >= @dFrom and r.return_date <= @dTo`;
 
 function col(key: string, label: string, type: ReportColumn["type"] = "text"): ReportColumn {
   return { key, label, type };
@@ -147,6 +193,7 @@ function salesByProduct(q: ReportQuery): ReportResult {
      join product_skus s2 on s2.id = l.product_sku_id
      join products p on p.id = s2.product_id
      where l.tenant_id = @t and ${POSTED_IN_RANGE}
+       and (@productId = '' or p.id = @productId)
      group by l.product_sku_id
      order by amount ${q.sort === "low" ? "asc" : "desc"}, product collate nocase`,
     window(q),
@@ -165,6 +212,11 @@ function salesByCategory(q: ReportQuery): ReportResult {
      join products p on p.id = s2.product_id
      left join categories c on c.id = p.category_id
      where l.tenant_id = @t and ${POSTED_IN_RANGE}
+       and (
+         @categoryId = ''
+         or (@categoryId = '${UNCATEGORIZED_CATEGORY_ID}' and coalesce(p.category_id, '') = '')
+         or p.category_id = @categoryId
+       )
      group by category order by amount desc`,
     window(q),
   ).map((r) => ({ category: str(r.category), qty: r2(num(r.qty)), amount: r2(num(r.amount)) }));
@@ -184,12 +236,18 @@ function salesByCashier(q: ReportQuery): ReportResult {
             coalesce(sum(sl.corrected), 0) as corrected
      from sales s left join sl on sl.sale_id = s.id
      where ${POSTED_IN_RANGE}
+       and (@cashierId = '' or s.posted_by = @cashierId)
      group by cashier`,
     w,
   );
   const returns = all(
-    `select coalesce(nullif(trim(r.processed_by_name), ''), 'Unknown') as cashier, sum(r.refund_total) as returns
-     from sale_returns r where ${RETURNS_IN_RANGE} group by cashier`,
+    `select coalesce(nullif(trim(r.refunded_by_name), ''), 'Unknown') as cashier,
+            sum(r.refund_total) as returns
+     from sale_returns r
+     where ${RETURNS_IN_RANGE}
+       and r.refunded_by is not null and trim(r.refunded_by) != ''
+       and (@cashierId = '' or r.refunded_by = @cashierId)
+     group by cashier`,
     w,
   );
   const map = new Map<string, ReportRow>();
@@ -253,28 +311,37 @@ function salesByTime(q: ReportQuery): ReportResult {
 
 function returnsDiscounts(q: ReportQuery): ReportResult {
   const w = window(q);
-  const returns = all(
-    `select r.return_date as date, s.sale_number as bill, ${PRODUCT} as product, 'Return' as type,
-            rl.line_total as amount, coalesce(r.processed_by_name, '') as cashier, r.notes as reason
+  const returns =
+    q.entryType === "discount"
+      ? []
+      : all(
+          `select r.return_date as date, s.sale_number as bill, ${PRODUCT} as product, 'Return' as type,
+            rl.line_total as amount, coalesce(r.refunded_by_name, '') as cashier, r.notes as reason
      from sale_return_lines rl
      join sale_returns r on r.id = rl.sale_return_id
      left join sales s on s.id = r.sale_id
      join product_skus s2 on s2.id = rl.product_sku_id
      join products p on p.id = s2.product_id
-     where ${RETURNS_IN_RANGE}`,
-    w,
-  );
-  const discounts = all(
-    `select date(s.posted_at, '+5 hours') as date, s.sale_number as bill, ${PRODUCT} as product, 'Discount' as type,
+     where ${RETURNS_IN_RANGE}
+       and r.refunded_by is not null and trim(r.refunded_by) != ''
+       and (@cashierId = '' or r.refunded_by = @cashierId)`,
+          w,
+        );
+  const discounts =
+    q.entryType === "return"
+      ? []
+      : all(
+          `select date(s.posted_at, '+5 hours') as date, s.sale_number as bill, ${PRODUCT} as product, 'Discount' as type,
             (l.quantity * l.unit_price - l.line_total) as amount, coalesce(s.posted_by_name, '') as cashier,
             (round(l.discount_percent, 2) || '% off') as reason
      from sale_lines l
      join sales s on s.id = l.sale_id
      join product_skus s2 on s2.id = l.product_sku_id
      join products p on p.id = s2.product_id
-     where l.tenant_id = @t and l.discount_percent > 0 and ${POSTED_IN_RANGE}`,
-    w,
-  );
+     where l.tenant_id = @t and l.discount_percent > 0 and ${POSTED_IN_RANGE}
+       and (@cashierId = '' or s.posted_by = @cashierId)`,
+          w,
+        );
   const rows = [...returns, ...discounts]
     .map((r) => ({
       date: str(r.date),
@@ -302,20 +369,24 @@ function tillClosing(q: ReportQuery): ReportResult {
   const rows = all(
     `select ts.id, coalesce(nullif(ts.till_name, ''), ts.user_name) as till, ts.user_name as cashier,
             datetime(ts.opened_at, '+5 hours') as opened_local, datetime(ts.closed_at, '+5 hours') as closed_local,
-            ts.closed_at, ts.opening_total as opening, ts.current_cash_balance as expected,
+            ts.closed_at, ts.opening_total as opening,
             (select coalesce(sum(i.amount), 0) from till_cash_injections i where i.till_session_id = ts.id) as added,
             (select coalesce(sum(pay.amount), 0) from sale_payments pay join sales s on s.id = pay.sale_id
               where s.status = 'POSTED' and pay.method = 'CASH' and s.posted_by = ts.user_id
                 and s.posted_at >= ts.opened_at and s.posted_at <= coalesce(ts.closed_at, '9999')) as cash_sales,
+            (select coalesce(sum(r.refund_total), 0) from sale_returns r
+              where r.tenant_id = ts.tenant_id and r.status = 'COMPLETED' and r.refund_method = 'CASH'
+                and r.refunded_by = ts.user_id
+                and r.refunded_at >= ts.opened_at and r.refunded_at <= coalesce(ts.closed_at, '9999')) as refunded,
             (select coalesce(sum(wd.withdrawal_total), 0) from till_withdrawals wd where wd.till_session_id = ts.id) as counted,
             (select group_concat(nullif(trim(wd.reason), ''), '; ') from till_withdrawals wd where wd.till_session_id = ts.id) as reasons
      from till_sessions ts
      where ts.tenant_id = @t and ts.opened_at >= @from and ts.opened_at < @to
+       and (@cashierId = '' or ts.user_id = @cashierId)
      order by ts.opened_at`,
     window(q),
   ).map((r) => {
     const closed = Boolean(r.closed_at);
-    const expected = r2(num(r.expected));
     const counted = r2(num(r.counted));
     return {
       till: str(r.till),
@@ -325,9 +396,8 @@ function tillClosing(q: ReportQuery): ReportResult {
       opening: r2(num(r.opening)),
       added: r2(num(r.added)),
       cashSales: r2(num(r.cash_sales)),
-      expected,
+      refunded: r2(num(r.refunded)),
       counted: closed ? counted : null,
-      difference: closed ? r2(counted - expected) : null,
       reasons: str(r.reasons),
     };
   });
@@ -339,12 +409,11 @@ function tillClosing(q: ReportQuery): ReportResult {
     col("opening", "Opening cash", "money"),
     col("added", "Cash added", "money"),
     col("cashSales", "Cash sales", "money"),
-    col("expected", "Expected cash", "money"),
+    col("refunded", "Refunded amount", "money"),
     col("counted", "Counted (withdrawn)", "money"),
-    col("difference", "Difference", "money"),
     col("reasons", "Withdrawal reason"),
   ];
-  return result(q, columns, rows, sumRow(columns, rows, ["opening", "added", "cashSales", "expected", "counted", "difference"]));
+  return result(q, columns, rows, sumRow(columns, rows, ["opening", "added", "cashSales", "refunded", "counted"]));
 }
 
 /* ---------------- Money ---------------- */
@@ -359,6 +428,7 @@ function profit(q: ReportQuery): ReportResult {
      join product_skus s2 on s2.id = l.product_sku_id
      join products p on p.id = s2.product_id
      where l.tenant_id = @t and ${POSTED_IN_RANGE}
+       and (@productId = '' or p.id = @productId)
      group by l.product_sku_id`,
     w,
   );
@@ -369,7 +439,9 @@ function profit(q: ReportQuery): ReportResult {
      from sale_return_lines rl
      join sale_returns r on r.id = rl.sale_return_id
      join product_skus s2 on s2.id = rl.product_sku_id
+     join products p on p.id = s2.product_id
      where ${RETURNS_IN_RANGE}
+       and (@productId = '' or p.id = @productId)
      group by rl.product_sku_id`,
     w,
   );
@@ -424,7 +496,9 @@ function stockValue(q: ReportQuery): ReportResult {
                       where st.product_sku_id = s2.id and st.tenant_id = s2.tenant_id), 0) as warehouse
      from product_skus s2 join products p on p.id = s2.product_id
      where ${ACTIVE_SKU}
+       and (@productId = '' or p.id = @productId)
      order by product collate nocase`,
+    { productId: q.productId?.trim() ?? "" },
   )
     .filter((r) => num(r.warehouse) + num(r.floor) !== 0)
     .map((r) => {
@@ -468,9 +542,12 @@ function lowStock(q: ReportQuery): ReportResult {
                               where st.product_sku_id = s2.id and st.tenant_id = s2.tenant_id), 0) as warehouse
              from product_skus s2) s2
        join products p on p.id = s2.product_id
-       where ${ACTIVE_SKU})
-     where qty <= 0 or qty <= minimum
+       where ${ACTIVE_SKU}
+         and (@productId = '' or p.id = @productId))
+     where (qty <= 0 or qty <= minimum)
+       and (@stockStatus = '' or (@stockStatus = 'out' and qty <= 0) or (@stockStatus = 'low' and qty > 0 and qty <= minimum))
      order by (qty <= 0) desc, qty asc, product collate nocase`,
+    { productId: q.productId?.trim() ?? "", stockStatus: q.stockStatus ?? "" },
   ).map((r) => ({
     product: str(r.product),
     sku: str(r.sku),
@@ -519,6 +596,7 @@ function stockMovement(q: ReportQuery): ReportResult {
      join products p on p.id = s2.product_id
      left join inventory_movements m on m.product_sku_id = s2.id and m.tenant_id = s2.tenant_id
      where ${ACTIVE_SKU}
+       and (@productId = '' or p.id = @productId)
      group by s2.id
      order by product collate nocase`,
     window(q),
@@ -605,8 +683,10 @@ function lossStolen(q: ReportQuery): ReportResult {
      join products p on p.id = s2.product_id
      left join warehouses w on w.id = a.warehouse_id
      where a.tenant_id = @t and a.created_at >= @from and a.created_at < @to
+       and (@productId = '' or p.id = @productId)
+       and (@lossReason = '' or (@lossReason = 'lost' and a.reason = 'LOST') or (@lossReason = 'stolen' and a.reason = 'STOLEN'))
      order by a.created_at desc`,
-    window(q),
+    { ...window(q), lossReason: q.lossReason ?? "" },
   ).map((r) => {
     const cost = num(r.cost);
     const qty = r2(num(r.qty));
@@ -644,6 +724,8 @@ function purchasesByVendor(q: ReportQuery): ReportResult {
      join product_skus s2 on s2.id = gi.product_sku_id
      join products p on p.id = s2.product_id
      where gi.tenant_id = @t and g.status = 'POSTED' and g.received_at >= @from and g.received_at < @to
+       and (@vendorId = '' or g.vendor_id = @vendorId)
+       and (@productId = '' or p.id = @productId)
      group by vendor, gi.product_sku_id
      order by vendor collate nocase, product collate nocase`,
     window(q),
@@ -664,49 +746,6 @@ function purchasesByVendor(q: ReportQuery): ReportResult {
   return result(q, columns, rows, sumRow(columns, rows, ["qty", "total"]));
 }
 
-/* ---------------- Cashier ---------------- */
-
-function myShift(q: ReportQuery): ReportResult {
-  const today = businessDateIso();
-  const w = window({ ...q, dateFrom: today, dateTo: today });
-  const userId = q.userId ?? "";
-  const [sales] = all(
-    `select count(*) as bills, coalesce(sum(s.total), 0) as total,
-            coalesce(sum((select sum(pay.amount) from sale_payments pay where pay.sale_id = s.id and pay.method = 'CASH')), 0) as cash,
-            coalesce(sum((select sum(pay.amount) from sale_payments pay where pay.sale_id = s.id and pay.method = 'CARD')), 0) as card
-     from sales s where ${POSTED_IN_RANGE} and s.posted_by = @userId`,
-    { ...w, userId },
-  );
-  const [returns] = all(
-    `select coalesce(sum(r.refund_total), 0) as returns from sale_returns r
-     where ${RETURNS_IN_RANGE} and r.processed_by = @userId`,
-    { ...w, userId },
-  );
-  const [till] = all(
-    `select current_cash_balance as cash from till_sessions
-     where tenant_id = @t and user_id = @userId and closed_at is null
-     order by opened_at desc limit 1`,
-    { userId },
-  );
-  const columns = [
-    col("bills", "Bills", "number"),
-    col("total", "Total sales", "money"),
-    col("cash", "Cash", "money"),
-    col("card", "Card", "money"),
-    col("returns", "Returns", "money"),
-    col("tillCash", "Cash in till", "money"),
-  ];
-  const row: ReportRow = {
-    bills: num(sales?.bills),
-    total: r2(num(sales?.total)),
-    cash: r2(num(sales?.cash)),
-    card: r2(num(sales?.card)),
-    returns: r2(num(returns?.returns)),
-    tillCash: till ? r2(num(till.cash)) : null,
-  };
-  return { ...result({ ...q, dateFrom: today, dateTo: today }, columns, [row], null), dateFrom: today, dateTo: today };
-}
-
 const BUILDERS: Record<ReportQuery["kind"], (q: ReportQuery) => ReportResult> = {
   "sales-summary": salesSummary,
   "sales-by-product": salesByProduct,
@@ -723,7 +762,6 @@ const BUILDERS: Record<ReportQuery["kind"], (q: ReportQuery) => ReportResult> = 
   "slow-moving": slowMoving,
   "loss-stolen": lossStolen,
   "purchases-by-vendor": purchasesByVendor,
-  "my-shift": myShift,
 };
 
 export function runReportLocal(q: ReportQuery): ReportResult {

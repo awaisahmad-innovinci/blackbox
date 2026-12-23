@@ -4,7 +4,7 @@ import { escapeCsvField } from "./inventory-in-out-report-csv";
 /**
  * Store reports (Shehwar #3 + "Sales and Inventory Reports" doc).
  * Every report is gated by permissions the default roles already have (see seeds.ts):
- * Owner: all · Manager: sales + till + low stock · Warehouse Manager: stock + purchases · Cashier: own shift.
+ * Owner: all · Manager: sales + till + low stock · Warehouse Manager: stock + purchases.
  */
 export const REPORT_KINDS = [
   "sales-summary",
@@ -22,11 +22,10 @@ export const REPORT_KINDS = [
   "slow-moving",
   "loss-stolen",
   "purchases-by-vendor",
-  "my-shift",
 ] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 
-export type ReportGroup = "Sales" | "Money" | "Stock" | "My shift";
+export type ReportGroup = "Sales" | "Money" | "Stock";
 
 export interface ReportDef {
   kind: ReportKind;
@@ -58,7 +57,6 @@ export const REPORT_DEFS: readonly ReportDef[] = [
   { kind: "slow-moving", label: "Slow-moving stock", group: "Stock", period: false, allowed: inventory },
   { kind: "loss-stolen", label: "Loss & stolen", group: "Stock", period: true, allowed: inventory },
   { kind: "purchases-by-vendor", label: "Purchases by vendor", group: "Stock", period: true, allowed: (p) => has(p, "purchasing.access") },
-  { kind: "my-shift", label: "My shift today", group: "My shift", period: false, allowed: (p) => has(p, "sales.write") || salesRead(p) },
 ];
 
 export function reportsForPermissions(permissions: readonly string[]): ReportDef[] {
@@ -97,14 +95,26 @@ export interface ReportQuery {
   kind: ReportKind;
   dateFrom: string;
   dateTo: string;
-  /** my-shift: the signed-in cashier. */
-  userId?: string;
   /** sales-by-product: highest (default) or lowest first. */
   sort?: "high" | "low";
   /** sales-by-time. */
   groupBy?: "hour" | "day";
   /** slow-moving: no sale in this many days. */
   days?: 30 | 60 | 90;
+  /** One catalog product. Empty = all. */
+  productId?: string;
+  /** sales-by-category: one category, or `__none__` for uncategorized. Empty = all. */
+  categoryId?: string;
+  /** sales-by-cashier / returns-discounts: posted_by or refunded_by user id. Empty = all. */
+  cashierId?: string;
+  /** returns-discounts: returns only, discounts only, or both when empty. */
+  entryType?: "return" | "discount";
+  /** low-stock: Low, Out of stock, or both when empty. */
+  stockStatus?: "low" | "out";
+  /** loss-stolen: Loss, Stolen, or both when empty. */
+  lossReason?: "lost" | "stolen";
+  /** purchases-by-vendor: one vendor. Empty = all. */
+  vendorId?: string;
 }
 
 /** Shown in place of a cost when a product has no cost price (doc rule: never treat it as 0). */

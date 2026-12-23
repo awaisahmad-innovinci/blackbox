@@ -18,6 +18,7 @@ import { useNotifyError } from "@blackbox/ui/notify";
 import { ReportPeriodPicker, type ReportDates } from "@renderer/components/report-period-picker";
 import { FILTER_SELECT_CLASS, filterSelectProps } from "@renderer/components/list-filter-nav";
 import { downloadTextFile } from "@renderer/lib/download-file";
+import { loadAllVendors } from "@renderer/lib/local-db/entity-source";
 import { useSession } from "@renderer/lib/session/context";
 
 function formatCell(value: ReportCell, type: ReportColumn["type"]): string {
@@ -50,16 +51,88 @@ export function ReportsPage() {
   const [sort, setSort] = useState<"high" | "low">("high");
   const [groupBy, setGroupBy] = useState<"hour" | "day">("hour");
   const [days, setDays] = useState<30 | 60 | 90>(30);
+  const [productId, setProductId] = useState("");
+  const [categoryId, setCategoryId] = useState("");
+  const [cashierId, setCashierId] = useState("");
+  const [entryType, setEntryType] = useState<"" | "return" | "discount">("");
+  const [stockStatus, setStockStatus] = useState<"" | "low" | "out">("");
+  const [lossReason, setLossReason] = useState<"" | "lost" | "stolen">("");
+  const [vendorId, setVendorId] = useState("");
+  const [products, setProducts] = useState<{ id: string; name: string }[]>([]);
+  const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
+  const [cashiers, setCashiers] = useState<{ id: string; name: string }[]>([]);
+  const [vendors, setVendors] = useState<{ id: string; name: string }[]>([]);
   const [result, setResult] = useState<ReportResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useNotifyError(error);
 
-  const selectKind = (next: ReportKind) => setParams({ kind: next }, { replace: true });
+  const selectKind = (next: ReportKind) => {
+    setProductId("");
+    setCategoryId("");
+    setCashierId("");
+    setEntryType("");
+    setStockStatus("");
+    setLossReason("");
+    setVendorId("");
+    setParams({ kind: next }, { replace: true });
+  };
+
+  useEffect(() => {
+    const localDb = window.blackbox?.localDb;
+    if (!localDb?.reportFilters || !localDb.listCategories) return;
+    let cancelled = false;
+    void Promise.all([localDb.reportFilters(), localDb.listCategories("active")])
+      .then(([filters, cats]) => {
+        if (cancelled) return;
+        setProducts(filters.products);
+        setCashiers(filters.cashiers);
+        setCategories(cats.map((c) => ({ id: c.id, name: c.name })));
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setProducts([]);
+        setCashiers([]);
+        setCategories([]);
+      });
+    void loadAllVendors({ status: "active" })
+      .then((rows) => {
+        if (!cancelled) setVendors(rows.map((v) => ({ id: v.id, name: v.name })));
+      })
+      .catch(() => {
+        if (!cancelled) setVendors([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!kind) return;
-    const query: ReportQuery = { kind, ...dates, userId: user?.id, sort, groupBy, days };
+    const query: ReportQuery = {
+      kind,
+      ...dates,
+      sort,
+      groupBy,
+      days,
+      productId:
+        kind === "sales-by-product" ||
+        kind === "profit" ||
+        kind === "stock-value" ||
+        kind === "low-stock" ||
+        kind === "stock-movement" ||
+        kind === "loss-stolen" ||
+        kind === "purchases-by-vendor"
+          ? productId
+          : "",
+      categoryId: kind === "sales-by-category" ? categoryId : "",
+      cashierId:
+        kind === "sales-by-cashier" || kind === "returns-discounts" || kind === "till-closing" ? cashierId : "",
+      vendorId: kind === "purchases-by-vendor" ? vendorId : "",
+      entryType: kind === "returns-discounts" && entryType ? entryType : undefined,
+      stockStatus: kind === "low-stock" && stockStatus ? stockStatus : undefined,
+      lossReason: kind === "loss-stolen" && lossReason ? lossReason : undefined,
+    };
     let cancelled = false;
     setLoading(true);
     setError(null);
@@ -80,7 +153,7 @@ export function ReportsPage() {
     return () => {
       cancelled = true;
     };
-  }, [kind, dates, user?.id, sort, groupBy, days]);
+  }, [kind, dates, sort, groupBy, days, productId, categoryId, cashierId, vendorId, entryType, stockStatus, lossReason]);
 
   async function downloadCsv() {
     if (!result || result.rows.length === 0) return;
@@ -113,7 +186,6 @@ export function ReportsPage() {
   }
 
   const groups = [...new Set(defs.map((d) => d.group))];
-  const isShift = def.kind === "my-shift";
 
   return (
     <div className="flex min-h-0 w-full flex-col gap-4 p-4 lg:flex-row lg:p-6">
@@ -159,26 +231,101 @@ export function ReportsPage() {
               <p className="text-muted-foreground text-sm">{formatDates(result)}</p>
             ) : null}
           </div>
-          {!isShift ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!result || result.rows.length === 0}
-              onClick={() => void downloadCsv()}
-              title="Download CSV (Ctrl+E)"
-            >
-              Download CSV <kbd className="ml-1 text-[10px] opacity-60">Ctrl+E</kbd>
-            </Button>
-          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={!result || result.rows.length === 0}
+            onClick={() => void downloadCsv()}
+            title="Download CSV (Ctrl+E)"
+          >
+            Download CSV <kbd className="ml-1 text-[10px] opacity-60">Ctrl+E</kbd>
+          </Button>
         </div>
 
         <div className="flex flex-wrap items-end gap-3">
           {def.period ? <ReportPeriodPicker value={dates} onChange={setDates} /> : null}
+          {def.kind === "sales-by-product" || def.kind === "profit" || def.kind === "stock-value" || def.kind === "low-stock" || def.kind === "stock-movement" || def.kind === "loss-stolen" || def.kind === "purchases-by-vendor" ? (
+            <select className={FILTER_SELECT_CLASS} {...filterSelectProps()} value={productId} onChange={(e) => setProductId(e.target.value)}>
+              <option value="">All products</option>
+              {products.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          {def.kind === "low-stock" ? (
+            <select
+              className={FILTER_SELECT_CLASS}
+              {...filterSelectProps()}
+              value={stockStatus}
+              onChange={(e) => setStockStatus(e.target.value as "" | "low" | "out")}
+            >
+              <option value="">All</option>
+              <option value="low">Low</option>
+              <option value="out">Out of stock</option>
+            </select>
+          ) : null}
+          {def.kind === "loss-stolen" ? (
+            <select
+              className={FILTER_SELECT_CLASS}
+              {...filterSelectProps()}
+              value={lossReason}
+              onChange={(e) => setLossReason(e.target.value as "" | "lost" | "stolen")}
+            >
+              <option value="">All</option>
+              <option value="lost">Loss</option>
+              <option value="stolen">Stolen</option>
+            </select>
+          ) : null}
+          {def.kind === "purchases-by-vendor" ? (
+            <select className={FILTER_SELECT_CLASS} {...filterSelectProps()} value={vendorId} onChange={(e) => setVendorId(e.target.value)}>
+              <option value="">All vendors</option>
+              {vendors.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
           {def.kind === "sales-by-product" ? (
             <select className={FILTER_SELECT_CLASS} {...filterSelectProps()} value={sort} onChange={(e) => setSort(e.target.value as "high" | "low")}>
               <option value="high">Highest first</option>
               <option value="low">Lowest first</option>
+            </select>
+          ) : null}
+          {def.kind === "sales-by-category" ? (
+            <select className={FILTER_SELECT_CLASS} {...filterSelectProps()} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+              <option value="">All categories</option>
+              {categories.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+              <option value="__none__">No category</option>
+            </select>
+          ) : null}
+          {def.kind === "sales-by-cashier" || def.kind === "returns-discounts" || def.kind === "till-closing" ? (
+            <select className={FILTER_SELECT_CLASS} {...filterSelectProps()} value={cashierId} onChange={(e) => setCashierId(e.target.value)}>
+              <option value="">All cashiers</option>
+              {cashiers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          {def.kind === "returns-discounts" ? (
+            <select
+              className={FILTER_SELECT_CLASS}
+              {...filterSelectProps()}
+              value={entryType}
+              onChange={(e) => setEntryType(e.target.value as "" | "return" | "discount")}
+            >
+              <option value="">All</option>
+              <option value="return">Returns</option>
+              <option value="discount">Discounts</option>
             </select>
           ) : null}
           {def.kind === "sales-by-time" ? (
@@ -206,17 +353,6 @@ export function ReportsPage() {
               <p className="border-border text-muted-foreground rounded-lg border p-8 text-center text-lg">
                 No records found
               </p>
-            ) : isShift ? (
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-                {result.columns.map((c) => (
-                  <div key={c.key} className="border-border bg-card rounded-xl border p-4">
-                    <p className="text-muted-foreground text-sm font-medium">{c.label}</p>
-                    <p className="mt-1 text-3xl font-bold tabular-nums">
-                      {formatCell(result.rows[0]![c.key] ?? null, c.type)}
-                    </p>
-                  </div>
-                ))}
-              </div>
             ) : (
               <div className="border-border min-h-0 overflow-auto rounded-lg border">
                 <table className="bb-table w-full text-left text-sm">

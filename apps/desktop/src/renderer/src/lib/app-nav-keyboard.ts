@@ -312,10 +312,7 @@ function isNavSectionVisible(
 export function visibleNavSections(permissions: string[]): AppNavSection[] {
   if (isCashierOnlyNav(permissions)) {
     return APP_NAV_SECTIONS.filter(
-      (s) =>
-        s.id === "dashboard" ||
-        s.id === "sale" ||
-        (s.id === "reports" && reportsForPermissions(permissions).length > 0),
+      (s) => s.id === "dashboard" || s.id === "sale",
     ).map((section) => normalizeNavSection(section));
   }
 

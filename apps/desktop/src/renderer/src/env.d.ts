@@ -535,6 +535,10 @@ declare global {
           taxKind?: TaxReportKind,
         ) => Promise<TaxReportSummary>;
         report: (query: ReportQuery) => Promise<ReportResult>;
+        reportFilters: () => Promise<{
+          products: { id: string; name: string }[];
+          cashiers: { id: string; name: string }[];
+        }>;
       };
       identity?: {
         getComputerName: () => Promise<string>;

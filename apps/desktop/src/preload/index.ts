@@ -796,6 +796,11 @@ contextBridge.exposeInMainWorld("blackbox", {
       ) as Promise<TaxReportSummary>,
     report: (query: ReportQuery) =>
       ipcRenderer.invoke("localDb:report", query) as Promise<ReportResult>,
+    reportFilters: () =>
+      ipcRenderer.invoke("localDb:reportFilters") as Promise<{
+        products: { id: string; name: string }[];
+        cashiers: { id: string; name: string }[];
+      }>,
   },
   identity: {
     getComputerName: () =>
