@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import type { Permission } from "@blackbox/shared";
+import { reportsForPermissions, type Permission } from "@blackbox/shared";
 import {
   LayoutDashboard,
   Users,
@@ -54,6 +54,12 @@ const NAV: {
     icon: Warehouse,
   },
   {
+    href: "/app/reports",
+    label: "Reports",
+    permission: null,
+    icon: BarChart3,
+  },
+  {
     href: "/app/inventory/reports",
     label: "Inventory report",
     permission: "inventory.access",
@@ -98,8 +104,8 @@ function NavItems({
     <nav className="flex flex-1 flex-col gap-1" aria-label="Main">
       {items.map((item) => {
         const active =
-          item.href === "/app"
-            ? pathname === "/app"
+          item.href === "/app" || item.href === "/app/reports"
+            ? pathname === item.href
             : pathname === item.href || pathname.startsWith(`${item.href}/`);
         const Icon = item.icon;
         return (
@@ -234,6 +240,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   const items = NAV.filter((item) => {
+    if (item.href === "/app/reports") {
+      return reportsForPermissions(user.permissions).length > 0;
+    }
     if (!item.permission) return true;
     return hasPermission(item.permission);
   });
@@ -250,8 +259,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const currentLabel =
     items.find((item) =>
-      item.href === "/app"
-        ? pathname === "/app"
+      item.href === "/app" || item.href === "/app/reports"
+        ? pathname === item.href
         : pathname === item.href || pathname.startsWith(`${item.href}/`),
     )?.label ?? "Admin";
 
