@@ -66,6 +66,10 @@ export class WithdrawTillDto extends TillNoteCountsDto {
   @IsOptional()
   @IsUUID()
   supervisorUserId?: string;
+
+  @IsOptional()
+  @IsString()
+  reason?: string | null;
 }
 
 export class ReopenTillDto extends TillNoteCountsDto {
@@ -86,6 +90,10 @@ export class CollectTillCashByAmountDto {
   @IsOptional()
   @IsUUID()
   supervisorUserId?: string;
+
+  @IsOptional()
+  @IsString()
+  reason?: string | null;
 }
 
 export class InjectTillCashDto {

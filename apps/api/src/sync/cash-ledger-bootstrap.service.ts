@@ -253,6 +253,7 @@ export class CashLedgerBootstrapService {
             note5000: row.note5000,
             withdrawalTotal: Number(row.withdrawalTotal),
             kind: row.kind,
+            reason: row.reason ?? null,
             createdAt: iso(row.createdAt),
           },
         }));

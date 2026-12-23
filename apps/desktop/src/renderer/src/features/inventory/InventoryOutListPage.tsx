@@ -1,3 +1,4 @@
+import { ExportCsvButton } from "@renderer/components/export-csv-button";
 import { useEffect, useRef, useState } from "react";
 import { formatMoney } from "@blackbox/shared";
 import { useNavigate } from "react-router-dom";
@@ -135,9 +136,33 @@ export function InventoryOutListPage() {
               : "Showing API data"}
           </p>
         </div>
-        <Button onClick={() => navigate("/inventory/out/new")}>
-          + New inventory out
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <ExportCsvButton
+            name="inventory-out"
+            columns={[
+              { key: "outNumber", label: "Out number" },
+              { key: "outDate", label: "Date" },
+              { key: "warehouseName", label: "Warehouse" },
+              { key: "reference", label: "Reference" },
+              { key: "status", label: "Status" },
+              { key: "itemCount", label: "Items" },
+              { key: "total", label: "Total" },
+            ]}
+            load={(page, pageSize) =>
+              loadInventoryOuts({
+                search: search.trim() || undefined,
+                warehouseId: warehouseId || undefined,
+                dateFrom: dateFrom || undefined,
+                dateTo: dateTo || undefined,
+                page,
+                pageSize,
+              })
+            }
+          />
+          <Button onClick={() => navigate("/inventory/out/new")}>
+            + New inventory out
+          </Button>
+        </div>
       </div>
 
       <ListFilterNav

@@ -1,3 +1,4 @@
+import { ExportCsvButton } from "@renderer/components/export-csv-button";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatMoney } from "@blackbox/shared";
 import { Link, useNavigate } from "react-router-dom";
@@ -228,6 +229,35 @@ export function SalesListPage() {
             Posted bills and customer returns
           </p>
         </div>
+        <ExportCsvButton
+          name="sales"
+          columns={[
+            { key: "number", label: "Number" },
+            { key: "kind", label: "Type" },
+            { key: "relatedSaleNumber", label: "Bill (for returns)" },
+            { key: "at", label: "Date" },
+            { key: "warehouseName", label: "Warehouse" },
+            { key: "status", label: "Status" },
+            { key: "itemCount", label: "Items" },
+            { key: "amount", label: "Amount" },
+            { key: "fbrStatus", label: "FBR" },
+          ]}
+          load={(page, pageSize) =>
+            loadSaleRegister({
+              warehouseId: warehouseId || undefined,
+              search: search.trim() || undefined,
+              dateFrom: dateFrom || undefined,
+              dateTo: dateTo || undefined,
+              kind: kindFilter,
+              status: statusOptions.includes(status as (typeof SALE_REGISTER_STATUSES)[number])
+                ? status
+                : undefined,
+              hasFoc: hasFoc === "" ? undefined : hasFoc === "yes",
+              page,
+              pageSize,
+            })
+          }
+        />
         {canWrite || canReturn ? (
           <div className="flex gap-2">
             {canReturn ? (

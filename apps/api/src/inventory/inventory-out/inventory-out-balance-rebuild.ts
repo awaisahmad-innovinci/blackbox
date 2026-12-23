@@ -9,6 +9,7 @@ import {
   SaleLine,
   SaleReturn,
   SaleReturnLine,
+  InventoryAdjustment,
 } from "../../db/entities";
 
 function round4(n: number): number {
@@ -142,15 +143,14 @@ export async function rebuildInventoryOutBalanceFromDocuments(
     }
   }
 
-  const openReturns = await manager
+  const issuedReturns = await manager
     .createQueryBuilder(SaleReturn, "r")
     .where("r.tenant_id = :tenantId", { tenantId })
-    .andWhere("r.status != :status", { status: "COMPLETED" })
     .getMany();
-  if (openReturns.length > 0) {
-    const returnIds = openReturns.map((r) => r.id);
+  if (issuedReturns.length > 0) {
+    const returnIds = issuedReturns.map((r) => r.id);
     const warehouseByReturn = new Map(
-      openReturns.map((r) => [r.id, r.warehouseId]),
+      issuedReturns.map((r) => [r.id, r.warehouseId]),
     );
     const returnLines = await manager
       .createQueryBuilder(SaleReturnLine, "l")
@@ -167,6 +167,13 @@ export async function rebuildInventoryOutBalanceFromDocuments(
         toNum(line.unitPrice),
       );
     }
+  }
+
+  const floorAdjustments = await manager.find(InventoryAdjustment, {
+    where: { tenantId, location: "FLOOR" },
+  });
+  for (const row of floorAdjustments) {
+    bump(row.warehouseId, row.productSkuId, -toNum(row.quantity), 0);
   }
 
   await manager.delete(InventoryOutItem, { tenantId });

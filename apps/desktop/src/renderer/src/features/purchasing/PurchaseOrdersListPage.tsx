@@ -1,3 +1,4 @@
+import { ExportCsvButton } from "@renderer/components/export-csv-button";
 import { useEffect, useRef, useState } from "react";
 import { formatMoney } from "@blackbox/shared";
 import { useNavigate } from "react-router-dom";
@@ -175,9 +176,39 @@ export function PurchaseOrdersListPage() {
               : "Showing API data"}
           </p>
         </div>
-        <Button onClick={() => navigate("/purchase-orders/new")}>
-          + Create Purchase Order
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <ExportCsvButton
+            name="purchase-orders"
+            columns={[
+              { key: "poNumber", label: "PO number" },
+              { key: "orderDate", label: "Order date" },
+              { key: "expectedDate", label: "Expected" },
+              { key: "vendorName", label: "Vendor" },
+              { key: "warehouseName", label: "Warehouse" },
+              { key: "status", label: "Status" },
+              { key: "itemCount", label: "Items" },
+              { key: "total", label: "Total" },
+            ]}
+            load={(page, pageSize) => {
+              const query = {
+                search: search.trim() || undefined,
+                status: status || undefined,
+                vendorId: vendorId || undefined,
+                warehouseId: warehouseId || undefined,
+                dateFrom: dateFrom || undefined,
+                dateTo: dateTo || undefined,
+                page,
+                pageSize,
+              };
+              return dataSource === "local" && window.blackbox?.localDb?.listPurchaseOrders
+                ? window.blackbox.localDb.listPurchaseOrders(query)
+                : purchaseOrdersApi.list(query);
+            }}
+          />
+          <Button onClick={() => navigate("/purchase-orders/new")}>
+            + Create Purchase Order
+          </Button>
+        </div>
       </div>
 
       <ListFilterNav

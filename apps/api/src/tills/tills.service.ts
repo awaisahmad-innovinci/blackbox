@@ -22,6 +22,8 @@ import {
   tillOpeningExceedsDrawer,
   tillOpeningExceedsDrawerMessage,
   tillWithdrawalKind,
+  normalizeTillWithdrawalReason,
+  appendTillWithdrawalReasonToSummary,
   validateTillCanCloseBalance,
   validateTillInjectionAmount,
   validateTillOpeningBalance,
@@ -333,6 +335,7 @@ export class TillsService {
       withdrawalTotal: round4(withdrawalTotal),
       withdrawnByUserId,
       notes: notesFromDto(dto),
+      reason: dto.reason,
       actorUserId: ctx.userId,
       supervisorUserId: dto.supervisorUserId ?? ctx.userId,
       subjectUserId: row.userId,
@@ -467,6 +470,7 @@ export class TillsService {
         note1000: 0,
         note5000: 0,
       },
+      reason: dto.reason,
       actorUserId: withdrawnByUserId,
       supervisorUserId: dto.supervisorUserId ?? withdrawnByUserId,
       subjectUserId: row.userId,
@@ -556,6 +560,7 @@ export class TillsService {
         ...notesFromDto(dto),
         withdrawalTotal: String(round4(withdrawalTotal)),
         kind: "full",
+        reason: normalizeTillWithdrawalReason(dto.reason),
       }),
     );
 
@@ -565,16 +570,21 @@ export class TillsService {
     await this.sessions.save(row);
 
     const detail = await this.loadSession(id, ctx.tenantId);
+    const reason = normalizeTillWithdrawalReason(dto.reason);
     await this.activityLog.logFromContext({
       tenantId: ctx.tenantId,
       eventType: "till.withdrawn_full",
       actorUserId: ctx.userId,
       supervisorUserId: dto.supervisorUserId ?? ctx.userId,
       subjectUserId: row.userId,
-      summary: `Withdrew Rs ${formatMoney(round4(withdrawalTotal))} from ${detail.user?.fullName?.trim() || "cashier"} till`,
+      summary: appendTillWithdrawalReasonToSummary(
+        `Withdrew Rs ${formatMoney(round4(withdrawalTotal))} from ${detail.user?.fullName?.trim() || "cashier"} till`,
+        reason,
+      ),
       metadata: {
         tillSessionId: row.id,
         amount: round4(withdrawalTotal),
+        reason,
       },
     });
     return this.toDetail(detail);
@@ -805,6 +815,7 @@ export class TillsService {
       | "note1000"
       | "note5000"
     >;
+    reason?: string | null;
     actorUserId: string;
     supervisorUserId: string | null;
     subjectUserId: string;
@@ -828,6 +839,7 @@ export class TillsService {
         ...input.notes,
         withdrawalTotal: String(input.withdrawalTotal),
         kind,
+        reason: normalizeTillWithdrawalReason(input.reason),
       }),
     );
 
@@ -844,17 +856,19 @@ export class TillsService {
     await this.sessions.save(input.row);
 
     const detail = await this.loadSession(input.row.id, input.tenantId);
+    const reason = normalizeTillWithdrawalReason(input.reason);
     await this.activityLog.logFromContext({
       tenantId: input.tenantId,
       eventType: "till.cash_collected",
       actorUserId: input.actorUserId,
       supervisorUserId: input.supervisorUserId,
       subjectUserId: input.subjectUserId,
-      summary: input.summary,
+      summary: appendTillWithdrawalReasonToSummary(input.summary, reason),
       metadata: {
         tillSessionId: input.row.id,
         amount: input.withdrawalTotal,
         remainingBalance: nextBalance,
+        reason,
       },
     });
     return this.toDetail(detail);

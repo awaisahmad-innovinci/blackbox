@@ -43,6 +43,7 @@ import {
   loadWarehouses,
 } from "@renderer/lib/local-db/entity-source";
 import { useNotifyError } from "@blackbox/ui/notify";
+import { ReportPeriodPicker } from "@renderer/components/report-period-picker";
 
 function emptyReport(dateFrom: string, dateTo: string): InventoryInOutReport {
   return {
@@ -194,6 +195,11 @@ export function InventoryInOutReportPage() {
       </div>
 
       <div className="no-print flex flex-wrap items-end gap-4">
+        <ReportPeriodPicker
+          showRange={false}
+          value={{ dateFrom: period.dateFrom, dateTo: period.dateTo }}
+          onChange={(range) => patchPeriod({ mode: "date", ...range })}
+        />
         <div className="flex gap-2">
           {(["date", "month", "year"] as InventoryInOutPeriodMode[]).map(
             (m) => (

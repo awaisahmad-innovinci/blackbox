@@ -9,6 +9,8 @@ import {
 } from "../../db/entities";
 import { RbacModule } from "../../rbac/rbac.module";
 import { VendorsModule } from "../vendors/vendors.module";
+import { TotpModule } from "../../auth/totp/totp.module";
+import { ActivityLogModule } from "../../activity-log/activity-log.module";
 import { SkuBarcodesService } from "./sku-barcodes.service";
 import { SkusController } from "./skus.controller";
 import { SkusService } from "./skus.service";
@@ -24,6 +26,8 @@ import { SkusService } from "./skus.service";
     ]),
     VendorsModule,
     RbacModule,
+    TotpModule,
+    ActivityLogModule,
   ],
   controllers: [SkusController],
   providers: [SkusService, SkuBarcodesService],

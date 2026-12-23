@@ -18,6 +18,7 @@ import {
   tillOpeningExceedsDrawer,
   tillOpeningExceedsDrawerMessage,
   tillWithdrawalKind,
+  normalizeTillWithdrawalReason,
   validateTillCanClose,
   validateTillInjectionAmount,
   validateTillOpeningBalance,
@@ -178,6 +179,7 @@ type WithdrawalSyncRow = {
   note5000: number;
   withdrawalTotal: number;
   kind: string;
+  reason: string | null;
   createdAt: string;
 };
 
@@ -272,6 +274,7 @@ function publishWithdrawal(row: WithdrawalSyncRow): void {
     note5000: row.note5000,
     withdrawalTotal: row.withdrawalTotal,
     kind: row.kind,
+    reason: row.reason ?? null,
     createdAt: row.createdAt,
   });
 }
@@ -519,11 +522,11 @@ export function withdrawTillLocal(input: {
     insert into till_withdrawals (
       id, tenant_id, till_session_id, withdrawn_by_user_id, withdrawn_by_name,
       note_10, note_20, note_50, note_100, note_500, note_1000, note_5000,
-      withdrawal_total, kind, created_at
+      withdrawal_total, kind, reason, created_at
     ) values (
       @id, @tenantId, @tillSessionId, @withdrawnByUserId, @withdrawnByName,
       @note_10, @note_20, @note_50, @note_100, @note_500, @note_1000, @note_5000,
-      @withdrawalTotal, @kind, @createdAt
+      @withdrawalTotal, @kind, @reason, @createdAt
     )
   `,
   ).run({
@@ -541,6 +544,7 @@ export function withdrawTillLocal(input: {
     note_5000: input.body.note5000,
     withdrawalTotal,
     kind: "full",
+    reason: normalizeTillWithdrawalReason(input.body.reason),
     createdAt: now,
   });
 
@@ -570,6 +574,7 @@ export function withdrawTillLocal(input: {
     note5000: input.body.note5000,
     withdrawalTotal,
     kind: "full",
+    reason: normalizeTillWithdrawalReason(input.body.reason),
     createdAt: now,
   });
   return detail;
@@ -608,11 +613,11 @@ export function collectCashLocal(input: {
     insert into till_withdrawals (
       id, tenant_id, till_session_id, withdrawn_by_user_id, withdrawn_by_name,
       note_10, note_20, note_50, note_100, note_500, note_1000, note_5000,
-      withdrawal_total, kind, created_at
+      withdrawal_total, kind, reason, created_at
     ) values (
       @id, @tenantId, @tillSessionId, @withdrawnByUserId, @withdrawnByName,
       @note_10, @note_20, @note_50, @note_100, @note_500, @note_1000, @note_5000,
-      @withdrawalTotal, @kind, @createdAt
+      @withdrawalTotal, @kind, @reason, @createdAt
     )
   `,
   ).run({
@@ -630,6 +635,7 @@ export function collectCashLocal(input: {
     note_5000: input.body.note5000,
     withdrawalTotal,
     kind,
+    reason: normalizeTillWithdrawalReason(input.body.reason),
     createdAt: now,
   });
 
@@ -673,6 +679,7 @@ export function collectCashLocal(input: {
     note5000: input.body.note5000,
     withdrawalTotal,
     kind,
+    reason: normalizeTillWithdrawalReason(input.body.reason),
     createdAt: now,
   });
   return detail;
@@ -684,6 +691,7 @@ export function collectCashByAmountLocal(input: {
   amount: number;
   supervisorUserId?: string;
   collectedByName?: string;
+  reason?: string | null;
 }): TillSessionDetail {
   const row = findActiveSession(input.userId);
   if (!row) throw new Error("No active till session");
@@ -711,11 +719,11 @@ export function collectCashByAmountLocal(input: {
     insert into till_withdrawals (
       id, tenant_id, till_session_id, withdrawn_by_user_id, withdrawn_by_name,
       note_10, note_20, note_50, note_100, note_500, note_1000, note_5000,
-      withdrawal_total, kind, created_at
+      withdrawal_total, kind, reason, created_at
     ) values (
       @id, @tenantId, @tillSessionId, @withdrawnByUserId, @withdrawnByName,
       0, 0, 0, 0, 0, 0, 0,
-      @withdrawalTotal, @kind, @createdAt
+      @withdrawalTotal, @kind, @reason, @createdAt
     )
   `,
   ).run({
@@ -726,6 +734,7 @@ export function collectCashByAmountLocal(input: {
     withdrawnByName,
     withdrawalTotal,
     kind,
+    reason: normalizeTillWithdrawalReason(input.reason),
     createdAt: now,
   });
 
@@ -769,6 +778,7 @@ export function collectCashByAmountLocal(input: {
     note5000: 0,
     withdrawalTotal,
     kind,
+    reason: normalizeTillWithdrawalReason(input.reason),
     createdAt: now,
   });
   return detail;
@@ -1302,11 +1312,11 @@ export function upsertTillWithdrawalLocal(row: WithdrawalSyncRow): void {
       insert into till_withdrawals (
         id, tenant_id, till_session_id, withdrawn_by_user_id, withdrawn_by_name,
         note_10, note_20, note_50, note_100, note_500, note_1000, note_5000,
-        withdrawal_total, kind, created_at
+        withdrawal_total, kind, reason, created_at
       ) values (
         @id, @tenantId, @tillSessionId, @withdrawnByUserId, @withdrawnByName,
         @note10, @note20, @note50, @note100, @note500, @note1000, @note5000,
-        @withdrawalTotal, @kind, @createdAt
+        @withdrawalTotal, @kind, @reason, @createdAt
       )
       on conflict(id) do update set
         till_session_id = excluded.till_session_id,
@@ -1320,7 +1330,8 @@ export function upsertTillWithdrawalLocal(row: WithdrawalSyncRow): void {
         note_1000 = excluded.note_1000,
         note_5000 = excluded.note_5000,
         withdrawal_total = excluded.withdrawal_total,
-        kind = excluded.kind
+        kind = excluded.kind,
+        reason = excluded.reason
     `,
     )
     .run({
@@ -1338,6 +1349,7 @@ export function upsertTillWithdrawalLocal(row: WithdrawalSyncRow): void {
       note5000: row.note5000,
       withdrawalTotal: row.withdrawalTotal,
       kind: row.kind || "full",
+      reason: normalizeTillWithdrawalReason(row.reason),
       createdAt: row.createdAt,
     });
 }
@@ -1383,6 +1395,7 @@ export function enqueueExistingTillsOnce(): void {
               note_5000 as note5000,
               withdrawal_total as withdrawalTotal,
               kind,
+              reason,
               created_at as createdAt
        from till_withdrawals
        where tenant_id = ?`,

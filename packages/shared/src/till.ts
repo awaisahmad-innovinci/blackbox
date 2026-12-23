@@ -84,6 +84,8 @@ export type OpenTillRequest = TillNoteCounts & {
 
 export type WithdrawTillRequest = TillNoteCounts & {
   supervisorUserId?: string;
+  /** Optional free-text reason. Empty/omitted is stored as null. */
+  reason?: string | null;
 };
 
 export type ReopenTillRequest = TillNoteCounts & {
@@ -94,7 +96,26 @@ export type ReopenTillRequest = TillNoteCounts & {
 export type CollectTillCashByAmountRequest = {
   amount: number;
   supervisorUserId?: string;
+  /** Optional free-text reason. Empty/omitted is stored as null. */
+  reason?: string | null;
 };
+
+/** Trim a withdrawal reason; blank values become null. */
+export function normalizeTillWithdrawalReason(
+  value: string | null | undefined,
+): string | null {
+  const trimmed = value?.trim() ?? "";
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+/** Append a filled withdrawal reason onto an activity summary. */
+export function appendTillWithdrawalReasonToSummary(
+  summary: string,
+  reason: string | null | undefined,
+): string {
+  const normalized = normalizeTillWithdrawalReason(reason);
+  return normalized ? `${summary} — Reason: ${normalized}` : summary;
+}
 
 export type InjectTillCashRequest = {
   amount: number;

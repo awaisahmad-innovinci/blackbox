@@ -197,7 +197,7 @@ export function rebuildInventoryOutBalanceFromDocumentsLocal(): void {
               l.quantity as quantity, l.unit_price as unitCost
        from sale_return_lines l
        inner join sale_returns r on r.id = l.sale_return_id
-       where r.tenant_id = @tenantId and r.status != 'COMPLETED'`,
+       where r.tenant_id = @tenantId`,
     )
     .all({ tenantId }) as Array<{
     warehouseId: string;
@@ -207,6 +207,22 @@ export function rebuildInventoryOutBalanceFromDocumentsLocal(): void {
   }>;
   for (const row of saleReturnLines) {
     bump(row.warehouseId, row.productSkuId, row.quantity, row.unitCost);
+  }
+
+  const floorAdjustments = db
+    .prepare(
+      `select warehouse_id as warehouseId, product_sku_id as productSkuId,
+              quantity as quantity
+       from inventory_adjustments
+       where tenant_id = @tenantId and location = 'FLOOR'`,
+    )
+    .all({ tenantId }) as Array<{
+    warehouseId: string;
+    productSkuId: string;
+    quantity: number;
+  }>;
+  for (const row of floorAdjustments) {
+    bump(row.warehouseId, row.productSkuId, -row.quantity, 0);
   }
 
   const tx = db.transaction(() => {

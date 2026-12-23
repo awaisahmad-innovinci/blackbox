@@ -23,6 +23,7 @@ import {
   loadAllVendors,
 } from "@renderer/lib/local-db/entity-source";
 import { useNotifyError } from "@blackbox/ui/notify";
+import { ReportPeriodPicker } from "@renderer/components/report-period-picker";
 
 const TAX_KIND_LABELS: Record<TaxReportKind, string> = {
   all: "All taxes",
@@ -129,6 +130,11 @@ export function TaxReportPage() {
       </div>
 
       <div className="flex flex-wrap items-end gap-4">
+        <ReportPeriodPicker
+          showRange={false}
+          value={{ dateFrom: period.dateFrom, dateTo: period.dateTo }}
+          onChange={(range) => setPeriod((p) => ({ ...p, mode: "date", ...range }))}
+        />
         <div className="flex gap-2">
           {(["date", "month", "year"] as const).map((m) => (
             <Button

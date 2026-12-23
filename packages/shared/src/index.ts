@@ -62,6 +62,10 @@ import {
   ENTITY_STATUS_FILTERS as entityStatusFiltersList,
   UNIT_TYPES as unitTypesList,
   INVENTORY_MOVEMENT_TYPES as inventoryMovementTypesList,
+  INVENTORY_ADJUSTMENT_LOCATIONS as inventoryAdjustmentLocationsList,
+  INVENTORY_ADJUSTMENT_REASONS as inventoryAdjustmentReasonsList,
+  INVENTORY_ADJUSTMENT_REASON_LABELS as inventoryAdjustmentReasonLabels,
+  INVENTORY_ADJUSTMENT_LOCATION_LABELS as inventoryAdjustmentLocationLabels,
   PURCHASE_ORDER_STATUSES as purchaseOrderStatusesList,
   GOODS_RECEIPT_STATUSES as goodsReceiptStatusesList,
   VENDOR_RETURN_STATUSES as vendorReturnStatusesList,
@@ -204,6 +208,10 @@ export type {
   SkuBarcode,
   CreateSkuBarcodeRequest,
   OpeningStockRequest,
+  CreateInventoryAdjustmentRequest,
+  InventoryAdjustmentDetail,
+  InventoryAdjustmentLocation,
+  InventoryAdjustmentReason,
   SkuBarcodeLookupResult,
   SkuDetail,
   SkuSupplier,
@@ -338,6 +346,12 @@ export const ENTITY_STATUSES = entityStatusesList;
 export const ENTITY_STATUS_FILTERS = entityStatusFiltersList;
 export const UNIT_TYPES = unitTypesList;
 export const INVENTORY_MOVEMENT_TYPES = inventoryMovementTypesList;
+export const INVENTORY_ADJUSTMENT_LOCATIONS = inventoryAdjustmentLocationsList;
+export const INVENTORY_ADJUSTMENT_REASONS = inventoryAdjustmentReasonsList;
+export const INVENTORY_ADJUSTMENT_REASON_LABELS =
+  inventoryAdjustmentReasonLabels;
+export const INVENTORY_ADJUSTMENT_LOCATION_LABELS =
+  inventoryAdjustmentLocationLabels;
 export const PURCHASE_ORDER_STATUSES = purchaseOrderStatusesList;
 export const GOODS_RECEIPT_STATUSES = goodsReceiptStatusesList;
 export const VENDOR_RETURN_STATUSES = vendorReturnStatusesList;
@@ -479,6 +493,8 @@ export {
   validateTillCanClose,
   tillSessionBlocksLogout,
   tillLogoutBlockMessage,
+  normalizeTillWithdrawalReason,
+  appendTillWithdrawalReasonToSummary,
 } from "./till";
 export type {
   ActivityLogEventType,
@@ -559,6 +575,8 @@ export {
   INVENTORY_MOVEMENT_TYPE_LABELS,
   inventoryMovementTypeLabel,
   inventoryMovementAffectsWarehouseStock,
+  isInventoryAdjustmentLocation,
+  isInventoryAdjustmentReason,
   formatSkuVariantSizeLabel,
 } from "./inventory";
 export {
@@ -662,3 +680,25 @@ export {
 export function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, "\\$&");
 }
+export {
+  REPORT_KINDS,
+  REPORT_DEFS,
+  COST_MISSING,
+  reportsForPermissions,
+  canViewReport,
+  resolveReportPeriod,
+  toCsv,
+  reportCsvFilename,
+} from "./reports";
+export type {
+  ReportKind,
+  ReportGroup,
+  ReportDef,
+  ReportCell,
+  ReportColumn,
+  ReportColumnType,
+  ReportRow,
+  ReportResult,
+  ReportQuery,
+  ReportPeriodPreset,
+} from "./reports";
