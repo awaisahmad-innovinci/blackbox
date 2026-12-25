@@ -173,7 +173,7 @@ export function WarehousesListPage() {
             </tr>
           </thead>
           <tbody>
-            {loading
+            {loading && items.length === 0
               ? Array.from({ length: 4 }).map((_, i) => (
                   <tr key={i} className="border-border border-t">
                     <td className="px-4 py-3" colSpan={4}>
@@ -192,7 +192,7 @@ export function WarehousesListPage() {
                 </td>
               </tr>
             ) : null}
-            {!loading
+            {pageItems.length > 0
               ? pageItems.map((row) => (
                   <ListTableRow
                     key={row.id}

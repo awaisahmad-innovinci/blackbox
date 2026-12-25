@@ -21,7 +21,7 @@ import { usePageKeyboard } from "@renderer/lib/use-page-keyboard";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { logActivityEvent } from "@renderer/lib/api/activity-logs";
 import { inventoryOutReturnsApi } from "@renderer/lib/api/inventory-out-returns";
-import { syncNow } from "@renderer/lib/sync/sync-status";
+import { syncNow, useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { commitLocalChange, isDeviceBound } from "@renderer/lib/local-db/local-write";
 import {
   loadInventoryOutReturnableQuantity,
@@ -50,6 +50,7 @@ function round4(n: number): number {
 
 export function InventoryOutReturnFormPage() {
   const navigate = useNavigate();
+  const dataVersion = useSyncDataVersion();
   const location = useLocation();
   const fromOut = (location.state as { fromOut?: InventoryOutDetail } | null)
     ?.fromOut;
@@ -70,10 +71,12 @@ export function InventoryOutReturnFormPage() {
     void loadWarehouses("active")
       .then((rows) => {
         setWarehouses(rows);
-        if (!fromOut && rows.length === 1) setWarehouseId(rows[0]!.id);
+        if (!fromOut && rows.length === 1) {
+          setWarehouseId((current) => current || rows[0]!.id);
+        }
       })
       .catch(() => undefined);
-  }, [fromOut]);
+  }, [fromOut, dataVersion]);
 
   useEffect(() => {
     if (!fromOut || prefillApplied) return;

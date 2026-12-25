@@ -26,6 +26,7 @@ import {
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
 import { defaultRouteForUser } from "@renderer/lib/sales-access";
 import { useSession } from "@renderer/lib/session/context";
+import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { useNotifyError } from "@blackbox/ui/notify";
 
 export function SaleReturnPickerPage() {
@@ -33,6 +34,7 @@ export function SaleReturnPickerPage() {
   const { user } = useSession();
   const permissions = user?.permissions ?? [];
   const { canReturn } = useSalesAccess();
+  const dataVersion = useSyncDataVersion();
   const [warehouses, setWarehouses] = useState<WarehouseListItem[]>([]);
   const [warehouseId, setWarehouseId] = useState("");
   const [dateFrom, setDateFrom] = useState("");
@@ -77,7 +79,7 @@ export function SaleReturnPickerPage() {
     void loadWarehouses("active")
       .then(setWarehouses)
       .catch(() => undefined);
-  }, []);
+  }, [dataVersion]);
 
   useResetPageOnFilterChange(setPage, [
     warehouseId,
@@ -121,7 +123,7 @@ export function SaleReturnPickerPage() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [warehouseId, search, dateFrom, dateTo, hasFoc, page, pageSize]);
+  }, [warehouseId, search, dateFrom, dateTo, hasFoc, page, pageSize, dataVersion]);
 
   return (
     <div className="space-y-6">
@@ -214,7 +216,7 @@ export function SaleReturnPickerPage() {
         </select>
       </ListFilterNav>
 
-      {loading ? (
+      {loading && items.length === 0 ? (
         <p className="text-muted-foreground text-sm">Loading…</p>
       ) : items.length === 0 ? (
         <p className="text-muted-foreground text-sm">No posted sales found.</p>

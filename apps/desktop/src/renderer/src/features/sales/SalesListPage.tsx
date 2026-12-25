@@ -38,6 +38,7 @@ import {
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
 import { defaultRouteForUser } from "@renderer/lib/sales-access";
 import { useSession } from "@renderer/lib/session/context";
+import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { useNotifyError } from "@blackbox/ui/notify";
 
 function SaleBillBadge({ status }: { status?: FbrInvoiceStatus | null }) {
@@ -76,6 +77,7 @@ export function SalesListPage() {
   const { user } = useSession();
   const { canReadList, canWrite, canReturn, canAccessStockOverview } =
     useSalesAccess();
+  const dataVersion = useSyncDataVersion();
   const [warehouses, setWarehouses] = useState<WarehouseListItem[]>([]);
   const [warehouseId, setWarehouseId] = useState("");
   const [dateFrom, setDateFrom] = useState("");
@@ -154,7 +156,7 @@ export function SalesListPage() {
     void loadWarehouses("active")
       .then(setWarehouses)
       .catch(() => undefined);
-  }, []);
+  }, [dataVersion]);
 
   useResetPageOnFilterChange(setPage, [
     warehouseId,
@@ -218,6 +220,7 @@ export function SalesListPage() {
     page,
     pageSize,
     canReadList,
+    dataVersion,
   ]);
 
   return (
@@ -416,7 +419,7 @@ export function SalesListPage() {
             </tr>
           </thead>
           <tbody>
-            {loading ? (
+            {loading && items.length === 0 ? (
               <tr>
                 <td colSpan={columnCount} className="text-muted-foreground px-4 py-8 text-center">
                   Loading…

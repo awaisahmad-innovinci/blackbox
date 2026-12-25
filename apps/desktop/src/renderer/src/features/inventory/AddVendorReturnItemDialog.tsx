@@ -21,6 +21,7 @@ import {
 } from "@renderer/lib/local-db/entity-source";
 import { returnLineTotalFromPcs } from "./vendor-return-line";
 import { barcodeScanInputProps, useBarcodeScanTarget } from "@renderer/lib/barcode-scan";
+import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import {
   KEYBOARD_HINT_PICK_ROWS,
   KeyboardHints,
@@ -100,6 +101,7 @@ export function AddVendorReturnItemDialog({
   onClose: () => void;
   onAddMany: (lines: DraftReturnLine[]) => void;
 }) {
+  const dataVersion = useSyncDataVersion();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<VendorSku[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -144,7 +146,7 @@ export function AddVendorReturnItemDialog({
       cancelled = true;
       clearTimeout(t);
     };
-  }, [query, open, vendorId, warehouseId]);
+  }, [query, open, vendorId, warehouseId, dataVersion]);
 
   function isDisabled(row: VendorSku): boolean {
     return existingSkuIds.includes(row.productSkuId) || isUnavailable(row);

@@ -30,7 +30,7 @@ import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { vendorGroupsApi } from "@renderer/lib/api/vendor-groups";
 import { vendorsApi } from "@renderer/lib/api/vendors";
 import { loadVendor } from "@renderer/lib/local-db/entity-source";
-import { syncNow } from "@renderer/lib/sync/sync-status";
+import { syncNow, useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { commitLocalChange, isDeviceBound } from "@renderer/lib/local-db/local-write";
 import { resolveCanonicalEntityId } from "@renderer/lib/local-db/resolve-canonical-entity-id";
 import {
@@ -212,6 +212,7 @@ export function VendorFormPage() {
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const { user } = useSession();
+  const dataVersion = useSyncDataVersion();
   const [groups, setGroups] = useState<VendorGroup[]>([]);
   const [form, setForm] = useState<FormState>(blankForm);
   const [loading, setLoading] = useState(isEdit);
@@ -246,7 +247,7 @@ export function VendorFormPage() {
 
   useEffect(() => {
     void vendorGroupsApi.list().then(setGroups).catch(() => undefined);
-  }, []);
+  }, [dataVersion]);
 
   useEffect(() => {
     if (isEdit) return;

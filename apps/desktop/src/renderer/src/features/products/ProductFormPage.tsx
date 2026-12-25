@@ -23,7 +23,7 @@ import {
   loadCategories,
   loadProduct,
 } from "@renderer/lib/local-db/entity-source";
-import { syncNow } from "@renderer/lib/sync/sync-status";
+import { syncNow, useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { commitLocalChange, isDeviceBound } from "@renderer/lib/local-db/local-write";
 import {
   KEYBOARD_HINT_ENTER,
@@ -43,6 +43,7 @@ export function ProductFormPage() {
   const { id } = useParams<{ id: string }>();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
+  const dataVersion = useSyncDataVersion();
 
   const [brands, setBrands] = useState<Brand[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -107,7 +108,7 @@ export function ProductFormPage() {
     void loadCategories("active")
       .then(setCategories)
       .catch(() => undefined);
-  }, []);
+  }, [dataVersion]);
 
   useEffect(() => {
     if (!id) return;

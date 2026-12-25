@@ -16,13 +16,41 @@ import {
   loadPosAvailableForSale,
   loadSkuProfile,
   loadSkuSearch,
+  lookupSkuByBarcode,
 } from "@renderer/lib/local-db/entity-source";
 import { barcodeScanInputProps, useBarcodeScanTarget } from "@renderer/lib/barcode-scan";
+import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import {
   KEYBOARD_HINT_PICK_ROWS,
   KeyboardHints,
 } from "@renderer/components/keyboard-hints";
 import { ListPickFocusable, ListPickRow } from "@renderer/components/list-table-row";
+
+async function withExactBarcodeQty(
+  rows: SkuSearchResult[],
+  query: string,
+  saleMode: boolean,
+): Promise<SkuSearchResult[]> {
+  if (!saleMode) return rows;
+  const code = query.trim();
+  if (!code) return rows;
+  const match = await lookupSkuByBarcode(code);
+  if (!match) return rows;
+  const multiplier = match.scannedQuantityMultiplier ?? 1;
+  return rows.map((row) =>
+    row.id === match.id
+      ? {
+          ...row,
+          barcode: code,
+          scannedQuantityMultiplier: multiplier,
+        }
+      : row,
+  );
+}
+
+function saleQtyForRow(row: SkuSearchResult): number {
+  return row.scannedQuantityMultiplier ?? 1;
+}
 
 function skuUnitSalePrice(row: SkuSearchResult): number {
   const sellingPrice = row.sellingPrice ?? 0;
@@ -53,6 +81,7 @@ export function AddSaleItemDialog({
   mode?: "sale" | "foc";
 }) {
   const isFocMode = mode === "foc";
+  const dataVersion = useSyncDataVersion();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SkuSearchResult[]>([]);
   const [resultsQuery, setResultsQuery] = useState("");
@@ -84,6 +113,7 @@ export function AddSaleItemDialog({
     let cancelled = false;
     const t = setTimeout(() => {
       void loadSkuSearch(requested, warehouseId)
+        .then((rows) => withExactBarcodeQty(rows, requested, !isFocMode))
         .then((rows) => {
           if (cancelled) return;
           setResults(rows);
@@ -99,7 +129,7 @@ export function AddSaleItemDialog({
       cancelled = true;
       clearTimeout(t);
     };
-  }, [query, open, warehouseId]);
+  }, [query, open, warehouseId, isFocMode, dataVersion]);
 
   useEffect(() => {
     const q = query.trim();
@@ -107,9 +137,10 @@ export function AddSaleItemDialog({
     const row = results[0];
     if (!row || !posBalanceBySkuId.has(row.id)) return;
     const qty = posBalanceBySkuId.get(row.id) ?? 0;
-    if (qty <= 0) return;
+    const needed = isFocMode ? 1 : saleQtyForRow(row);
+    if (qty < needed) return;
     setSelectedIds((prev) => (prev.includes(row.id) ? prev : [...prev, row.id]));
-  }, [query, resultsQuery, results, posBalanceBySkuId]);
+  }, [query, resultsQuery, results, posBalanceBySkuId, isFocMode]);
 
   useEffect(() => {
     if (!open || !warehouseId || results.length === 0) {
@@ -135,7 +166,7 @@ export function AddSaleItemDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, warehouseId, results, excludeDraftSaleId]);
+  }, [open, warehouseId, results, excludeDraftSaleId, dataVersion]);
 
   function reset() {
     setQuery("");
@@ -151,7 +182,9 @@ export function AddSaleItemDialog({
   }
 
   function isUnavailable(row: SkuSearchResult): boolean {
-    return posBalance(row) <= 0;
+    const balance = posBalance(row);
+    if (isFocMode) return balance <= 0;
+    return balance < saleQtyForRow(row);
   }
 
   function toggle(id: string) {
@@ -207,7 +240,11 @@ export function AddSaleItemDialog({
       let rows = results;
       if (resultsQuery !== q) {
         try {
-          rows = await loadSkuSearch(q, warehouseId);
+          rows = await withExactBarcodeQty(
+            await loadSkuSearch(q, warehouseId),
+            q,
+            !isFocMode,
+          );
         } catch {
           rows = [];
         }
@@ -225,7 +262,7 @@ export function AddSaleItemDialog({
           excludeDraftSaleId,
         );
       }
-      if (qty <= 0) return;
+      if (isFocMode && qty <= 0) return;
       setSelectedIds([row.id]);
       await commitRows([{ ...row, quantityAvailable: qty }]);
     } finally {
@@ -316,12 +353,17 @@ export function AddSaleItemDialog({
                           </span>
                         ) : unavailable ? (
                           <span className="text-muted-foreground ml-2 text-xs">
-                            No POS balance
+                            {balance <= 0
+                              ? "No POS balance"
+                              : "This qty is not available"}
                           </span>
                         ) : null}
                         <span className="text-muted-foreground block">
                           {r.sku}
                           {r.barcode ? ` · ${r.barcode}` : ""}
+                          {!isFocMode && r.scannedQuantityMultiplier != null
+                            ? ` · Qty ${r.scannedQuantityMultiplier}`
+                            : ""}
                         </span>
                         {!balancePending && !unavailable ? (
                           <span className="text-muted-foreground block tabular-nums">

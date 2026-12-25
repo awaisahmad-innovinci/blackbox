@@ -19,12 +19,13 @@ import {
   commitLocalChange,
   isDeviceBound,
 } from "@renderer/lib/local-db/local-write";
-import { syncNow } from "@renderer/lib/sync/sync-status";
+import { syncNow, useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { PendingVendorReturnsSection } from "./PendingVendorReturnsSection";
 import { useNotifyError } from "@blackbox/ui/notify";
 
 export function PurchaseOrderProfilePage() {
   const { id } = useParams<{ id: string }>();
+  const dataVersion = useSyncDataVersion();
   const navigate = useNavigate();
   const location = useLocation();
   const seeded = (location.state as { po?: PurchaseOrderDetail } | null)?.po;
@@ -53,7 +54,7 @@ export function PurchaseOrderProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, [id, reload, seeded]);
+  }, [id, reload, seeded, dataVersion]);
 
   async function onSubmit() {
     if (!po) return;

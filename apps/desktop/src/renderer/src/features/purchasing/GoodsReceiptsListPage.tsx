@@ -303,7 +303,7 @@ export function GoodsReceiptsListPage() {
             </tr>
           </thead>
           <tbody>
-            {loading ? (
+            {loading && items.length === 0 ? (
               <tr className="border-border border-t">
                 <td colSpan={8} className="px-4 py-4">
                   <Skeleton className="h-8 w-full" />

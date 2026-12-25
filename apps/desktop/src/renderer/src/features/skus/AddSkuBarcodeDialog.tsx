@@ -34,6 +34,16 @@ function duplicateBarcodeMessage(row: SkuBarcodeLookupResult): string {
   return `This barcode already exists on ${row.productName} (${row.sku})`;
 }
 
+function isDuplicateBarcodeError(message: string): boolean {
+  const text = message.toLowerCase();
+  return (
+    text.includes("this barcode already exists") ||
+    text.includes("barcode is already assigned") ||
+    (text.includes("unique constraint failed") &&
+      text.includes("product_sku_barcodes"))
+  );
+}
+
 export function AddSkuBarcodeDialog({
   open,
   skuId,
@@ -88,7 +98,7 @@ export function AddSkuBarcodeDialog({
     setError(null);
     try {
       const dup = await lookupSkuByBarcode(code);
-      if (dup && dup.id !== skuId) {
+      if (dup) {
         setError(duplicateBarcodeMessage(dup));
         setSaving(false);
         return;
@@ -127,7 +137,15 @@ export function AddSkuBarcodeDialog({
       onAdded(row);
       onClose();
     } catch (err: unknown) {
-      setError(getApiErrorMessage(err, "Failed to add barcode"));
+      const message = getApiErrorMessage(err, "Failed to add barcode");
+      if (isDuplicateBarcodeError(message)) {
+        const dup = await lookupSkuByBarcode(code).catch(() => null);
+        setError(
+          dup ? duplicateBarcodeMessage(dup) : "This barcode already exists",
+        );
+      } else {
+        setError(message);
+      }
     } finally {
       setSaving(false);
     }

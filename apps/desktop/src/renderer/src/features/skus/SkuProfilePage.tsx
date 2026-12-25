@@ -56,7 +56,7 @@ import {
 import { loadSkuProfile, loadUnits } from "@renderer/lib/local-db/entity-source";
 import { commitLocalChange, isDeviceBound } from "@renderer/lib/local-db/local-write";
 import { useSession } from "@renderer/lib/session/context";
-import { syncNow } from "@renderer/lib/sync/sync-status";
+import { syncNow, useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { SupplierPriceCells } from "@renderer/features/inventory/supplier-price-cells";
 import { useConfirm } from "@renderer/components/confirm-provider";
 import { wrapDialogOpenChange } from "@renderer/lib/on-dialog-open-change";
@@ -105,6 +105,7 @@ function clampSaleDiscountPercent(raw: string): number {
 
 export function SkuProfilePage() {
   const { id } = useParams<{ id: string }>();
+  const dataVersion = useSyncDataVersion();
   const navigate = useNavigate();
   const confirm = useConfirm();
   const { user } = useSession();
@@ -169,7 +170,7 @@ export function SkuProfilePage() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
+  }, [id, dataVersion]);
 
   function openEdit() {
     if (!sku) return;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   CashierDashboardSummary,
   DashboardSummary,
@@ -181,9 +181,10 @@ export function DashboardPage() {
   );
   const [localDbLoading, setLocalDbLoading] = useState(true);
   const catalog = useCatalogSync();
+  const loadedOnceRef = useRef(false);
 
   const loadSummary = useCallback(async () => {
-    setLoading(true);
+    if (!loadedOnceRef.current) setLoading(true);
     setError(null);
     try {
       const mode = await resolveDataSourceMode();
@@ -294,6 +295,7 @@ export function DashboardPage() {
         setError("Failed to load dashboard");
       }
     } finally {
+      loadedOnceRef.current = true;
       setLoading(false);
     }
   }, [cashierOnly, showInventoryDashboard, showManagerDashboard, user?.id]);

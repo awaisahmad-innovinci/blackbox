@@ -30,34 +30,90 @@ export function listSkuBarcodesLocal(productSkuId: string): SkuBarcode[] {
   }));
 }
 
+const DUPLICATE_BARCODE_MESSAGE = "This barcode already exists";
+
+function duplicateBarcodeError(barcode: string, excludeId: string): Error {
+  const db = getLocalDb();
+  const owner = db
+    .prepare(
+      `select p.name as productName, s.sku as sku
+       from product_sku_barcodes b
+       inner join product_skus s on s.id = b.product_sku_id
+       inner join products p on p.id = s.product_id
+       where b.tenant_id = ? and b.barcode = ? and b.id != ?
+       limit 1`,
+    )
+    .get(DEMO_STORE_TENANT_ID, barcode, excludeId) as
+    | { productName: string; sku: string }
+    | undefined;
+  if (owner?.productName && owner.sku) {
+    return new Error(
+      `This barcode already exists on ${owner.productName} (${owner.sku})`,
+    );
+  }
+  return new Error(DUPLICATE_BARCODE_MESSAGE);
+}
+
+function isBarcodeUniqueViolation(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : String(err);
+  return (
+    message.includes("UNIQUE constraint failed") &&
+    message.includes("product_sku_barcodes.tenant_id") &&
+    message.includes("product_sku_barcodes.barcode")
+  );
+}
+
+function assertBarcodeAvailable(barcode: string, excludeId: string): void {
+  const db = getLocalDb();
+  const existing = db
+    .prepare(
+      `select id from product_sku_barcodes
+       where tenant_id = ? and barcode = ? and id != ?
+       limit 1`,
+    )
+    .get(DEMO_STORE_TENANT_ID, barcode, excludeId) as { id: string } | undefined;
+  if (existing) {
+    throw duplicateBarcodeError(barcode, excludeId);
+  }
+}
+
 export function upsertSkuBarcodeLocal(row: SkuBarcode): void {
   const db = getLocalDb();
   const ts = nowIso();
-  db.prepare(
-    `insert into product_sku_barcodes (
-      id, tenant_id, product_sku_id, barcode, quantity_multiplier, status, created_at, updated_at, sync_status, server_updated_at
-    ) values (
-      @id, @tenantId, @productSkuId, @barcode, @quantityMultiplier, @status, @createdAt, @updatedAt, 'synced', @serverUpdatedAt
-    )
-    on conflict(id) do update set
-      product_sku_id = excluded.product_sku_id,
-      barcode = excluded.barcode,
-      quantity_multiplier = excluded.quantity_multiplier,
-      status = excluded.status,
-      updated_at = excluded.updated_at,
-      sync_status = 'synced',
-      server_updated_at = excluded.server_updated_at`,
-  ).run({
-    id: row.id,
-    tenantId: DEMO_STORE_TENANT_ID,
-    productSkuId: row.productSkuId,
-    barcode: row.barcode,
-    quantityMultiplier: row.quantityMultiplier ?? 1,
-    status: row.status,
-    createdAt: ts,
-    updatedAt: ts,
-    serverUpdatedAt: ts,
-  });
+  const barcode = row.barcode.trim();
+  assertBarcodeAvailable(barcode, row.id);
+  try {
+    db.prepare(
+      `insert into product_sku_barcodes (
+        id, tenant_id, product_sku_id, barcode, quantity_multiplier, status, created_at, updated_at, sync_status, server_updated_at
+      ) values (
+        @id, @tenantId, @productSkuId, @barcode, @quantityMultiplier, @status, @createdAt, @updatedAt, 'synced', @serverUpdatedAt
+      )
+      on conflict(id) do update set
+        product_sku_id = excluded.product_sku_id,
+        barcode = excluded.barcode,
+        quantity_multiplier = excluded.quantity_multiplier,
+        status = excluded.status,
+        updated_at = excluded.updated_at,
+        sync_status = 'synced',
+        server_updated_at = excluded.server_updated_at`,
+    ).run({
+      id: row.id,
+      tenantId: DEMO_STORE_TENANT_ID,
+      productSkuId: row.productSkuId,
+      barcode,
+      quantityMultiplier: row.quantityMultiplier ?? 1,
+      status: row.status,
+      createdAt: ts,
+      updatedAt: ts,
+      serverUpdatedAt: ts,
+    });
+  } catch (err: unknown) {
+    if (isBarcodeUniqueViolation(err)) {
+      throw duplicateBarcodeError(barcode, row.id);
+    }
+    throw err;
+  }
   refreshSkuDisplayBarcodeLocal(row.productSkuId);
 }
 

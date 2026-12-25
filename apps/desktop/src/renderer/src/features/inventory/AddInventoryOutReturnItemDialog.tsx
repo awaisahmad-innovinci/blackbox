@@ -18,6 +18,7 @@ import {
   loadSkuSearch,
 } from "@renderer/lib/local-db/entity-source";
 import { barcodeScanInputProps, useBarcodeScanTarget } from "@renderer/lib/barcode-scan";
+import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import {
   KEYBOARD_HINT_PICK_ROWS,
   KeyboardHints,
@@ -62,6 +63,7 @@ export function AddInventoryOutReturnItemDialog({
   onClose: () => void;
   onAddMany: (lines: DraftOutReturnLine[]) => void;
 }) {
+  const dataVersion = useSyncDataVersion();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SkuSearchResult[]>([]);
   const [outBalanceBySkuId, setOutBalanceBySkuId] = useState<Map<string, number>>(
@@ -99,7 +101,7 @@ export function AddInventoryOutReturnItemDialog({
       cancelled = true;
       clearTimeout(t);
     };
-  }, [query, open, warehouseId]);
+  }, [query, open, warehouseId, dataVersion]);
 
   useEffect(() => {
     if (!open || !warehouseId || results.length === 0) {
@@ -127,7 +129,7 @@ export function AddInventoryOutReturnItemDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, warehouseId, results]);
+  }, [open, warehouseId, results, dataVersion]);
 
   function reset() {
     setQuery("");
