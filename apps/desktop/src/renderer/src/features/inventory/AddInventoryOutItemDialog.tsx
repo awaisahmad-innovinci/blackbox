@@ -14,6 +14,7 @@ import { Input } from "@blackbox/ui/input";
 import { Label } from "@blackbox/ui/label";
 import { loadSkuSearch } from "@renderer/lib/local-db/entity-source";
 import { barcodeScanInputProps, useBarcodeScanTarget } from "@renderer/lib/barcode-scan";
+import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import {
   KEYBOARD_HINT_PICK_ROWS,
   KeyboardHints,
@@ -71,6 +72,7 @@ export function AddInventoryOutItemDialog({
   onClose: () => void;
   onAddMany: (lines: DraftOutLine[]) => void;
 }) {
+  const dataVersion = useSyncDataVersion();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SkuSearchResult[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -101,7 +103,7 @@ export function AddInventoryOutItemDialog({
       cancelled = true;
       clearTimeout(t);
     };
-  }, [query, open, warehouseId]);
+  }, [query, open, warehouseId, dataVersion]);
 
   function reset() {
     setQuery("");

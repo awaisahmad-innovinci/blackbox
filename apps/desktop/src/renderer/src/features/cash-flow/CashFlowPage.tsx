@@ -23,6 +23,7 @@ import { ApiError } from "@renderer/lib/api/client";
 import { isDeviceBound, commitLocalChange } from "@renderer/lib/local-db/local-write";
 import { useSession } from "@renderer/lib/session/context";
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
+import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { useSupervisorTotp } from "@renderer/components/supervisor-totp-provider";
 import { notify, useNotifyError } from "@blackbox/ui/notify";
 
@@ -127,6 +128,7 @@ export function CashFlowPage() {
   const { user } = useSession();
   const { promptSupervisorTotp } = useSupervisorTotp();
   const { showManagerDashboard, canManageTill } = useSalesAccess();
+  const dataVersion = useSyncDataVersion();
   const seeAll = user?.permissions.includes("web.access") ?? false;
   const [preset, setPreset] = useState<Preset>("today");
   const todayIso = isoDate(new Date());
@@ -178,7 +180,6 @@ export function CashFlowPage() {
 
   const load = useCallback(async () => {
     if (!user?.id) return;
-    setLoading(true);
     setError(null);
     try {
       try {
@@ -212,7 +213,7 @@ export function CashFlowPage() {
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, dataVersion]);
 
   useEffect(() => {
     if (!seeAll) return;
@@ -854,7 +855,7 @@ export function CashFlowPage() {
             {pendingPaymentError}
           </p>
         ) : null}
-        {loading ? (
+        {loading && pendingOwnerPayments.length === 0 ? (
           <p className="text-muted-foreground text-sm">Loading…</p>
         ) : pendingOwnerPayments.length === 0 ? (
           <p className="text-muted-foreground text-sm">No pending payments.</p>
@@ -1247,7 +1248,7 @@ function DrawerBalanceTable({
     "Closing Balance",
     "Current drawer",
   ] as const;
-  if (loading) {
+  if (loading && rows.length === 0) {
     return <p className="text-muted-foreground text-sm">Loading…</p>;
   }
   if (rows.length === 0) {
@@ -1401,7 +1402,7 @@ function MoneyTable({
   footer?: string[];
   footerNumericFromIndex?: number;
 }) {
-  if (loading) {
+  if (loading && rows.length === 0) {
     return <p className="text-muted-foreground text-sm">Loading…</p>;
   }
   if (rows.length === 0) {

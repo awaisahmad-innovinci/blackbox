@@ -18,7 +18,7 @@ import {
   commitLocalChange,
   isDeviceBound,
 } from "@renderer/lib/local-db/local-write";
-import { syncNow } from "@renderer/lib/sync/sync-status";
+import { syncNow, useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { SupplierPriceCells } from "@renderer/features/inventory/supplier-price-cells";
 import { useConfirm } from "@renderer/components/confirm-provider";
 import { AddProductSkuDialog } from "./AddProductSkuDialog";
@@ -27,6 +27,7 @@ import { notify, useNotifyError, useNotifyFeedback } from "@blackbox/ui/notify";
 
 export function ProductProfilePage() {
   const { id } = useParams<{ id: string }>();
+  const dataVersion = useSyncDataVersion();
   const navigate = useNavigate();
   const confirm = useConfirm();
   const location = useLocation();
@@ -75,7 +76,7 @@ export function ProductProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, [id, reload]);
+  }, [id, reload, dataVersion]);
 
   async function onDeactivate() {
     if (!id || !product) return;

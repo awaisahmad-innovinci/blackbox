@@ -1503,6 +1503,7 @@ export interface ReceivingLineDraft {
   currentVendorPurchasePrice: number | null;
   currentSellingPrice: number;
   gstPercent?: number;
+  barcodes: SkuBarcode[];
 }
 
 export interface ReceivingDraft {

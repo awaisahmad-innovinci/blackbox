@@ -155,12 +155,6 @@ export function AppShell() {
   }, [location.pathname]);
 
   useEffect(() => {
-    if (sync.dataVersion === seenDataVersion.current) return;
-    seenDataVersion.current = sync.dataVersion;
-    setScreenKey((key) => key + 1);
-  }, [sync.dataVersion]);
-
-  useEffect(() => {
     if (status !== "signed-in") {
       loginRefresh.current = null;
       return;

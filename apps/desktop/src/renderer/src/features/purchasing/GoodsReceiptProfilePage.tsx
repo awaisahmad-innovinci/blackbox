@@ -9,10 +9,12 @@ import { PrintButton } from "@renderer/components/print-button";
 import { PrintDocument } from "@renderer/components/print-document";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { loadGoodsReceipt } from "@renderer/lib/local-db/entity-source";
+import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { useNotifyError } from "@blackbox/ui/notify";
 
 export function GoodsReceiptProfilePage() {
   const { id } = useParams<{ id: string }>();
+  const dataVersion = useSyncDataVersion();
   const navigate = useNavigate();
   const location = useLocation();
   const seeded = (
@@ -42,7 +44,7 @@ export function GoodsReceiptProfilePage() {
     return () => {
       cancelled = true;
     };
-  }, [id, seeded]);
+  }, [id, seeded, dataVersion]);
 
   if (error && !receipt) {
     return (

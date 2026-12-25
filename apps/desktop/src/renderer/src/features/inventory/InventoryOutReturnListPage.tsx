@@ -19,6 +19,7 @@ import {
   ListFilterNav,
 } from "@renderer/components/list-filter-nav";
 import { loadInventoryOutReturns, loadWarehouses } from "@renderer/lib/local-db/entity-source";
+import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { barcodeScanInputProps, useBarcodeScanTarget } from "@renderer/lib/barcode-scan";
 import {
   DEFAULT_LIST_PAGE_SIZE,
@@ -29,6 +30,7 @@ import { useNotifyError } from "@blackbox/ui/notify";
 
 export function InventoryOutReturnListPage() {
   const navigate = useNavigate();
+  const dataVersion = useSyncDataVersion();
   const [warehouses, setWarehouses] = useState<WarehouseListItem[]>([]);
   const [warehouseId, setWarehouseId] = useState("");
   const [search, setSearch] = useState("");
@@ -56,7 +58,7 @@ export function InventoryOutReturnListPage() {
     void loadWarehouses("active")
       .then(setWarehouses)
       .catch(() => undefined);
-  }, []);
+  }, [dataVersion]);
 
   useResetPageOnFilterChange(setPage, [warehouseId, search]);
 
@@ -90,7 +92,7 @@ export function InventoryOutReturnListPage() {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [warehouseId, search, page, pageSize]);
+  }, [warehouseId, search, page, pageSize, dataVersion]);
 
   return (
     <div className="space-y-6">
@@ -162,7 +164,7 @@ export function InventoryOutReturnListPage() {
             </tr>
           </thead>
           <tbody>
-            {loading ? (
+            {loading && items.length === 0 ? (
               <ListTableRow>
                 <td colSpan={5} className="text-muted-foreground px-4 py-6">
                   Loading…

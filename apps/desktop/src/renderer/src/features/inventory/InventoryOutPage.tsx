@@ -32,7 +32,7 @@ import { usePageKeyboard } from "@renderer/lib/use-page-keyboard";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { logActivityEvent } from "@renderer/lib/api/activity-logs";
 import { inventoryOutApi } from "@renderer/lib/api/inventory-out";
-import { syncNow } from "@renderer/lib/sync/sync-status";
+import { syncNow, useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { commitLocalChange, isDeviceBound } from "@renderer/lib/local-db/local-write";
 import {
   loadSkuByBarcode,
@@ -98,6 +98,7 @@ export function InventoryOutPage() {
   const navigate = useNavigate();
   const { user } = useSession();
   const confirm = useConfirm();
+  const dataVersion = useSyncDataVersion();
 
   const [warehouses, setWarehouses] = useState<WarehouseListItem[]>([]);
   const [warehouseId, setWarehouseId] = useState("");
@@ -119,9 +120,12 @@ export function InventoryOutPage() {
         if (rows.length > 0) {
           setWarehouseId((current) => current || rows[0]!.id);
         }
-        requestAnimationFrame(() => warehouseRef.current?.focus());
       })
       .catch(() => undefined);
+  }, [dataVersion]);
+
+  useEffect(() => {
+    requestAnimationFrame(() => warehouseRef.current?.focus());
   }, []);
 
   const existingSkuIds = useMemo(

@@ -27,7 +27,7 @@ import { vendorsApi } from "@renderer/lib/api/vendors";
 import { loadVendorLedger, loadVendorProfile } from "@renderer/lib/local-db/entity-source";
 import { commitLocalChange, isDeviceBound } from "@renderer/lib/local-db/local-write";
 import { logActivityEvent } from "@renderer/lib/api/activity-logs";
-import { syncNow } from "@renderer/lib/sync/sync-status";
+import { syncNow, useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import {
   canAccessVendorsModule,
   canRecordVendorPayment,
@@ -60,6 +60,7 @@ function contactBlock(
 
 export function VendorProfilePage() {
   const { id } = useParams<{ id: string }>();
+  const dataVersion = useSyncDataVersion();
   const navigate = useNavigate();
   const location = useLocation();
   const flash = (location.state as { flash?: string; vendor?: VendorDetail } | null)
@@ -269,7 +270,7 @@ export function VendorProfilePage() {
 
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, dataVersion]);
 
   /** Switch the vendor on or off (the same as the Status field on the edit form). */
   async function onSetStatus(status: EntityStatus) {

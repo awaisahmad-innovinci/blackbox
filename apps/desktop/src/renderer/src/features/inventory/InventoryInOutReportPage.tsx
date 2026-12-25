@@ -42,6 +42,7 @@ import {
   loadAllVendors,
   loadWarehouses,
 } from "@renderer/lib/local-db/entity-source";
+import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { useNotifyError } from "@blackbox/ui/notify";
 import { ReportPeriodPicker } from "@renderer/components/report-period-picker";
 
@@ -56,6 +57,7 @@ function emptyReport(dateFrom: string, dateTo: string): InventoryInOutReport {
 }
 
 export function InventoryInOutReportPage() {
+  const dataVersion = useSyncDataVersion();
   const [period, setPeriod] = useState<InventoryInOutPeriodInput>(
     DEFAULT_INVENTORY_IN_OUT_PERIOD,
   );
@@ -89,7 +91,7 @@ export function InventoryInOutReportPage() {
     void loadWarehouses()
       .then(setWarehouses)
       .catch(() => undefined);
-  }, []);
+  }, [dataVersion]);
 
   useEffect(() => {
     if ("error" in resolvedRange) {
@@ -120,7 +122,7 @@ export function InventoryInOutReportPage() {
     return () => {
       cancelled = true;
     };
-  }, [resolvedRange]);
+  }, [resolvedRange, dataVersion]);
 
   const data =
     report ??
@@ -407,7 +409,7 @@ export function InventoryInOutReportPage() {
         </div>
       ) : null}
 
-      {loading ? (
+      {loading && !report ? (
         <p className="text-muted-foreground text-sm">Loading…</p>
       ) : periodError ? null : (
         <PrintDocument>

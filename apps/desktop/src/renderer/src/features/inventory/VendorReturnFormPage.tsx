@@ -36,7 +36,7 @@ import { usePageKeyboard } from "@renderer/lib/use-page-keyboard";
 import { allocateVendorReturnNumber } from "@renderer/lib/document-numbers";
 import { useSession } from "@renderer/lib/session/context";
 import { vendorReturnsApi } from "@renderer/lib/api/vendor-returns";
-import { syncNow } from "@renderer/lib/sync/sync-status";
+import { syncNow, useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { commitLocalChange, isDeviceBound } from "@renderer/lib/local-db/local-write";
 import {
   loadLastPurchaseCost,
@@ -72,6 +72,7 @@ export function VendorReturnFormPage() {
   const navigate = useNavigate();
   const confirm = useConfirm();
   const { user } = useSession();
+  const dataVersion = useSyncDataVersion();
   const [vendors, setVendors] = useState<VendorListItem[]>([]);
   const [warehouses, setWarehouses] = useState<WarehouseListItem[]>([]);
   const [vendorId, setVendorId] = useState("");
@@ -249,13 +250,16 @@ export function VendorReturnFormPage() {
     void loadAllVendors({ status: "active" })
       .then((items) => {
         setVendors(items);
-        requestAnimationFrame(() => vendorRef.current?.focus());
       })
       .catch(() => undefined);
     void loadWarehouses().then((rows) => {
       setWarehouses(rows);
-      if (rows.length === 1) setWarehouseId(rows[0]!.id);
+      if (rows.length === 1) setWarehouseId((current) => current || rows[0]!.id);
     }).catch(() => undefined);
+  }, [dataVersion]);
+
+  useEffect(() => {
+    requestAnimationFrame(() => vendorRef.current?.focus());
   }, []);
 
   const subtotal = useMemo(

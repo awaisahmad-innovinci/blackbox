@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { useNotifyError } from "@blackbox/ui/notify";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import type {
@@ -64,7 +71,7 @@ import {
 } from "@renderer/lib/manager-approval";
 import { logActivityEvent } from "@renderer/lib/api/activity-logs";
 import { salesApi } from "@renderer/lib/api/sales";
-import { bumpDataVersion, syncNow, useSyncStatus } from "@renderer/lib/sync/sync-status";
+import { bumpDataVersion, syncNow, useSyncDataVersion, useSyncStatus } from "@renderer/lib/sync/sync-status";
 import {
   isFbrApiUnreachable,
   submitPostedSaleToFbr,
@@ -81,6 +88,13 @@ import {
   loadCurrentTill,
 } from "@renderer/lib/local-db/till-source";
 import { AddSaleItemDialog } from "./AddSaleItemDialog";
+import {
+  loadLastSaleSummaryFromSale,
+  loadLatestLastSaleSummary,
+  readLastSaleSummary,
+  writeLastSaleSummary,
+  type LastSaleSummary,
+} from "./last-sale-summary";
 import { PostedSaleAutoPrint } from "./posted-sale-print";
 import { AdjustSaleQtyDialog } from "./AdjustSaleQtyDialog";
 import { CollectCashDialog } from "./CollectCashDialog";
@@ -255,6 +269,7 @@ export function SalePage() {
   const { draftId: routeDraftId } = useParams();
   const { user, offline } = useSession();
   const sync = useSyncStatus();
+  const dataVersion = useSyncDataVersion();
   const { canWrite, canReadTill, canManageTill } = useSalesAccess();
   const confirm = useConfirm();
   const { promptSupervisorTotp } = useSupervisorTotp();
@@ -266,6 +281,8 @@ export function SalePage() {
   const [customerName, setCustomerName] = useState("");
   const [warehouseId, setWarehouseId] = useState("");
   const [lines, setLines] = useState<DraftSaleLine[]>([]);
+  const linesRef = useRef<DraftSaleLine[]>([]);
+  linesRef.current = lines;
   const [payments, setPayments] = useState<DraftPayment[]>([]);
   const [paymentMode, setPaymentMode] = useState<PaymentMode>("cash");
   const [scanDraft, setScanDraft] = useState("");
@@ -289,6 +306,9 @@ export function SalePage() {
   const [collectDialogOpen, setCollectDialogOpen] = useState(false);
   const [appliedReturn, setAppliedReturn] =
     useState<SaleReturnLookupSummary | null>(null);
+  const [lastSaleSummary, setLastSaleSummary] = useState<LastSaleSummary | null>(
+    null,
+  );
   const [returnEntry, setReturnEntry] = useState("");
   const [returnLookupBusy, setReturnLookupBusy] = useState(false);
   const editingDraftId = routeDraftId ?? null;
@@ -311,6 +331,9 @@ export function SalePage() {
   const scanInputRef = useRef<HTMLInputElement>(null);
   const paymentAmountRef = useRef<HTMLInputElement>(null);
   const splitCashAmountRef = useRef<HTMLInputElement>(null);
+  const cashPaymentButtonRef = useRef<HTMLButtonElement>(null);
+  const cardPaymentButtonRef = useRef<HTMLButtonElement>(null);
+  const splitPaymentButtonRef = useRef<HTMLButtonElement>(null);
   // Snapshot of the current bill so it can be stashed on unmount (issue: items
   // lost when switching module mid-sale). Kept current on every render.
   const saleStashRef = useRef<{
@@ -346,6 +369,29 @@ export function SalePage() {
     });
   }, []);
 
+  const focusPaymentModeButton = useCallback((mode: PaymentMode) => {
+    requestAnimationFrame(() => {
+      const button =
+        mode === "cash"
+          ? cashPaymentButtonRef.current
+          : mode === "card"
+            ? cardPaymentButtonRef.current
+            : splitPaymentButtonRef.current;
+      button?.focus();
+    });
+  }, []);
+
+  const focusPaymentAmountField = useCallback((mode: PaymentMode) => {
+    requestAnimationFrame(() => {
+      const input =
+        mode === "split"
+          ? splitCashAmountRef.current
+          : paymentAmountRef.current;
+      input?.focus();
+      input?.select();
+    });
+  }, []);
+
   function resetForNewSale() {
     setLines([]);
     setPayments([]);
@@ -371,6 +417,29 @@ export function SalePage() {
   useEffect(() => {
     salePostCompletedRef.current = false;
   }, []);
+
+  useEffect(() => {
+    if (!user?.id) {
+      setLastSaleSummary(null);
+      return;
+    }
+    const saved = readLastSaleSummary(user.id);
+    if (saved) setLastSaleSummary(saved);
+    let cancelled = false;
+    void (async () => {
+      const fromPrint = printSaleId
+        ? await loadLastSaleSummaryFromSale(printSaleId)
+        : null;
+      const next =
+        fromPrint ?? saved ?? (await loadLatestLastSaleSummary(user.id));
+      if (cancelled || !next) return;
+      writeLastSaleSummary(user.id, next);
+      setLastSaleSummary(next);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [printSaleId, user?.id]);
 
   // Stash an in-progress fresh sale when leaving the page (switching module),
   // then restore it when a new sale is opened again, so items are not lost.
@@ -426,7 +495,7 @@ export function SalePage() {
     void loadCurrentTill(user.id)
       .then(setTillSession)
       .catch(() => undefined);
-  }, [user?.id, canManageTill, location.pathname]);
+  }, [user?.id, canManageTill, location.pathname, dataVersion]);
 
   function clearOpenBillBecauseTillClosed(): void {
     if (!user?.id) return;
@@ -498,7 +567,7 @@ export function SalePage() {
         }
       })
       .catch(() => undefined);
-  }, []);
+  }, [dataVersion]);
 
   useEffect(() => {
     if (loadingDraft || !warehouseId || itemOpen || focItemOpen || removeScanOpen || adjustScanOpen || adjustQtyOpen) return;
@@ -976,10 +1045,10 @@ export function SalePage() {
   };
 
   useEffect(() => {
-    if (lines.length === 0 && !holdInFlightRef.current) {
+    if (lines.length === 0 && !holdInFlightRef.current && !routeDraftId) {
       skipOpenSalePersistRef.current = false;
     }
-  }, [lines]);
+  }, [lines, routeDraftId]);
 
   useEffect(() => {
     if (loadingDraft || !openSaleReadyRef.current) return;
@@ -1070,17 +1139,18 @@ export function SalePage() {
     const sellUnit: SellUnit =
       multiplier > 1 && multiplier >= unitsPerPurchaseUnit ? "box" : "pc";
 
-    let scanError: string | null = null;
+    const prev = linesRef.current;
+    const existing = prev.find((line) => line.productSkuId === row.id);
+    const nextQty = existing
+      ? round4(existing.quantity + multiplier)
+      : multiplier;
+    const nextFoc = existing?.focQuantity ?? 0;
+    if (round4(nextQty + nextFoc) > available) {
+      return "This qty is not available";
+    }
 
-    setLines((prev) => {
-      const existing = prev.find((line) => line.productSkuId === row.id);
-      if (existing) {
-        const nextQty = round4(existing.quantity + multiplier);
-        if (nextQty + existing.focQuantity > available) {
-          scanError = `Cannot exceed POS balance (${available}) for ${row.sku}`;
-          return prev;
-        }
-        return prev.map((line) =>
+    const nextLines = existing
+      ? prev.map((line) =>
           line.productSkuId === row.id
             ? {
                 ...line,
@@ -1089,43 +1159,34 @@ export function SalePage() {
                 sellUnit,
               }
             : line,
-        );
-      }
-
-      if (multiplier > available) {
-        scanError = `Cannot exceed POS balance (${available}) for ${row.sku}`;
-        return prev;
-      }
-
-      return [
-        ...prev,
-        {
-          productSkuId: row.id,
-          productName: row.productName,
-          variantName: row.variantName,
-          sizeValue: row.sizeValue ?? null,
-          sizeUnit: row.sizeUnit ?? null,
-          sku: row.sku,
-          barcode: row.barcode,
-          quantity: multiplier,
-          quantityAvailable: available,
-          sellUnit,
-          unitsPerPurchaseUnit,
-          sellingPrice: row.sellingPrice ?? 0,
-          sellingPricePerPurchaseUnit: row.sellingPricePerPurchaseUnit ?? null,
-          gstPercent: row.gstPercent ?? 0,
-          hsCode: row.hsCode ?? null,
-          discountPercent: row.saleDiscountPercent ?? 0,
-          focQuantity: 0,
-          lastScanMultiplier: multiplier,
-        },
-      ];
-    });
-
-    if (!scanError) {
-      focusScanInput();
-    }
-    return scanError;
+        )
+      : [
+          ...prev,
+          {
+            productSkuId: row.id,
+            productName: row.productName,
+            variantName: row.variantName,
+            sizeValue: row.sizeValue ?? null,
+            sizeUnit: row.sizeUnit ?? null,
+            sku: row.sku,
+            barcode: row.barcode,
+            quantity: multiplier,
+            quantityAvailable: available,
+            sellUnit,
+            unitsPerPurchaseUnit,
+            sellingPrice: row.sellingPrice ?? 0,
+            sellingPricePerPurchaseUnit: row.sellingPricePerPurchaseUnit ?? null,
+            gstPercent: row.gstPercent ?? 0,
+            hsCode: row.hsCode ?? null,
+            discountPercent: row.saleDiscountPercent ?? 0,
+            focQuantity: 0,
+            lastScanMultiplier: multiplier,
+          },
+        ];
+    linesRef.current = nextLines;
+    setLines(nextLines);
+    focusScanInput();
+    return null;
   }
 
   function onAddManyFromDialog(rows: SkuSearchResult[]) {
@@ -1330,6 +1391,7 @@ export function SalePage() {
           cardId: payments.find((row) => row.method === "CARD")?.id,
         }),
       );
+      focusPaymentModeButton(mode);
       return;
     }
     if (mode === "card") {
@@ -1341,6 +1403,7 @@ export function SalePage() {
           reference: payments[0]?.reference ?? "",
         },
       ]);
+      focusPaymentModeButton(mode);
       return;
     }
     setPayments([
@@ -1351,6 +1414,33 @@ export function SalePage() {
         reference: "",
       },
     ]);
+    focusPaymentModeButton(mode);
+  }
+
+  function onPaymentModeButtonKeyDown(
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    mode: PaymentMode,
+  ): void {
+    if (event.key !== "Tab" || event.shiftKey) return;
+    event.preventDefault();
+    focusPaymentAmountField(mode);
+  }
+
+  function onPaymentAmountKeyDown(
+    event: ReactKeyboardEvent<HTMLInputElement>,
+  ): void {
+    replaceLeadingZeroOnKeyDown(event);
+    if (event.key !== "Tab" || !event.shiftKey) return;
+    event.preventDefault();
+    focusPaymentModeButton(paymentMode);
+  }
+
+  function onSplitCashAmountKeyDown(
+    event: ReactKeyboardEvent<HTMLInputElement>,
+  ): void {
+    if (event.key !== "Tab" || !event.shiftKey) return;
+    event.preventDefault();
+    focusPaymentModeButton("split");
   }
 
   function updateSplitCashAmount(raw: string): void {
@@ -1566,10 +1656,8 @@ export function SalePage() {
     holdInFlightRef.current = true;
     const parkingOpenSale =
       !editingDraftId || editingDraftId === openSaleIdRef.current;
-    if (parkingOpenSale) {
-      openSaleEpochRef.current += 1;
-      skipOpenSalePersistRef.current = true;
-    }
+    openSaleEpochRef.current += 1;
+    skipOpenSalePersistRef.current = true;
     setError(null);
     setHolding(true);
     try {
@@ -1596,7 +1684,7 @@ export function SalePage() {
       holdInFlightRef.current = false;
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, "Failed to hold bill"));
-      if (parkingOpenSale) skipOpenSalePersistRef.current = false;
+      skipOpenSalePersistRef.current = false;
       setHolding(false);
       holdInFlightRef.current = false;
     }
@@ -1917,6 +2005,19 @@ export function SalePage() {
         }
         clearStashedNewSale();
         salePostCompletedRef.current = true;
+        if (user?.id) {
+          writeLastSaleSummary(user.id, {
+            saleId: withFbr.id,
+            saleNumber: withFbr.saleNumber,
+            billAmount: billTotal,
+            cashPaid: isCashPayment
+              ? tendered
+              : isSplitPayment
+                ? (splitAmounts?.cash ?? 0)
+                : 0,
+            cashBack: round4(cashChange + cashBackFromCredit),
+          });
+        }
         resetForNewSale();
         navigate("/sales/new", { replace: true, state: { printSaleId: withFbr.id } });
         void syncNow();
@@ -1997,6 +2098,19 @@ export function SalePage() {
       bumpDataVersion();
       clearStashedNewSale();
       salePostCompletedRef.current = true;
+      if (user?.id) {
+        writeLastSaleSummary(user.id, {
+          saleId: withFbr.id,
+          saleNumber: withFbr.saleNumber,
+          billAmount: billTotal,
+          cashPaid: isCashPayment
+            ? tendered
+            : isSplitPayment
+              ? (splitAmounts?.cash ?? 0)
+              : 0,
+          cashBack: round4(cashChange + cashBackFromCredit),
+        });
+      }
       resetForNewSale();
       navigate("/sales/new", { replace: true, state: { printSaleId: withFbr.id } });
       void syncNow();
@@ -2197,6 +2311,54 @@ export function SalePage() {
           ) : null}
         </div>
       </div>
+
+      {lastSaleSummary ? (
+       <div className="border-border bg-muted/20 flex flex-wrap items-center justify-between gap-4 rounded-lg border px-4 py-2 text-sm">
+  <div className="min-w-0">
+    <p className="text-muted-foreground text-xs uppercase tracking-wide">
+      Last Bill
+    </p>
+    <p className="font-medium tabular-nums">
+      {lastSaleSummary.saleNumber}
+    </p>
+  </div>
+
+  <div className="flex flex-wrap items-center justify-end gap-x-6 gap-y-2">
+    <div>
+      <p className="text-muted-foreground text-xs uppercase tracking-wide">
+        Total Bill
+      </p>
+      <p className="font-semibold tabular-nums">
+        {formatMoney(lastSaleSummary.billAmount)}
+      </p>
+    </div>
+
+    <div>
+      <p className="text-muted-foreground text-xs uppercase tracking-wide">
+        Cash Paid
+      </p>
+      <p className="font-medium tabular-nums">
+        {formatMoney(lastSaleSummary.cashPaid)}
+      </p>
+    </div>
+
+    <div>
+      <p className="text-muted-foreground text-xs uppercase tracking-wide">
+        Cash Back
+      </p>
+      <p
+        className={cn(
+          "font-semibold tabular-nums",
+          lastSaleSummary.cashBack > 0 &&
+            "text-green-700 dark:text-green-400",
+        )}
+      >
+        {formatMoney(lastSaleSummary.cashBack)}
+      </p>
+    </div>
+  </div>
+</div>
+      ) : null}
 
       {error ? (
         <p className="text-destructive text-sm" role="alert">
@@ -2615,6 +2777,7 @@ export function SalePage() {
                     <Label>Method</Label>
                     <div className="flex flex-wrap gap-2">
                       <Button
+                        ref={cashPaymentButtonRef}
                         type="button"
                         className={cn(
                           "bg-emerald-600 text-white hover:bg-emerald-700",
@@ -2622,11 +2785,15 @@ export function SalePage() {
                             "ring-2 ring-offset-2 ring-offset-background ring-foreground",
                         )}
                         onClick={() => selectPaymentMode("cash")}
+                        onKeyDown={(event) =>
+                          onPaymentModeButtonKeyDown(event, "cash")
+                        }
                       >
                         <Banknote />
                         Cash (F7)
                       </Button>
                       <Button
+                        ref={cardPaymentButtonRef}
                         type="button"
                         className={cn(
                           "bg-blue-900 text-white hover:bg-blue-950",
@@ -2634,11 +2801,15 @@ export function SalePage() {
                             "ring-2 ring-offset-2 ring-offset-background ring-foreground",
                         )}
                         onClick={() => selectPaymentMode("card")}
+                        onKeyDown={(event) =>
+                          onPaymentModeButtonKeyDown(event, "card")
+                        }
                       >
                         <CreditCard />
                         Card (F8)
                       </Button>
                       <Button
+                        ref={splitPaymentButtonRef}
                         type="button"
                         className={cn(
                           "bg-orange-600 text-white hover:bg-orange-700",
@@ -2646,6 +2817,9 @@ export function SalePage() {
                             "ring-2 ring-offset-2 ring-offset-background ring-foreground",
                         )}
                         onClick={() => selectPaymentMode("split")}
+                        onKeyDown={(event) =>
+                          onPaymentModeButtonKeyDown(event, "split")
+                        }
                       >
                         <Split />
                         Split (F9)
@@ -2671,6 +2845,7 @@ export function SalePage() {
                           onFocus={(event) => {
                             event.currentTarget.select();
                           }}
+                          onKeyDown={onSplitCashAmountKeyDown}
                           onChange={(event) =>
                             updateSplitCashAmount(event.target.value)
                           }
@@ -2726,7 +2901,7 @@ export function SalePage() {
                           className="h-12 text-lg tabular-nums"
                           value={numericInputDisplayValue(payment.amount)}
                           onFocus={selectZeroNumericOnFocus}
-                          onKeyDown={replaceLeadingZeroOnKeyDown}
+                          onKeyDown={onPaymentAmountKeyDown}
                           onChange={(event) => {
                             const amount = round4(
                               parseNumericInputChange(event.target.value),

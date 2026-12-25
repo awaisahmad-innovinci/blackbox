@@ -34,6 +34,7 @@ import {
   useResetPageOnFilterChange,
 } from "@renderer/components/list-pagination";
 import { useSession } from "@renderer/lib/session/context";
+import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import {
   VendorPaymentReceipt,
   type VendorPaymentReceiptData,
@@ -43,6 +44,7 @@ import { useNotifyError } from "@blackbox/ui/notify";
 export function VendorPaymentsPage() {
   const navigate = useNavigate();
   const { user } = useSession();
+  const dataVersion = useSyncDataVersion();
   const [printReceipt, setPrintReceipt] =
     useState<VendorPaymentReceiptData | null>(null);
   const [vendors, setVendors] = useState<VendorListItem[]>([]);
@@ -74,7 +76,7 @@ export function VendorPaymentsPage() {
     void loadAllVendors({ status: "active" })
       .then(setVendors)
       .catch(() => undefined);
-  }, []);
+  }, [dataVersion]);
 
   useResetPageOnFilterChange(setPage, [vendorId, search]);
 
@@ -99,7 +101,7 @@ export function VendorPaymentsPage() {
     return () => {
       cancelled = true;
     };
-  }, [vendorId]);
+  }, [vendorId, dataVersion]);
 
   useEffect(() => {
     let cancelled = false;
@@ -131,7 +133,7 @@ export function VendorPaymentsPage() {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [vendorId, search, page, pageSize]);
+  }, [vendorId, search, page, pageSize, dataVersion]);
 
   if (printReceipt) {
     return (
@@ -278,7 +280,7 @@ export function VendorPaymentsPage() {
             </tr>
           </thead>
           <tbody>
-            {loading ? (
+            {loading && items.length === 0 ? (
               <tr>
                 <td colSpan={8} className="text-muted-foreground px-4 py-6">
                   Loading…

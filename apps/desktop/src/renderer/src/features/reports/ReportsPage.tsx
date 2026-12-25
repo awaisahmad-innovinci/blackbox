@@ -20,6 +20,7 @@ import { FILTER_SELECT_CLASS, filterSelectProps } from "@renderer/components/lis
 import { downloadTextFile } from "@renderer/lib/download-file";
 import { loadAllVendors } from "@renderer/lib/local-db/entity-source";
 import { useSession } from "@renderer/lib/session/context";
+import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 
 function formatCell(value: ReportCell, type: ReportColumn["type"]): string {
   if (value == null || value === "") return "—";
@@ -46,6 +47,7 @@ export function ReportsPage() {
   const kind: ReportKind | undefined =
     defs.find((d) => d.kind === requested)?.kind ?? defs[0]?.kind;
   const def = defs.find((d) => d.kind === kind);
+  const dataVersion = useSyncDataVersion();
 
   const [dates, setDates] = useState<ReportDates>(() => resolveReportPeriod("today"));
   const [sort, setSort] = useState<"high" | "low">("high");
@@ -105,7 +107,7 @@ export function ReportsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [dataVersion]);
 
   useEffect(() => {
     if (!kind) return;
@@ -153,7 +155,7 @@ export function ReportsPage() {
     return () => {
       cancelled = true;
     };
-  }, [kind, dates, sort, groupBy, days, productId, categoryId, cashierId, vendorId, entryType, stockStatus, lossReason]);
+  }, [kind, dates, sort, groupBy, days, productId, categoryId, cashierId, vendorId, entryType, stockStatus, lossReason, dataVersion]);
 
   async function downloadCsv() {
     if (!result || result.rows.length === 0) return;

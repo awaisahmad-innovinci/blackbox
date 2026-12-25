@@ -1347,6 +1347,7 @@ export function getReceivingDraftLocal(poId: string): ReceivingDraft | null {
       currentVendorPurchasePrice: extra?.currentVendorPurchasePrice ?? null,
       currentSellingPrice: extra?.currentSellingPrice ?? 0,
       gstPercent: extra?.gstPercent ?? 0,
+      barcodes: listSkuBarcodesLocal(item.productSkuId),
     };
   });
   return {

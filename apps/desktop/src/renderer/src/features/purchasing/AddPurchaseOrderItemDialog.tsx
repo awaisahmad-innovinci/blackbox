@@ -21,6 +21,7 @@ import { Input } from "@blackbox/ui/input";
 import { Label } from "@blackbox/ui/label";
 import { loadVendorSkus } from "@renderer/lib/local-db/entity-source";
 import { barcodeScanInputProps, useBarcodeScanTarget } from "@renderer/lib/barcode-scan";
+import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import {
   KEYBOARD_HINT_PICK_ROWS,
   KeyboardHints,
@@ -172,6 +173,7 @@ export function AddPurchaseOrderItemDialog({
   onClose: () => void;
   onAddMany: (lines: DraftPoLine[]) => void;
 }) {
+  const dataVersion = useSyncDataVersion();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<VendorSku[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -203,7 +205,7 @@ export function AddPurchaseOrderItemDialog({
       cancelled = true;
       clearTimeout(t);
     };
-  }, [query, open, vendorId, warehouseId]);
+  }, [query, open, vendorId, warehouseId, dataVersion]);
 
   function rowDisabled(row: VendorSku): boolean {
     return isDisabled(row, existingSkuIds);

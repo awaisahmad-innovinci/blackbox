@@ -22,6 +22,7 @@ import {
   loadTaxReportSummary,
   loadAllVendors,
 } from "@renderer/lib/local-db/entity-source";
+import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { useNotifyError } from "@blackbox/ui/notify";
 import { ReportPeriodPicker } from "@renderer/components/report-period-picker";
 
@@ -35,6 +36,7 @@ const TAX_KIND_LABELS: Record<TaxReportKind, string> = {
 };
 
 export function TaxReportPage() {
+  const dataVersion = useSyncDataVersion();
   const [period, setPeriod] = useState<TaxReportPeriodInput>(
     DEFAULT_TAX_REPORT_PERIOD,
   );
@@ -58,7 +60,7 @@ export function TaxReportPage() {
     void loadAllVendors({ status: "active" })
       .then((rows) => setVendors(rows.map((v) => ({ id: v.id, name: v.name }))))
       .catch(() => undefined);
-  }, []);
+  }, [dataVersion]);
 
   useEffect(() => {
     if ("error" in resolvedRange) {
@@ -91,7 +93,7 @@ export function TaxReportPage() {
     return () => {
       cancelled = true;
     };
-  }, [resolvedRange, vendorId, taxKind]);
+  }, [resolvedRange, vendorId, taxKind, dataVersion]);
 
   async function handleDownloadCsv() {
     if (!report || downloading) return;
@@ -264,12 +266,12 @@ export function TaxReportPage() {
       {periodError ? (
         <p className="text-destructive text-sm">{periodError}</p>
       ) : null}
-      {loading ? (
+      {loading && !report ? (
         <p className="text-muted-foreground text-sm">Loading tax report…</p>
       ) : null}
       {error ? <p className="text-destructive text-sm">{error}</p> : null}
 
-      {!loading && !periodError && report ? (
+      {!periodError && report ? (
         <>
           <div className="grid gap-4 md:grid-cols-2">
             <section className="border-border space-y-3 rounded-lg border p-4">

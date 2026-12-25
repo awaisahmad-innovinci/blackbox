@@ -13,6 +13,7 @@ import { readOpenSaleId } from "@renderer/lib/open-sale";
 import { defaultRouteForUser } from "@renderer/lib/sales-access";
 import { useSession } from "@renderer/lib/session/context";
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
+import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { useNotifyError } from "@blackbox/ui/notify";
 
 export function HeldSalesPage() {
@@ -22,6 +23,7 @@ export function HeldSalesPage() {
   const { user } = useSession();
   const permissions = user?.permissions ?? [];
   const { canWrite, canReadList, canReadTill } = useSalesAccess();
+  const dataVersion = useSyncDataVersion();
   const [items, setItems] = useState<SaleListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -59,7 +61,7 @@ export function HeldSalesPage() {
 
   useEffect(() => {
     void refreshHeldBills();
-  }, []);
+  }, [dataVersion, user?.id]);
 
   async function onDiscard(id: string, saleNumber: string) {
     if (!user) return;
@@ -119,7 +121,7 @@ export function HeldSalesPage() {
         </p>
       ) : null}
 
-      {loading ? (
+      {loading && items.length === 0 ? (
         <p className="text-muted-foreground text-sm">Loading held bills…</p>
       ) : items.length === 0 ? (
         <p className="text-muted-foreground text-sm">No held bills on this device.</p>

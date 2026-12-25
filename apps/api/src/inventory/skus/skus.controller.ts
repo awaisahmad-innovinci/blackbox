@@ -203,6 +203,20 @@ export class SkusController {
     );
   }
 
+  @Patch(":id/barcodes/:barcodeId")
+  updateBarcode(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Param("barcodeId", ParseUUIDPipe) barcodeId: string,
+    @Body() dto: CreateSkuBarcodeBodyDto,
+  ): Promise<SkuBarcode> {
+    return this.skuBarcodes.update(
+      id,
+      barcodeId,
+      dto.barcode,
+      dto.quantityMultiplier ?? 1,
+    );
+  }
+
   @Delete(":id/barcodes/:barcodeId")
   removeBarcode(
     @Param("id", ParseUUIDPipe) id: string,
