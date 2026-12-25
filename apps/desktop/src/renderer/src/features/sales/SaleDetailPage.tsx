@@ -15,6 +15,7 @@ import { useSalesAccess } from "@renderer/lib/use-sales-access";
 import { defaultRouteForUser } from "@renderer/lib/sales-access";
 import { SaleThermalReceipt, type SaleReturnCreditReceipt } from "./sale-thermal-receipt";
 import { useSession } from "@renderer/lib/session/context";
+import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { useNotifyError } from "@blackbox/ui/notify";
 
 export function SaleDetailPage() {
@@ -25,6 +26,7 @@ export function SaleDetailPage() {
   const { user } = useSession();
   const permissions = user?.permissions ?? [];
   const { canReadList, canWrite } = useSalesAccess();
+  const dataVersion = useSyncDataVersion();
   const [detail, setDetail] = useState<SaleDetail | null>(null);
   const [returnCredit, setReturnCredit] =
     useState<SaleReturnCreditReceipt | null>(null);
@@ -71,7 +73,7 @@ export function SaleDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, dataVersion]);
 
   async function onDiscardDraft() {
     if (!detail || detail.status !== "DRAFT" || !user) return;
@@ -113,7 +115,7 @@ export function SaleDetailPage() {
     }
   }
 
-  if (loading) {
+  if (loading && !detail) {
     return <p className="text-muted-foreground text-sm">Loading sale…</p>;
   }
 

@@ -21,6 +21,7 @@ import {
   ListFilterNav,
 } from "@renderer/components/list-filter-nav";
 import { loadAllVendors, loadVendorReturns } from "@renderer/lib/local-db/entity-source";
+import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { barcodeScanInputProps, useBarcodeScanTarget } from "@renderer/lib/barcode-scan";
 import {
   DEFAULT_LIST_PAGE_SIZE,
@@ -31,6 +32,7 @@ import { useNotifyError } from "@blackbox/ui/notify";
 
 export function VendorReturnsListPage() {
   const navigate = useNavigate();
+  const dataVersion = useSyncDataVersion();
   const [vendors, setVendors] = useState<VendorListItem[]>([]);
   const [vendorId, setVendorId] = useState("");
   const [status, setStatus] = useState<VendorReturnStatus | "">("");
@@ -59,7 +61,7 @@ export function VendorReturnsListPage() {
     void loadAllVendors({ status: "active" })
       .then(setVendors)
       .catch(() => undefined);
-  }, []);
+  }, [dataVersion]);
 
   useResetPageOnFilterChange(setPage, [vendorId, status, search]);
 
@@ -94,7 +96,7 @@ export function VendorReturnsListPage() {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [vendorId, status, search, page, pageSize]);
+  }, [vendorId, status, search, page, pageSize, dataVersion]);
 
   return (
     <div className="space-y-6">
@@ -186,7 +188,7 @@ export function VendorReturnsListPage() {
             </tr>
           </thead>
           <tbody>
-            {loading ? (
+            {loading && items.length === 0 ? (
               <tr>
                 <td colSpan={7} className="text-muted-foreground px-4 py-6">
                   Loading…

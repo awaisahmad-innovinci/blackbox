@@ -243,7 +243,7 @@ export function VendorsListPage() {
             </tr>
           </thead>
           <tbody>
-            {loading
+            {loading && items.length === 0
               ? Array.from({ length: 4 }).map((_, i) => (
                   <tr key={i} className="border-border border-t">
                     <td className="px-4 py-3" colSpan={8}>
@@ -262,7 +262,7 @@ export function VendorsListPage() {
                 </td>
               </tr>
             ) : null}
-            {!loading
+            {items.length > 0
               ? items.map((v) => (
                   <ListTableRow
                     key={v.id}

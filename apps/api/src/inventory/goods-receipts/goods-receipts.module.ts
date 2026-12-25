@@ -18,11 +18,13 @@ import { GoodsReceiptsController } from "./goods-receipts.controller";
 import { GoodsReceiptsService } from "./goods-receipts.service";
 import { ActivityLogModule } from "../../activity-log/activity-log.module";
 import { CashFlowModule } from "../../cash-flow/cash-flow.module";
+import { SkusModule } from "../skus/skus.module";
 
 @Module({
   imports: [
     ActivityLogModule,
     CashFlowModule,
+    SkusModule,
     TypeOrmModule.forFeature([
       GoodsReceipt,
       GoodsReceiptItem,

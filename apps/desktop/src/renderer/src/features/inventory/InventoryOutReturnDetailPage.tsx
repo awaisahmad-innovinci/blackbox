@@ -8,10 +8,12 @@ import { PrintButton } from "@renderer/components/print-button";
 import { PrintDocument } from "@renderer/components/print-document";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { loadInventoryOutReturn } from "@renderer/lib/local-db/entity-source";
+import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { useNotifyError } from "@blackbox/ui/notify";
 
 export function InventoryOutReturnDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const dataVersion = useSyncDataVersion();
   const location = useLocation();
   const seeded = (
     location.state as { detail?: InventoryOutReturnDetail } | null
@@ -40,7 +42,7 @@ export function InventoryOutReturnDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [id, seeded]);
+  }, [id, seeded, dataVersion]);
 
   if (error && !detail) {
     return (

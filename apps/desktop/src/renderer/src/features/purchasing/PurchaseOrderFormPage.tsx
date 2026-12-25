@@ -39,7 +39,7 @@ import { usePageKeyboard } from "@renderer/lib/use-page-keyboard";
 import { getApiErrorMessage } from "@renderer/lib/api/client";
 import { logActivityEvent } from "@renderer/lib/api/activity-logs";
 import { purchaseOrdersApi } from "@renderer/lib/api/purchase-orders";
-import { syncNow } from "@renderer/lib/sync/sync-status";
+import { syncNow, useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { commitLocalChange, isDeviceBound } from "@renderer/lib/local-db/local-write";
 import { loadAllVendors, loadPurchaseOrder, loadVendorLedger, loadVendorSkus, loadWarehouses, findVendorSkuByBarcode } from "@renderer/lib/local-db/entity-source";
 import { allocatePoNumber } from "@renderer/lib/document-numbers";
@@ -68,6 +68,7 @@ export function PurchaseOrderFormPage() {
   const isEdit = Boolean(id);
   const navigate = useNavigate();
   const confirm = useConfirm();
+  const dataVersion = useSyncDataVersion();
 
   const [vendors, setVendors] = useState<VendorListItem[]>([]);
   const [warehouses, setWarehouses] = useState<WarehouseListItem[]>([]);
@@ -166,7 +167,7 @@ export function PurchaseOrderFormPage() {
     return () => {
       cancelled = true;
     };
-  }, [vendorId]);
+  }, [vendorId, dataVersion]);
 
   useEffect(() => {
     void loadAllVendors({ status: "active" })
@@ -185,7 +186,7 @@ export function PurchaseOrderFormPage() {
         }
       })
       .catch(() => undefined);
-  }, [isEdit]);
+  }, [isEdit, dataVersion]);
 
   useEffect(() => {
     if (loading || isEdit) return;

@@ -8,6 +8,7 @@ import type {
   PurchaseOrderDetail,
   ReceivingDraft,
   ReceivingLineDraft,
+  SkuBarcode,
   VendorReturnSettlement,
   VendorSku,
 } from "@blackbox/shared";
@@ -52,6 +53,7 @@ import { allocateReceiptNumber } from "@renderer/lib/document-numbers";
 import { useSession } from "@renderer/lib/session/context";
 import { canPayVendorOnGoodsReceipt } from "@renderer/lib/sales-access";
 import { UpdateVendorSkuPriceDialog } from "./UpdateVendorSkuPriceDialog";
+import { UpdateReceiveSkuBarcodeDialog } from "./UpdateReceiveSkuBarcodeDialog";
 import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 type DraftLine = ReceivingLineDraft & {
@@ -89,6 +91,17 @@ function saleChanged(line: DraftLine): boolean {
 
 function pricesChanged(line: DraftLine): boolean {
   return costChanged(line) || saleChanged(line);
+}
+
+function formatReceiveBarcodes(barcodes: SkuBarcode[] | undefined): string {
+  if (!barcodes?.length) return "—";
+  return barcodes
+    .map((row) =>
+      row.quantityMultiplier !== 1
+        ? `${row.barcode} (×${row.quantityMultiplier})`
+        : row.barcode,
+    )
+    .join(" · ");
 }
 
 function receivePurchaseQty(line: DraftLine): number {
@@ -339,6 +352,14 @@ export function ReceivePurchaseOrderPage() {
     unitsPerPurchaseUnit: number;
     gstPercent: number;
   } | null>(null);
+  const [barcodeEdit, setBarcodeEdit] = useState<{
+    productSkuId: string;
+    productLabel: string;
+    purchaseOrderItemId: string;
+    purchaseUnitName: string | null;
+    unitsPerPurchaseUnit: number;
+    barcodes: SkuBarcode[];
+  } | null>(null);
 
   const [pendingReturns, setPendingReturns] = useState<
     PendingVendorReturnLine[]
@@ -376,6 +397,7 @@ export function ReceivePurchaseOrderPage() {
             gst: 0,
             originalPoUnitCost: item.poUnitCost,
             originalSellingPrice: item.currentSellingPrice,
+            barcodes: item.barcodes ?? [],
           })),
         );
       })
@@ -1089,6 +1111,9 @@ export function ReceivePurchaseOrderPage() {
                         <div className="text-muted-foreground text-xs">
                           {line.variantName || "—"}
                         </div>
+                        <div className="text-muted-foreground text-xs tabular-nums">
+                          {formatReceiveBarcodes(line.barcodes)}
+                        </div>
                       </td>
                       <td className="px-3 py-2">{line.sku}</td>
                       <td className="px-3 py-2 tabular-nums">
@@ -1195,26 +1220,45 @@ export function ReceivePurchaseOrderPage() {
                         {formatMoney(lineTaxTotal(line))}
                       </td>
                       <td className="px-3 py-2">
-                        {line.vendorSkuId ? (
+                        <div className="flex flex-col items-start gap-1">
+                          {line.vendorSkuId ? (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() =>
+                                setPriceEdit({
+                                  productLabel: `${line.productName} · ${line.sku}`,
+                                  currentPrice: line.receivingUnitCost,
+                                  currentSellingPrice: line.currentSellingPrice,
+                                  purchaseOrderItemId: line.purchaseOrderItemId,
+                                  purchaseUnitName: line.purchaseUnitName,
+                                  unitsPerPurchaseUnit: line.unitsPerPurchaseUnit,
+                                  gstPercent: line.gstPercent ?? 0,
+                                })
+                              }
+                            >
+                              Update SKU Price
+                            </Button>
+                          ) : null}
                           <Button
                             type="button"
                             variant="ghost"
                             size="sm"
                             onClick={() =>
-                              setPriceEdit({
+                              setBarcodeEdit({
+                                productSkuId: line.productSkuId,
                                 productLabel: `${line.productName} · ${line.sku}`,
-                                currentPrice: line.receivingUnitCost,
-                                currentSellingPrice: line.currentSellingPrice,
                                 purchaseOrderItemId: line.purchaseOrderItemId,
                                 purchaseUnitName: line.purchaseUnitName,
                                 unitsPerPurchaseUnit: line.unitsPerPurchaseUnit,
-                                gstPercent: line.gstPercent ?? 0,
+                                barcodes: line.barcodes ?? [],
                               })
                             }
                           >
-                            Update SKU Price
+                            Update barcode
                           </Button>
-                        ) : null}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1394,6 +1438,28 @@ export function ReceivePurchaseOrderPage() {
                       currentVendorPurchasePrice: newPrice,
                       currentSellingPrice: newSellingPrice,
                     }
+                  : l,
+              ),
+            );
+          }}
+        />
+      ) : null}
+
+      {barcodeEdit ? (
+        <UpdateReceiveSkuBarcodeDialog
+          open
+          skuId={barcodeEdit.productSkuId}
+          productLabel={barcodeEdit.productLabel}
+          unitsPerPurchaseUnit={barcodeEdit.unitsPerPurchaseUnit}
+          purchaseUnitName={barcodeEdit.purchaseUnitName}
+          barcodes={barcodeEdit.barcodes}
+          onClose={() => setBarcodeEdit(null)}
+          onChanged={(rows) => {
+            setBarcodeEdit((prev) => (prev ? { ...prev, barcodes: rows } : prev));
+            setLines((prev) =>
+              prev.map((l) =>
+                l.purchaseOrderItemId === barcodeEdit.purchaseOrderItemId
+                  ? { ...l, barcodes: rows }
                   : l,
               ),
             );

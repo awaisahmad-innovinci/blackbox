@@ -473,6 +473,9 @@ export class ReportsService {
                 (select coalesce(sum(pay.amount), 0) from sale_payments pay join sales s on s.id = pay.sale_id
                   where s.status = 'POSTED' and pay.method = 'CASH' and s.posted_by = ts.user_id
                     and s.posted_at >= ts.opened_at and s.posted_at <= coalesce(ts.closed_at, 'infinity'::timestamptz)) as cash_sales,
+                (select coalesce(sum(pay.amount), 0) from sale_payments pay join sales s on s.id = pay.sale_id
+                  where s.status = 'POSTED' and pay.method = 'CARD' and s.posted_by = ts.user_id
+                    and s.posted_at >= ts.opened_at and s.posted_at <= coalesce(ts.closed_at, 'infinity'::timestamptz)) as card_sales,
                 (select coalesce(sum(r.refund_total), 0) from sale_returns r
                   where r.tenant_id = ts.tenant_id and r.status = 'COMPLETED' and r.refund_method = 'CASH'
                     and r.refunded_by = ts.user_id
@@ -497,6 +500,7 @@ export class ReportsService {
         opening: r2(num(r.opening)),
         added: r2(num(r.added)),
         cashSales: r2(num(r.cash_sales)),
+        cardSales: r2(num(r.card_sales)),
         refunded: r2(num(r.refunded)),
         counted: closed ? counted : null,
         reasons: str(r.reasons),
@@ -510,11 +514,12 @@ export class ReportsService {
       col("opening", "Opening cash", "money"),
       col("added", "Cash added", "money"),
       col("cashSales", "Cash sales", "money"),
+      col("cardSales", "Card sales", "money"),
       col("refunded", "Refunded amount", "money"),
       col("counted", "Counted (withdrawn)", "money"),
       col("reasons", "Withdrawal reason"),
     ];
-    return result(q, columns, rows, sumRow(columns, rows, ["opening", "added", "cashSales", "refunded", "counted"]));
+    return result(q, columns, rows, sumRow(columns, rows, ["opening", "added", "cashSales", "cardSales", "refunded", "counted"]));
   }
 
   private async profit(q: ReportQuery): Promise<ReportResult> {

@@ -93,6 +93,16 @@ export const skusApi = {
       body: JSON.stringify(body),
     });
   },
+  updateBarcode(
+    id: string,
+    barcodeId: string,
+    body: CreateSkuBarcodeRequest,
+  ): Promise<SkuBarcode> {
+    return apiFetch<SkuBarcode>(`/skus/${id}/barcodes/${barcodeId}`, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    });
+  },
   removeBarcode(id: string, barcodeId: string): Promise<{ ok: true }> {
     return apiFetch<{ ok: true }>(`/skus/${id}/barcodes/${barcodeId}`, {
       method: "DELETE",

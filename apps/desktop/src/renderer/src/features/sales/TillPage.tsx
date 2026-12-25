@@ -56,6 +56,7 @@ import { requireManagerTillWithdrawApproval } from "@renderer/lib/manager-approv
 import { useSession } from "@renderer/lib/session/context";
 import { defaultRouteForUser } from "@renderer/lib/sales-access";
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
+import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { useNotifyError } from "@blackbox/ui/notify";
 
 function statusLabel(status: TillSessionDetail["status"]): string {
@@ -70,6 +71,7 @@ export function TillPage() {
   const { user } = useSession();
   const permissions = user?.permissions ?? [];
   const { canReadTill, canManageTill, canWrite, canRefund } = useSalesAccess();
+  const dataVersion = useSyncDataVersion();
   const { promptSupervisorTotp } = useSupervisorTotp();
   const requireTillWithdrawApproval = requireManagerTillWithdrawApproval(user);
 
@@ -180,7 +182,7 @@ export function TillPage() {
 
   useEffect(() => {
     void refresh();
-  }, [user?.id, canManageTill]);
+  }, [user?.id, canManageTill, dataVersion]);
 
   useEffect(() => {
     if (closeDialogOpen) {
@@ -515,7 +517,7 @@ export function TillPage() {
         </p>
       ) : null}
 
-      {loading ? (
+      {loading && !session && managerItems.length === 0 ? (
         <p className="text-muted-foreground text-sm">Loading…</p>
       ) : session ? (
         <div className="border-border space-y-4 rounded-lg border p-4">

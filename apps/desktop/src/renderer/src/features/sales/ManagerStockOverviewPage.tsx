@@ -27,6 +27,7 @@ import {
 import { defaultRouteForUser } from "@renderer/lib/sales-access";
 import { useSalesAccess } from "@renderer/lib/use-sales-access";
 import { useSession } from "@renderer/lib/session/context";
+import { useSyncDataVersion } from "@renderer/lib/sync/sync-status";
 import { useNotifyError } from "@blackbox/ui/notify";
 
 function formatQty(value: number): string {
@@ -66,6 +67,7 @@ export function ManagerStockOverviewPage() {
   const { user } = useSession();
   const permissions = user?.permissions ?? [];
   const { canAccessStockOverview } = useSalesAccess();
+  const dataVersion = useSyncDataVersion();
   const [warehouses, setWarehouses] = useState<WarehouseListItem[]>([]);
   const [warehouseId, setWarehouseId] = useState("");
   const [product, setProduct] = useState("");
@@ -106,7 +108,7 @@ export function ManagerStockOverviewPage() {
     void loadWarehouses("active")
       .then(setWarehouses)
       .catch(() => undefined);
-  }, []);
+  }, [dataVersion]);
 
   useResetPageOnFilterChange(setPage, [
     warehouseId,
@@ -159,6 +161,7 @@ export function ManagerStockOverviewPage() {
     warehouseQtyAtMost,
     page,
     pageSize,
+    dataVersion,
   ]);
 
   const items = result?.items ?? [];
@@ -281,7 +284,7 @@ export function ManagerStockOverviewPage() {
             </tr>
           </thead>
           <tbody>
-            {loading ? (
+            {loading && items.length === 0 ? (
               <tr>
                 <td
                   colSpan={6}
@@ -336,7 +339,7 @@ export function ManagerStockOverviewPage() {
               ))
             )}
           </tbody>
-          {result && !loading && items.length > 0 ? (
+          {result && items.length > 0 ? (
             <tfoot className="bg-muted/30 text-muted-foreground border-border border-t">
               <tr>
                 <td colSpan={3} className="px-4 py-3 font-medium">

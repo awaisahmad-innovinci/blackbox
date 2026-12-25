@@ -96,6 +96,47 @@ export class SkuBarcodesService {
     return this.mapRow(row);
   }
 
+  async update(
+    skuId: string,
+    barcodeId: string,
+    barcode: string,
+    quantityMultiplier = 1,
+  ): Promise<SkuBarcodeDto> {
+    const tenantId = this.fixedTenant.tenantId;
+    const code = barcode.trim();
+    if (!code) throw new BadRequestException("Barcode is required");
+    if (!Number.isFinite(quantityMultiplier) || quantityMultiplier <= 0) {
+      throw new BadRequestException("Quantity multiplier must be greater than zero");
+    }
+    await this.assertSku(tenantId, skuId);
+    const row = await this.barcodes.findOne({
+      where: { id: barcodeId, tenantId, productSkuId: skuId },
+    });
+    if (!row || row.status !== "active") {
+      throw new NotFoundException("Barcode not found");
+    }
+
+    const existing = await this.barcodes.findOne({
+      where: { tenantId, barcode: code },
+    });
+    if (existing && existing.id !== barcodeId && existing.status === "active") {
+      throw new ConflictException("Barcode is already assigned to another SKU");
+    }
+
+    row.barcode = code;
+    row.quantityMultiplier = String(quantityMultiplier);
+    try {
+      const saved = await this.barcodes.save(row);
+      await this.refreshDisplayBarcode(tenantId, skuId);
+      return this.mapRow(saved);
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw new ConflictException("Barcode is already assigned to another SKU");
+      }
+      throw error;
+    }
+  }
+
   async remove(skuId: string, barcodeId: string): Promise<void> {
     const tenantId = this.fixedTenant.tenantId;
     await this.assertSku(tenantId, skuId);

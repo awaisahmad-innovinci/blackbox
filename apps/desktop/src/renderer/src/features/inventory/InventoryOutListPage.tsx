@@ -71,7 +71,7 @@ export function InventoryOutListPage() {
     void loadWarehouses("active")
       .then(setWarehouses)
       .catch(() => undefined);
-  }, []);
+  }, [dataVersion]);
 
   useResetPageOnFilterChange(setPage, [
     warehouseId,
@@ -244,7 +244,7 @@ export function InventoryOutListPage() {
             </tr>
           </thead>
           <tbody>
-            {loading ? (
+            {loading && items.length === 0 ? (
               <tr className="border-border border-t">
                 <td colSpan={7} className="px-4 py-4">
                   <Skeleton className="h-8 w-full" />

@@ -56,6 +56,7 @@ import {
   Warehouse,
 } from "../../db/entities";
 import { FixedTenantContext } from "../common/fixed-tenant.context";
+import { SkuBarcodesService } from "../skus/sku-barcodes.service";
 import { CreateGoodsReceiptDto } from "./dto/goods-receipt.dto";
 import { ListGoodsReceiptsQueryDto } from "./dto/list-goods-receipts-query.dto";
 
@@ -87,6 +88,7 @@ export class GoodsReceiptsService {
     private readonly warehouses: Repository<Warehouse>,
     private readonly activityLog: ActivityLogService,
     private readonly cashFlow: CashFlowService,
+    private readonly skuBarcodes: SkuBarcodesService,
   ) {}
 
   async list(query: ListGoodsReceiptsQueryDto): Promise<PaginatedGoodsReceipts> {
@@ -258,6 +260,7 @@ export class GoodsReceiptsService {
         currentVendorPurchasePrice,
         currentSellingPrice: toNum(line.productSku?.sellingPrice),
         gstPercent: toNum(line.productSku?.gstPercent),
+        barcodes: await this.skuBarcodes.listBySku(line.productSkuId),
       });
     }
 
