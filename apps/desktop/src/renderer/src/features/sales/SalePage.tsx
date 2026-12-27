@@ -45,6 +45,7 @@ import {
   ScanBarcode,
   SlidersHorizontal,
   Split,
+  Tag,
   Trash2,
   User,
 } from "lucide-react";
@@ -97,6 +98,7 @@ import {
 } from "./last-sale-summary";
 import { PostedSaleAutoPrint } from "./posted-sale-print";
 import { AdjustSaleQtyDialog } from "./AdjustSaleQtyDialog";
+import { PriceCheckDialog } from "./PriceCheckDialog";
 import { CollectCashDialog } from "./CollectCashDialog";
 import { allocateHoldNumber, allocateSaleNumber } from "@renderer/lib/document-numbers";
 import {
@@ -291,6 +293,7 @@ export function SalePage() {
   const [removeScanOpen, setRemoveScanOpen] = useState(false);
   const [adjustScanOpen, setAdjustScanOpen] = useState(false);
   const [adjustQtyOpen, setAdjustQtyOpen] = useState(false);
+  const [priceCheckOpen, setPriceCheckOpen] = useState(false);
   const [adjustQtyLine, setAdjustQtyLine] = useState<DraftSaleLine | null>(null);
   const [adjustingQty, setAdjustingQty] = useState(false);
   const [showCustomerField, setShowCustomerField] = useState(false);
@@ -334,6 +337,8 @@ export function SalePage() {
   const cashPaymentButtonRef = useRef<HTMLButtonElement>(null);
   const cardPaymentButtonRef = useRef<HTMLButtonElement>(null);
   const splitPaymentButtonRef = useRef<HTMLButtonElement>(null);
+  const lineRowRefs = useRef(new Map<string, HTMLTableRowElement>());
+  const revealLineSkuIdRef = useRef<string | null>(null);
   // Snapshot of the current bill so it can be stashed on unmount (issue: items
   // lost when switching module mid-sale). Kept current on every render.
   const saleStashRef = useRef<{
@@ -570,9 +575,30 @@ export function SalePage() {
   }, [dataVersion]);
 
   useEffect(() => {
-    if (loadingDraft || !warehouseId || itemOpen || focItemOpen || removeScanOpen || adjustScanOpen || adjustQtyOpen) return;
+    if (
+      loadingDraft ||
+      !warehouseId ||
+      itemOpen ||
+      focItemOpen ||
+      removeScanOpen ||
+      adjustScanOpen ||
+      adjustQtyOpen ||
+      priceCheckOpen
+    ) {
+      return;
+    }
     focusScanInput();
-  }, [loadingDraft, warehouseId, itemOpen, focItemOpen, removeScanOpen, adjustScanOpen, adjustQtyOpen, focusScanInput]);
+  }, [
+    loadingDraft,
+    warehouseId,
+    itemOpen,
+    focItemOpen,
+    removeScanOpen,
+    adjustScanOpen,
+    adjustQtyOpen,
+    priceCheckOpen,
+    focusScanInput,
+  ]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1051,6 +1077,25 @@ export function SalePage() {
   }, [lines, routeDraftId]);
 
   useEffect(() => {
+    const skuId = revealLineSkuIdRef.current;
+    const activeIds = new Set(lines.map((line) => line.productSkuId));
+    for (const id of lineRowRefs.current.keys()) {
+      if (!activeIds.has(id)) lineRowRefs.current.delete(id);
+    }
+    if (!skuId) return;
+    revealLineSkuIdRef.current = null;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        lineRowRefs.current.get(skuId)?.scrollIntoView({
+          block: "nearest",
+          inline: "nearest",
+          behavior: "auto",
+        });
+      });
+    });
+  }, [lines]);
+
+  useEffect(() => {
     if (loadingDraft || !openSaleReadyRef.current) return;
     const timer = window.setTimeout(() => {
       void persistOpenSaleRef.current();
@@ -1184,6 +1229,7 @@ export function SalePage() {
           },
         ];
     linesRef.current = nextLines;
+    revealLineSkuIdRef.current = row.id;
     setLines(nextLines);
     focusScanInput();
     return null;
@@ -1336,6 +1382,7 @@ export function SalePage() {
       !removeScanOpen &&
       !adjustScanOpen &&
       !adjustQtyOpen &&
+      !priceCheckOpen &&
       Boolean(warehouseId),
     inputRef: scanInputRef,
     onScan: setScanDraft,
@@ -2193,6 +2240,11 @@ export function SalePage() {
         navigate("/sales/held");
         return;
       }
+      if (event.key === "F11") {
+        event.preventDefault();
+        if (warehouseId) setPriceCheckOpen(true);
+        return;
+      }
       if (event.key === "F7") {
         event.preventDefault();
         if (amountDue > 0) selectPaymentMode("cash");
@@ -2509,6 +2561,15 @@ export function SalePage() {
             </Button>
             <Button
               type="button"
+              className="bg-indigo-600 text-white hover:bg-indigo-700 disabled:bg-zinc-200 disabled:text-zinc-500 disabled:opacity-100"
+              disabled={!warehouseId}
+              onClick={() => setPriceCheckOpen(true)}
+            >
+              <Tag />
+              Price check (F11)
+            </Button>
+            <Button
+              type="button"
               className="bg-zinc-200 text-zinc-800 hover:bg-zinc-300"
               onClick={() => setShowCustomerField((v) => !v)}
             >
@@ -2559,6 +2620,13 @@ export function SalePage() {
                     return (
                     <tr
                       key={line.productSkuId}
+                      ref={(node) => {
+                        if (node) {
+                          lineRowRefs.current.set(line.productSkuId, node);
+                        } else {
+                          lineRowRefs.current.delete(line.productSkuId);
+                        }
+                      }}
                       className="border-border border-t"
                     >
                       <td className="px-3 py-2">
@@ -2992,9 +3060,18 @@ export function SalePage() {
         hints={[
           "Ctrl+B scan",
           KEYBOARD_HINT_SAVE,
-          "F1 add · F2 FOC · F3 remove · F4 adjust qty · F5 hold · F6 held · F7 cash · F8 card · F9 split · F10 post",
+          "F1 add · F2 FOC · F3 remove · F4 adjust qty · F5 hold · F6 held · F11 price check · F7 cash · F8 card · F9 split · F10 post",
           KEYBOARD_HINT_ENTER,
         ]}
+      />
+
+      <PriceCheckDialog
+        open={priceCheckOpen}
+        warehouseId={warehouseId}
+        onClose={() => {
+          setPriceCheckOpen(false);
+          focusScanInput();
+        }}
       />
 
       <ScanBarcodePanel
