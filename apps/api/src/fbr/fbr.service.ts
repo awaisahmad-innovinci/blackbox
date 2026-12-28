@@ -17,8 +17,8 @@ import {
   FBR_REDUCED_RATE_SRO_SCHEDULE_NO,
   FBR_SANDBOX_BUYER_NAME,
   FBR_SANDBOX_BUYER_NTN,
-  FBR_SANDBOX_POST_URL,
   FBR_SANDBOX_REGISTERED_BUYER_NTN,
+  FBR_SANDBOX_POST_URL,
   FBR_STANDARD_SALE_TYPE,
   FBR_THIRD_SCHEDULE_SALE_TYPE,
   FBR_UOM_NUMBERS,
@@ -163,6 +163,15 @@ export class FbrService {
     const lineError = await this.snapshotHsCodes(tenantId, lines);
     if (lineError) {
       await this.markFailed(sale, lineError, tenant.fbrSellerNtn);
+      return this.publishAndLoad(saleId);
+    }
+
+    if (lines.length === 0) {
+      await this.markFailed(
+        sale,
+        "Sale has no items on the server yet — it will be re-sent after the till syncs.",
+        tenant.fbrSellerNtn,
+      );
       return this.publishAndLoad(saleId);
     }
 
@@ -342,7 +351,8 @@ export class FbrService {
           saleType === FBR_THIRD_SCHEDULE_SALE_TYPE ? valueSalesExcludingST : 0,
         salesTaxApplicable,
         salesTaxWithheldAtSource: 0,
-        extraTax: 0,
+        // FBR 0091: extra tax must be empty (not 0) on reduced-rate lines.
+        extraTax: reduced ? "" : 0,
         furtherTax: 0,
         // Reduced-rate goods must name their SRO (FBR error 0077); others send none.
         sroScheduleNo: reduced ? FBR_REDUCED_RATE_SRO_SCHEDULE_NO : "",
