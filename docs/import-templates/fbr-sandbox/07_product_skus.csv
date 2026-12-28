@@ -1,0 +1,4 @@
+product_import_key,sku,barcode,barcode_quantity_multiplier,variant_name,size_value,size_unit,base_unit_abbreviation,purchase_unit_abbreviation,units_per_purchase_unit,cost_price,selling_price,selling_price_per_purchase_unit,gst_percent,hs_code,reorder_level,minimum_stock_level,maximum_stock_level,track_inventory,status,sale_type
+FBRTEST-1,FBRTEST-STD,,1,FBR Test Standard Item,,,Pcs,Pcs,1,80,100,100,18,0804.1020,0,0,0,TRUE,active,Goods at standard rate (default)
+FBRTEST-2,FBRTEST-3RD,,1,FBR Test 3rd Schedule Item,,,Pcs,Pcs,1,80,100,100,18,1704.9090,0,0,0,TRUE,active,3rd Schedule Goods
+FBRTEST-3,FBRTEST-RED,,1,FBR Test Reduced Rate Item,,,Pcs,Pcs,1,80,100,100,1,0101.2100,0,0,0,TRUE,active,Goods at Reduced Rate
