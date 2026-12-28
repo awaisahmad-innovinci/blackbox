@@ -52,6 +52,8 @@ export const salesApi = {
     return apiFetch<SaleDetail>(`/sales/${id}/fbr`, {
       method: "POST",
       body: JSON.stringify(sale ? { sale } : {}),
+      // Slip waits on this; past 10 s the bill stays pending and flushPendingFbrSales resends it.
+      timeoutMs: 15_000,
     });
   },
 };
