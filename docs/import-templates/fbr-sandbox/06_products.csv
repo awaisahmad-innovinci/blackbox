@@ -1,0 +1,4 @@
+import_key,name,brand_name,category_name,product_type,description,status
+FBRTEST-1,FBR TEST STANDARD,SHAHQAM,DATES,STOCK_ITEM,FBR sandbox test item (SN001 / SN002),active
+FBRTEST-2,FBR TEST 3RD SCHEDULE,SHAHQAM,DATES,STOCK_ITEM,FBR sandbox test item (SN008),active
+FBRTEST-3,FBR TEST REDUCED RATE,SHAHQAM,DATES,STOCK_ITEM,FBR sandbox test item (SN028),active

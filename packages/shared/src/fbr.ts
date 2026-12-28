@@ -42,9 +42,12 @@ export const DEFAULT_FBR_SCENARIO_ID = "SN026";
 export const FBR_STANDARD_SALE_TYPE = "Goods at standard rate (default)";
 export const FBR_THIRD_SCHEDULE_SALE_TYPE = "3rd Schedule Goods";
 
+export const FBR_REDUCED_RATE_SALE_TYPE = "Goods at Reduced Rate";
+
 export const FBR_SALE_TYPES = [
   FBR_STANDARD_SALE_TYPE,
   FBR_THIRD_SCHEDULE_SALE_TYPE,
+  FBR_REDUCED_RATE_SALE_TYPE,
 ] as const;
 
 export type FbrSaleType = (typeof FBR_SALE_TYPES)[number];
@@ -89,3 +92,28 @@ export function hsCodeError(value: string, required: boolean): string | null {
   }
   return null;
 }
+
+/**
+ * Sandbox test scenario (stored in tenants.fbr_scenario_id). SN026 = auto by sale type:
+ * standard -> SN026, 3rd Schedule -> SN027, reduced rate -> SN028. The others force that scenario.
+ */
+export const FBR_SANDBOX_SCENARIOS = [
+  { id: "SN026", label: "Auto – retail (SN026 / SN027 / SN028 by sale type)" },
+  { id: "SN001", label: "SN001 – Standard rate to registered buyer" },
+  { id: "SN002", label: "SN002 – Standard rate to unregistered buyer" },
+  { id: "SN008", label: "SN008 – Sale of 3rd Schedule goods" },
+] as const;
+
+/** Forced sandbox scenarios and the one sale type every item on the bill must have. */
+export const FBR_FORCED_SCENARIO_SALE_TYPE: Record<string, string> = {
+  SN001: FBR_STANDARD_SALE_TYPE,
+  SN002: FBR_STANDARD_SALE_TYPE,
+  SN008: FBR_THIRD_SCHEDULE_SALE_TYPE,
+};
+
+/** SN001 buyer (FBR sample buyer). ponytail: constant, no DB column; change here if FBR rejects it. */
+export const FBR_SANDBOX_REGISTERED_BUYER_NTN = FBR_SANDBOX_BUYER_NTN;
+
+/** Reduced-rate lines need an SRO (FBR error 0077). ponytail: one value for all reduced items; per-SKU fields if production sells them. */
+export const FBR_REDUCED_RATE_SRO_SCHEDULE_NO = "EIGHTH SCHEDULE Table 1";
+export const FBR_REDUCED_RATE_SRO_ITEM_SERIAL_NO = "82";

@@ -10,10 +10,15 @@ import { InjectRepository } from "@nestjs/typeorm";
 import {
   DEFAULT_FBR_SCENARIO_ID,
   DEFAULT_SALE_CUSTOMER_NAME,
+  FBR_FORCED_SCENARIO_SALE_TYPE,
   FBR_PRODUCTION_POST_URL,
+  FBR_REDUCED_RATE_SALE_TYPE,
+  FBR_REDUCED_RATE_SRO_ITEM_SERIAL_NO,
+  FBR_REDUCED_RATE_SRO_SCHEDULE_NO,
   FBR_SANDBOX_BUYER_NAME,
   FBR_SANDBOX_BUYER_NTN,
   FBR_SANDBOX_POST_URL,
+  FBR_SANDBOX_REGISTERED_BUYER_NTN,
   FBR_STANDARD_SALE_TYPE,
   FBR_THIRD_SCHEDULE_SALE_TYPE,
   FBR_UOM_NUMBERS,
@@ -70,10 +75,15 @@ const FBR_HS_UOM_URL = "https://gw.fbr.gov.pk/pdi/v2/HS_UOM";
 const SANDBOX_SCENARIO_BY_SALE_TYPE: Record<string, string> = {
   [FBR_STANDARD_SALE_TYPE]: "SN026",
   [FBR_THIRD_SCHEDULE_SALE_TYPE]: "SN027",
+  [FBR_REDUCED_RATE_SALE_TYPE]: "SN028",
 };
 
-/** Any standard item -> its scenario; otherwise the one scenario all items share; else the Settings fallback. */
+/**
+ * Settings scenario SN001 / SN002 / SN008 forces that scenario (sandbox certification tests).
+ * Otherwise: any standard item -> its scenario; else the one scenario all items share; else the Settings value.
+ */
 function sandboxScenario(saleTypes: string[], fallback: string): string {
+  if (FBR_FORCED_SCENARIO_SALE_TYPE[fallback]) return fallback;
   if (saleTypes.includes(FBR_STANDARD_SALE_TYPE)) {
     return SANDBOX_SCENARIO_BY_SALE_TYPE[FBR_STANDARD_SALE_TYPE] ?? fallback;
   }
@@ -156,6 +166,12 @@ export class FbrService {
       return this.publishAndLoad(saleId);
     }
 
+    const scenarioError = this.forcedScenarioError(tenant, lines);
+    if (scenarioError) {
+      await this.markFailed(sale, scenarioError, tenant.fbrSellerNtn);
+      return this.publishAndLoad(saleId);
+    }
+
     const uoms = await this.unitsFor(lines, tenant.fbrToken!.trim());
     const payload = this.buildPayload(sale, lines, tenant, uoms);
     const url =
@@ -208,6 +224,20 @@ export class FbrService {
       return "Seller address is required before an FBR invoice can be issued.";
     }
     return null;
+  }
+
+  /** A forced sandbox test scenario only fits bills whose items all have its sale type. */
+  private forcedScenarioError(tenant: Tenant, lines: SaleLine[]): string | null {
+    if (tenant.fbrEnvironment === "production") return null;
+    const scenario = tenant.fbrScenarioId?.trim() ?? "";
+    const required = FBR_FORCED_SCENARIO_SALE_TYPE[scenario];
+    if (!required) return null;
+    const wrong = lines.some(
+      (line) => (line.productSku?.saleType?.trim() || FBR_STANDARD_SALE_TYPE) !== required,
+    );
+    return wrong
+      ? `${scenario} test: the bill must have only "${required}" items. Change the sandbox scenario in Settings or the items.`
+      : null;
   }
 
   private async snapshotHsCodes(
@@ -288,6 +318,7 @@ export class FbrService {
       const salesTaxApplicable = money(valueSalesExcludingST * (ratePercent / 100));
       const saleType =
         line.productSku?.saleType?.trim() || FBR_STANDARD_SALE_TYPE;
+      const reduced = saleType === FBR_REDUCED_RATE_SALE_TYPE;
       const hsCode = normalizeHsCode(line.hsCode) ?? line.hsCode;
       const paidQty = Number(line.quantity ?? 0);
       const focQty = Number(line.focQuantity ?? 0);
@@ -313,13 +344,22 @@ export class FbrService {
         salesTaxWithheldAtSource: 0,
         extraTax: 0,
         furtherTax: 0,
-        sroScheduleNo: "",
+        // Reduced-rate goods must name their SRO (FBR error 0077); others send none.
+        sroScheduleNo: reduced ? FBR_REDUCED_RATE_SRO_SCHEDULE_NO : "",
         fedPayable: 0,
         discount: 0,
         saleType,
-        sroItemSerialNo: "",
+        sroItemSerialNo: reduced ? FBR_REDUCED_RATE_SRO_ITEM_SERIAL_NO : "",
       };
     });
+
+    const scenarioId = sandbox
+      ? sandboxScenario(
+          items.map((i) => i.saleType),
+          tenant.fbrScenarioId?.trim() || DEFAULT_FBR_SCENARIO_ID,
+        )
+      : null;
+    const registeredBuyer = scenarioId === "SN001";
 
     return {
       invoiceType: "Sale Invoice",
@@ -328,20 +368,14 @@ export class FbrService {
       sellerBusinessName: tenant.name,
       sellerProvince,
       sellerAddress,
-      buyerNTNCNIC: sandbox ? FBR_SANDBOX_BUYER_NTN : "",
+      buyerNTNCNIC: !sandbox ? "" : registeredBuyer ? FBR_SANDBOX_REGISTERED_BUYER_NTN : FBR_SANDBOX_BUYER_NTN,
       buyerBusinessName: sandbox ? FBR_SANDBOX_BUYER_NAME : customerName,
       buyerProvince: sellerProvince,
       buyerAddress: sellerAddress,
-      buyerRegistrationType: "Unregistered",
+      // SN001 is the only scenario sold to a registered buyer; everything else (and production) is a walk-in customer.
+      buyerRegistrationType: registeredBuyer ? "Registered" : "Unregistered",
       invoiceRefNo: "",
-      ...(sandbox
-        ? {
-            scenarioId: sandboxScenario(
-              items.map((i) => i.saleType),
-              tenant.fbrScenarioId?.trim() || DEFAULT_FBR_SCENARIO_ID,
-            ),
-          }
-        : {}),
+      ...(scenarioId ? { scenarioId } : {}),
       items,
     };
   }
