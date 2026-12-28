@@ -484,12 +484,12 @@ export function TillPage() {
                   > */}
                     {/* {openingDrawer ? "Opening…" : "Open drawer"}
                   </Button> */}
-                  {/* <Button
+                  <Button
                     variant="outline"
                     onClick={() => setPrinterSettingsOpen(true)}
                   >
                     Printer settings
-                  </Button> */}
+                  </Button>
                   {/* <Button
                     variant="outline"
                     onClick={() => setCardTerminalSettingsOpen(true)}
@@ -504,7 +504,16 @@ export function TillPage() {
                 </Button>
               ) : null}
             </>
-          ) : null}
+          ) : (
+            // Cashiers: low-key, only for special cases (new printer, drawer not opening).
+            <Button
+              variant="ghost"
+              className="text-muted-foreground opacity-60 hover:opacity-100"
+              onClick={() => setPrinterSettingsOpen(true)}
+            >
+              Printer settings
+            </Button>
+          )}
           <Button variant="outline" onClick={() => navigate("/sales/new")}>
             Back to sale
           </Button>

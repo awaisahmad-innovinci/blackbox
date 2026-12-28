@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { SaleDetail } from "@blackbox/shared";
+import { notify } from "@blackbox/ui/notify";
 import { openDrawerAfterReceiptPrint } from "@renderer/components/print-button";
 import { PrintDocument } from "@renderer/components/print-document";
 import { loadSale, loadSaleReturnCreditForSale } from "@renderer/lib/local-db/entity-source";
@@ -59,6 +60,10 @@ export function PostedSaleAutoPrint({
     void printDocument({ silent: true })
       .then((ok) => {
         if (ok) void openDrawerAfterReceiptPrint();
+        else
+          notify.error(
+            "Slip did not print. Make sure the receipt printer is installed on this computer and set as the default printer, then reprint from Sales.",
+          );
       })
       .finally(() => {
         if (mounted.current) onDone(); // don't pull the cashier back if they left the sale screen

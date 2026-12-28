@@ -24,6 +24,8 @@ import {
   deleteDevice,
   listDevices,
   restoreDevice,
+  resyncAllDevices,
+  resyncDevice,
   trustDevice,
   type DeviceDto,
 } from "@/lib/admin-api";
@@ -118,6 +120,25 @@ export default function DevicesPage() {
     }
   }
 
+  async function onResync(device: DeviceDto | null) {
+    setBusy(true);
+    setSuccess(null);
+    setFormError(null);
+    try {
+      if (device) {
+        await resyncDevice(device.id);
+        setSuccess(`${device.name} will download a fresh copy from the cloud within a minute.`);
+      } else {
+        const { count } = await resyncAllDevices();
+        setSuccess(`${count} device(s) will download a fresh copy from the cloud within a minute.`);
+      }
+    } catch (err) {
+      setFormError(toUserFacingError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <RequirePermission permissions={["devices.read"]}>
       <div className="bb-page">
@@ -139,6 +160,17 @@ export default function DevicesPage() {
             <option value="all">All devices</option>
             <option value="deleted">Deleted</option>
           </select>
+          {canManage && !showDeleted ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-9"
+              disabled={busy}
+              onClick={() => void onResync(null)}
+            >
+              Force sync all
+            </Button>
+          ) : null}
         </div>
 
         {loading ? <TableSkeleton /> : null}
@@ -217,6 +249,19 @@ export default function DevicesPage() {
                             onClick={() => setTrustTarget(d)}
                           >
                             Trust again
+                          </Button>
+                        ) : null}
+                        {canManage &&
+                        !d.deletedAt &&
+                        d.status === "trusted" &&
+                        d.fingerprint !== "cloud-hub" ? (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            disabled={busy}
+                            onClick={() => void onResync(d)}
+                          >
+                            Force sync
                           </Button>
                         ) : null}
                         {canManage && !d.deletedAt && d.fingerprint !== "cloud-hub" ? (

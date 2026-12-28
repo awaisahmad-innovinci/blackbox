@@ -47,6 +47,21 @@ export class DevicesController {
     );
   }
 
+  @Post("resync-all")
+  @RequirePermissions("devices.manage")
+  resyncAll(@CurrentUser() user: TenantContext) {
+    return this.devicesService.forceResyncAll(user.tenantId);
+  }
+
+  @Post(":id/resync")
+  @RequirePermissions("devices.manage")
+  resync(
+    @CurrentUser() user: TenantContext,
+    @Param("id", ParseUUIDPipe) id: string,
+  ) {
+    return this.devicesService.forceResync(user.tenantId, id);
+  }
+
   @Post("register")
   @RequirePermissions("desktop.access")
   register(
