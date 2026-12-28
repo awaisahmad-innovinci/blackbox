@@ -1477,14 +1477,33 @@ export function SalePage() {
     event: ReactKeyboardEvent<HTMLInputElement>,
   ): void {
     replaceLeadingZeroOnKeyDown(event);
+    if (onPaymentEnterOrEscape(event)) return;
     if (event.key !== "Tab" || !event.shiftKey) return;
     event.preventDefault();
     focusPaymentModeButton(paymentMode);
   }
 
+  /** Enter posts (same as F10), Esc goes back to scanning. */
+  function onPaymentEnterOrEscape(
+    event: ReactKeyboardEvent<HTMLInputElement>,
+  ): boolean {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      if (!saving && canPost) void onConfirm();
+      return true;
+    }
+    if (event.key === "Escape") {
+      event.preventDefault();
+      focusScanInput();
+      return true;
+    }
+    return false;
+  }
+
   function onSplitCashAmountKeyDown(
     event: ReactKeyboardEvent<HTMLInputElement>,
   ): void {
+    if (onPaymentEnterOrEscape(event)) return;
     if (event.key !== "Tab" || !event.shiftKey) return;
     event.preventDefault();
     focusPaymentModeButton("split");
@@ -2479,7 +2498,9 @@ export function SalePage() {
               id="saleScanInput"
               {...barcodeScanInputProps()}
               autoComplete="off"
-              disabled={!warehouseId || scanBusy || tillBlocked}
+              // readOnly (not disabled) while looking up: a disabled field drops focus after each scan.
+              disabled={!warehouseId || tillBlocked}
+              readOnly={scanBusy}
               placeholder={
                 tillBlocked
                   ? "Open your till first"
@@ -2493,6 +2514,11 @@ export function SalePage() {
                 if (event.key !== "Enter") return;
                 event.preventDefault();
                 event.stopPropagation();
+                // Old-POS flow: Enter on an empty field moves on to payment.
+                if (!scanDraft.trim() && !scanBusy && lines.length > 0 && amountDue > 0) {
+                  focusPaymentAmountField(paymentMode);
+                  return;
+                }
                 handleScanFieldEnter();
               }}
               className="h-11 pl-10 text-base"
@@ -3060,7 +3086,7 @@ export function SalePage() {
         hints={[
           "Ctrl+B scan",
           KEYBOARD_HINT_SAVE,
-          "F1 add · F2 FOC · F3 remove · F4 adjust qty · F5 hold · F6 held · F11 price check · F7 cash · F8 card · F9 split · F10 post",
+          "F1 add · F2 FOC · F3 remove · F4 adjust qty · F5 hold · F6 held · F11 price check · F7 cash · F8 card · F9 split · F10 post · Enter: scan → pay → post",
           KEYBOARD_HINT_ENTER,
         ]}
       />

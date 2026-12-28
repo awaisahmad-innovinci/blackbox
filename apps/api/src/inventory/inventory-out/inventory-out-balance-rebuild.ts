@@ -178,16 +178,15 @@ export async function rebuildInventoryOutBalanceFromDocuments(
 
   await manager.delete(InventoryOutItem, { tenantId });
 
-  for (const row of net.values()) {
-    if (!(row.qty > 0)) continue;
-    await manager.save(
-      manager.create(InventoryOutItem, {
-        tenantId,
-        warehouseId: row.warehouseId,
-        productSkuId: row.productSkuId,
-        quantity: String(round4(row.qty)),
-        unitCost: String(round4(row.unitCost)),
-      }),
-    );
-  }
+  // One INSERT for all rows: a per-row save was ~1 DB round trip per SKU on every sale.
+  const rows = [...net.values()]
+    .filter((row) => row.qty > 0)
+    .map((row) => ({
+      tenantId,
+      warehouseId: row.warehouseId,
+      productSkuId: row.productSkuId,
+      quantity: String(round4(row.qty)),
+      unitCost: String(round4(row.unitCost)),
+    }));
+  if (rows.length > 0) await manager.insert(InventoryOutItem, rows);
 }

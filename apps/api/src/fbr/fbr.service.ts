@@ -118,6 +118,7 @@ export class FbrService {
     saleId: string,
     incoming?: Record<string, unknown>,
   ): Promise<SaleDetail> {
+    const startedAt = Date.now();
     const tenantId = getRequestTenant()?.tenantId;
     if (!tenantId) {
       throw new BadRequestException("Tenant is required");
@@ -194,7 +195,7 @@ export class FbrService {
         payload,
       );
       this.logger.log(
-        `FBR invoice ok: sale ${sale.saleNumber} -> ${invoiceNumber}`,
+        `FBR invoice ok: sale ${sale.saleNumber} -> ${invoiceNumber} (${Date.now() - startedAt} ms)`,
       );
       await this.saveSale(sale, {
         fbrInvoiceNumber: invoiceNumber,
@@ -210,7 +211,7 @@ export class FbrService {
           : "FBR rejected the invoice";
       // Railway logs: what we sent (no token) and why FBR refused it.
       this.logger.error(
-        `FBR invoice failed: sale ${sale.saleNumber} (${url}): ${message}\n` +
+        `FBR invoice failed: sale ${sale.saleNumber} (${url}, ${Date.now() - startedAt} ms): ${message}\n` +
           `scenario: ${String(payload.scenarioId ?? "none (production)")}, items sent: ${JSON.stringify(payload.items)}`,
       );
       await this.markFailed(sale, clip(message), tenant.fbrSellerNtn);
