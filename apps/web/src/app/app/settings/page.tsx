@@ -16,7 +16,7 @@ import {
   FormSuccess,
   SectionCard,
 } from "@/components/section-card";
-import { FBR_PROVINCES } from "@blackbox/shared";
+import { FBR_PROVINCES, FBR_SANDBOX_SCENARIOS } from "@blackbox/shared";
 import {
   getCurrentTenant,
   updateCurrentTenant,
@@ -308,20 +308,32 @@ export default function SettingsPage() {
                         <option value="production">Production</option>
                       </select>
                     </div>
+                    {fbrEnvironment === "sandbox" ? (
                     <div className="space-y-2">
-                      <Label htmlFor="fbrScenarioId">Sandbox scenario (fallback)</Label>
-                      <Input
+                      <Label htmlFor="fbrScenarioId">Sandbox test scenario</Label>
+                      <select
                         id="fbrScenarioId"
+                        className="border-input bg-background h-9 w-full rounded-md border px-3 text-sm"
                         value={fbrScenarioId}
-                        placeholder="SN026"
                         onChange={(event) => setFbrScenarioId(event.target.value)}
-                      />
+                      >
+                        {FBR_SANDBOX_SCENARIOS.map((scenario) => (
+                          <option key={scenario.id} value={scenario.id}>
+                            {scenario.label}
+                          </option>
+                        ))}
+                        {FBR_SANDBOX_SCENARIOS.some((s) => s.id === fbrScenarioId) ? null : (
+                          <option value={fbrScenarioId}>{fbrScenarioId}</option>
+                        )}
+                      </select>
                       <p className="text-muted-foreground text-xs">
-                        Picked automatically from sale types: standard → SN026, 3rd
-                        Schedule → SN027. Used only for other sale types. Production
+                        Auto: standard items → SN026, 3rd Schedule → SN027, reduced rate →
+                        SN028. SN001 / SN002: sell only standard items. SN008: sell only 3rd
+                        Schedule items. Set back to Auto when testing is done. Production
                         ignores this.
                       </p>
                     </div>
+                    ) : null}
                     <div className="space-y-2">
                       <Label htmlFor="fbrSellerNtn">Seller NTN</Label>
                       <Input
