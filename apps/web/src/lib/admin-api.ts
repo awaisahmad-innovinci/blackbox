@@ -307,6 +307,14 @@ export function deleteDevice(id: string) {
   return apiJson<DeviceDto>(`/devices/${id}/delete`, "POST");
 }
 
+export function resyncDevice(id: string) {
+  return apiJson<DeviceDto>(`/devices/${id}/resync`, "POST");
+}
+
+export function resyncAllDevices() {
+  return apiJson<{ count: number }>(`/devices/resync-all`, "POST");
+}
+
 export function restoreDevice(id: string) {
   return apiJson<DeviceDto>(`/devices/${id}/restore`, "POST");
 }

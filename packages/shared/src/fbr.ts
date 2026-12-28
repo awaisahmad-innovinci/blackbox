@@ -111,8 +111,8 @@ export const FBR_FORCED_SCENARIO_SALE_TYPE: Record<string, string> = {
   SN008: FBR_THIRD_SCHEDULE_SALE_TYPE,
 };
 
-/** SN001 buyer (FBR sample buyer). ponytail: constant, no DB column; change here if FBR rejects it. */
-export const FBR_SANDBOX_REGISTERED_BUYER_NTN = FBR_SANDBOX_BUYER_NTN;
+/** SN001 buyer: a real sales-tax registered NTN (not ours: FBR 0058 bans self invoicing). Checked Registered + Active via Get_Reg_Type / statl. ponytail: constant, sandbox only. */
+export const FBR_SANDBOX_REGISTERED_BUYER_NTN = "4357664";
 
 /** Reduced-rate lines need an SRO (FBR error 0077). ponytail: one value for all reduced items; per-SKU fields if production sells them. */
 export const FBR_REDUCED_RATE_SRO_SCHEDULE_NO = "EIGHTH SCHEDULE Table 1";

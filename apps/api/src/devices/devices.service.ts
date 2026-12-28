@@ -177,6 +177,37 @@ export class DevicesService {
     return toDeviceResponse(device);
   }
 
+  /**
+   * Makes a till re-download everything from the cloud on its next sync tick
+   * (~1 min). Non-destructive: the desktop upserts and keeps its outbox.
+   */
+  async forceResync(tenantId: string, deviceId: string): Promise<DeviceResponse> {
+    const device = await this.findTenantDevice(tenantId, deviceId);
+    if (
+      device.deletedAt ||
+      device.status !== "trusted" ||
+      device.fingerprint === "cloud-hub"
+    ) {
+      throw new BadRequestException("Only trusted desktop devices can be synced");
+    }
+    device.needsFullResync = true;
+    await this.devices.save(device);
+    return toDeviceResponse(device);
+  }
+
+  async forceResyncAll(tenantId: string): Promise<{ count: number }> {
+    const result = await this.devices.update(
+      {
+        tenantId,
+        status: "trusted",
+        deletedAt: IsNull(),
+        fingerprint: Not("cloud-hub"),
+      },
+      { needsFullResync: true },
+    );
+    return { count: result.affected ?? 0 };
+  }
+
   async restore(tenantId: string, deviceId: string): Promise<DeviceResponse> {
     const device = await this.findTenantDevice(tenantId, deviceId);
     device.deletedAt = null;
