@@ -71,64 +71,49 @@ export function saleReceiptProductLabel(
   });
 }
 
-function round4(value: number): number {
-  return Math.round(value * 10000) / 10000;
-}
-
+/** Old-POS style item table: name row, then Qty | Rate | Dis.% | S-Tax | Total. */
 export function ThermalSaleLineItems({ items }: { items: SaleLineRow[] }) {
+  const cols = "grid grid-cols-[1fr_1.4fr_1fr_1.2fr_1.3fr] gap-x-1";
   return (
-    <div className="text-left text-[11px]">
-      <div className="flex items-end justify-between gap-2 text-[10px] font-bold">
-        <span>ITEM / QTY x PRICE</span>
-        <span className="flex shrink-0 gap-2">
-          <span className="w-12 text-right">GST</span>
-          <span className="w-14 text-right">TOTAL</span>
-        </span>
+    <div className="mt-1 rounded border border-black px-1 py-0.5 text-left text-[12px]">
+      <div className={`${cols} border-b border-black pb-0.5 text-[12px] font-bold`}>
+        <span>Qty</span>
+        <span className="text-right">Rate</span>
+        <span className="text-right">Dis.%</span>
+        <span className="text-right">S-Tax</span>
+        <span className="text-right">Total</span>
       </div>
-      <ThermalRule />
-      <div className="space-y-1">
-        {items.map((item) => {
-          const { exGst, gstAmount } = splitInclusiveGst(
-            item.lineTotal,
-            item.gstPercent ?? 0,
-          );
-          const exGstUnit =
-            item.quantity > 0 ? round4(exGst / item.quantity) : exGst;
-          const discount = item.discountPercent ?? 0;
-          const foc = item.focQuantity ?? 0;
-          const extras = [
-            discount > 0 ? `Disc ${formatDiscountPercent(discount)}%` : null,
-            foc > 0 ? `FOC ${formatFocQuantity(foc)}` : null,
-          ]
-            .filter(Boolean)
-            .join(" ");
-
-          return (
-            <div key={item.id}>
-              <p className="font-bold break-normal">
-                {saleReceiptProductLabel(
-                  item.productName,
-                  item.variantName,
-                  item.sizeValue,
-                  item.sizeUnit,
-                )}
-              </p>
-              <div className="flex items-start justify-between gap-2">
-                <span className="min-w-0 break-normal">
-                  {item.quantity} x {formatMoney(exGstUnit)}
-                  {extras ? ` ${extras}` : ""}
-                </span>
-                <span className="flex shrink-0 gap-2 tabular-nums whitespace-nowrap">
-                  <span className="w-12 text-right">{formatMoney(gstAmount)}</span>
-                  <span className="w-14 text-right">
-                    {formatMoney(item.lineTotal)}
-                  </span>
-                </span>
-              </div>
+      {items.map((item) => {
+        const { gstAmount } = splitInclusiveGst(
+          item.lineTotal,
+          item.gstPercent ?? 0,
+        );
+        const foc = item.focQuantity ?? 0;
+        return (
+          <div key={item.id} className="pt-0.5">
+            <p className="font-bold uppercase break-normal">
+              {saleReceiptProductLabel(
+                item.productName,
+                item.variantName,
+                item.sizeValue,
+                item.sizeUnit,
+              )}
+            </p>
+            <div className={`${cols} tabular-nums`}>
+              <span>
+                {item.quantity}
+                {foc > 0 ? `+${formatFocQuantity(foc)}` : ""}
+              </span>
+              <span className="text-right">{formatMoney(item.unitPrice)}</span>
+              <span className="text-right">
+                {formatDiscountPercent(item.discountPercent ?? 0)}%
+              </span>
+              <span className="text-right">{formatMoney(gstAmount)}</span>
+              <span className="text-right">{formatMoney(item.lineTotal)}</span>
             </div>
-          );
-        })}
-      </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -164,12 +149,12 @@ export function ThermalReceiptHeader({
         </p>
       ) : null}
       {businessAddress ? (
-        <p className="text-xs font-semibold leading-snug whitespace-pre-wrap">
+        <p className="text-[13px] font-bold leading-snug whitespace-pre-wrap">
           {businessAddress}
         </p>
       ) : null}
       {contact ? (
-        <p className="text-xs font-semibold leading-snug">{contact}</p>
+        <p className="text-[13px] font-bold leading-snug">{contact}</p>
       ) : null}
     </header>
   );

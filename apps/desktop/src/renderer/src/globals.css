@@ -331,11 +331,11 @@ html {
     font-size: 11px !important;
     font-weight: 600 !important;
     line-height: 1.35 !important;
-    /* 60mm block offset 3mm from printable left edge to center evenly on the physical paper roll. */
-    width: 60mm !important;
-    max-width: 60mm !important;
-    margin: 0 auto 0 3mm !important;
-    padding: 1mm 2mm 8mm 2mm !important;
+    /* 70mm block on the 72mm printable width of the 80mm roll (old 60mm left wide blank borders). */
+    width: 70mm !important;
+    max-width: 70mm !important;
+    margin: 0 auto 0 1mm !important;
+    padding: 1mm 1mm 8mm 1mm !important;
     word-break: normal !important;
     overflow-wrap: break-word !important;
     -webkit-print-color-adjust: exact;
@@ -354,13 +354,19 @@ html {
     page-break-inside: avoid;
   }
 
-  [data-thermal-receipt] p,
-  [data-thermal-receipt] span,
-  [data-thermal-receipt] div {
+  /* Return slips: one print size. The sale slip keeps its own sizes (old POS layout). */
+  [data-thermal-receipt]:not([data-sale-receipt]) p,
+  [data-thermal-receipt]:not([data-sale-receipt]) span,
+  [data-thermal-receipt]:not([data-sale-receipt]) div {
     font-size: 11px !important;
   }
 
-  [data-thermal-receipt] header p:first-of-type {
+  /* White-on-black FBR POS badge: keep the text white. */
+  [data-thermal-receipt] .text-white {
+    color: #fff !important;
+  }
+
+  [data-thermal-receipt]:not([data-sale-receipt]) header p:first-of-type {
     font-size: 15px !important;
     font-weight: 700 !important;
     line-height: 1.2 !important;
@@ -397,10 +403,12 @@ html {
     height: 16mm !important;
   }
 
+  /* Blank feed + dashed tear line between slips. The line is ink, so the Epson "Paper Reduction: Bottom" option cannot trim the gap. */
   [data-thermal-receipt] .thermal-receipt-feed {
     display: block !important;
-    height: 12mm !important;
-    min-height: 12mm !important;
+    height: 25mm !important;
+    min-height: 25mm !important;
+    border-bottom: 1px dashed #000 !important;
     visibility: visible !important;
   }
 }

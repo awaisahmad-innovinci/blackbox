@@ -3,7 +3,6 @@ import QRCode from "qrcode";
 import type { SaleDetail, SalePaymentMethod } from "@blackbox/shared";
 import {
   THERMAL_RECEIPT_CLASS,
-  ThermalMetaRow,
   ThermalReceiptBarcode,
   ThermalReceiptHeader,
   ThermalRule,
@@ -19,8 +18,8 @@ function FbrInvoiceQr({ value }: { value: string }) {
     let cancelled = false;
     void QRCode.toDataURL(value, {
       errorCorrectionLevel: "M",
-      margin: 1,
-      width: 160,
+      margin: 0,
+      width: 300,
     })
       .then((url) => {
         if (!cancelled) setSrc(url);
@@ -37,7 +36,7 @@ function FbrInvoiceQr({ value }: { value: string }) {
     <img
       src={src}
       alt="FBR invoice QR"
-      className="h-[16mm] w-[16mm]"
+      className="h-[25mm] w-[25mm] [image-rendering:pixelated]"
     />
   );
 }
@@ -75,17 +74,10 @@ export function SaleThermalReceipt({
   returnCredit?: SaleReturnCreditReceipt;
   fbrEnabled?: boolean;
 }) {
-  const totalItems = detail.items.length;
-  const totalQty = detail.items.reduce((sum, item) => sum + item.quantity, 0);
-  const totalFoc = detail.items.reduce(
-    (sum, item) => sum + (item.focQuantity ?? 0),
-    0,
-  );
   const totalQtyInclFoc = detail.items.reduce(
     (sum, item) => sum + item.quantity + (item.focQuantity ?? 0),
     0,
   );
-  const hasFoc = totalFoc > 0;
   const { date, time } = formatReceiptDateTime(detail.postedAt);
   const creditAmount = returnCredit?.amount ?? 0;
   const netAmount = round4(Math.max(0, detail.total - creditAmount));
@@ -97,6 +89,29 @@ export function SaleThermalReceipt({
   const cashChange = hasCashOverpay
     ? round4(detail.cashTendered! - amountDue)
     : 0;
+  const grossTotal = round4(
+    detail.items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0),
+  );
+  const discountTotal = round4(
+    Math.max(
+      0,
+      grossTotal - detail.items.reduce((sum, item) => sum + item.lineTotal, 0),
+    ),
+  );
+  const focValue = round4(
+    detail.items.reduce(
+      (sum, item) => sum + item.unitPrice * (item.focQuantity ?? 0),
+      0,
+    ),
+  );
+  const youSaved = round4(discountTotal + focValue);
+  // ponytail: FBR charges = whatever the total holds beyond goods + tax (0 on DI; Rs 1 once IMS adds it).
+  const fbrCharges = Math.max(
+    0,
+    Math.round(
+      detail.total - detail.subtotal - detail.gstAmount - detail.salesTaxAmount,
+    ),
+  );
   const showFbrNumber = Boolean(detail.fbrInvoiceNumber);
   const showFbrError =
     fbrEnabled &&
@@ -105,7 +120,7 @@ export function SaleThermalReceipt({
     Boolean(detail.fbrError);
 
   return (
-    <article data-thermal-receipt className={THERMAL_RECEIPT_CLASS}>
+    <article data-thermal-receipt data-sale-receipt className={THERMAL_RECEIPT_CLASS}>
       <ThermalReceiptHeader
         businessName={businessName}
         businessAddress={businessAddress}
@@ -113,116 +128,137 @@ export function SaleThermalReceipt({
         ntn={detail.fbrSellerNtn}
       />
 
-      <ThermalRule />
-
-      <p className="text-center text-sm font-bold tracking-wide">SALES INVOICE</p>
-
-      <section className="space-y-0.5 text-left">
-        <ThermalMetaRow label="Bill #" value={detail.saleNumber} />
-        <ThermalMetaRow label="Date" value={date} />
-        <ThermalMetaRow label="Time" value={time} />
-        <ThermalMetaRow label="Cashier" value={cashierName} />
-        <ThermalMetaRow label="Customer" value={detail.customerName} />
-        {detail.status === "VOID" ? (
-          <p className="pt-0.5 text-center text-sm font-bold">*** VOID ***</p>
-        ) : null}
+      <section className="mt-1 grid grid-cols-[1fr_1.15fr] overflow-hidden rounded border border-black text-left text-[13px]">
+        <div className="border-r border-black px-1 py-0.5">
+          <p className="font-bold">Bill #</p>
+          <p className="whitespace-nowrap">{detail.saleNumber}</p>
+        </div>
+        <div className="px-1 py-0.5 leading-tight">
+          <p>
+            <span className="font-bold">Date </span>
+            {date}
+          </p>
+          <p>
+            <span className="font-bold">At </span>
+            {time}
+          </p>
+        </div>
       </section>
+      <section className="mt-1 rounded border border-black px-1 py-0.5 text-left text-[13px]">
+        <p>
+          <span className="inline-block w-[22mm] font-bold">KPO :</span>
+          {cashierName}
+        </p>
+        <p>
+          <span className="inline-block w-[22mm] font-bold">Customer :</span>
+          {detail.customerName}
+        </p>
+      </section>
+      {detail.status === "VOID" ? (
+        <p className="pt-0.5 text-center text-sm font-bold">*** VOID ***</p>
+      ) : null}
 
       <ThermalReceiptBarcode value={detail.saleNumber} />
 
-      <ThermalRule />
-
       <ThermalSaleLineItems items={detail.items} />
 
-      <ThermalRule />
-
-      <section className="space-y-0.5">
-        <ThermalTotalsRow label="Total items" value={totalItems} />
-        <ThermalTotalsRow label="Total qty" value={totalQty} />
-        {hasFoc ? (
-          <>
-            <ThermalTotalsRow label="Total FOC" value={totalFoc} />
-            <ThermalTotalsRow label="Qty incl. FOC" value={totalQtyInclFoc} />
-          </>
-        ) : null}
-        <ThermalTotalsRow
-          label="Subtotal"
-          value={formatMoney(detail.subtotal)}
-        />
-        {detail.gstAmount > 0 ? (
-          <ThermalTotalsRow label="GST" value={formatMoney(detail.gstAmount)} />
-        ) : null}
-        {detail.salesTaxAmount > 0 ? (
-          <ThermalTotalsRow
-            label={`Sales tax (${detail.salesTaxRate}%)`}
-            value={formatMoney(detail.salesTaxAmount)}
-          />
-        ) : null}
-        <ThermalRule />
-        <ThermalTotalsRow
-          label="BILL TOTAL"
-          value={formatMoney(detail.total)}
-          bold
-        />
-        {returnCredit ? (
-          <ThermalTotalsRow
-            label={`Return credit (${returnCredit.returnNumber})`}
-            value={`−${formatMoney(returnCredit.amount)}`}
-          />
-        ) : null}
-        {returnCredit && cashBackFromCredit > 0 ? (
-          <ThermalTotalsRow
-            label="Cash back"
-            value={formatMoney(cashBackFromCredit)}
-          />
-        ) : null}
-        {hasCashOverpay ? (
-          <>
+      <section className="mt-1 flex items-stretch gap-1 text-[13px] [&_span]:text-[13px]">
+        <div className="flex w-[22mm] shrink-0 flex-col self-start rounded border border-black text-center">
+          <p className="border-b border-black py-0.5 font-bold">Total Unit</p>
+          <p className="py-1 text-[20px] font-bold tabular-nums">
+            {totalQtyInclFoc}
+          </p>
+        </div>
+        <div className="min-w-0 flex-1 rounded border border-black px-1 py-0.5">
+          <ThermalTotalsRow label="Total" value={formatMoney(grossTotal)} />
+          <ThermalTotalsRow label="Discount" value={formatMoney(discountTotal)} />
+          {detail.salesTaxAmount > 0 ? (
             <ThermalTotalsRow
-              label="Paid"
-              value={formatMoney(detail.cashTendered!)}
+              label={`Sales tax (${detail.salesTaxRate}%)`}
+              value={formatMoney(detail.salesTaxAmount)}
             />
-            <ThermalTotalsRow label="Change" value={formatMoney(cashChange)} />
-          </>
-        ) : null}
-        <ThermalTotalsRow label="Net amount" value={formatMoney(netAmount)} />
+          ) : null}
+          {fbrEnabled ? (
+            <ThermalTotalsRow label="FBR Charges" value={formatMoney(fbrCharges)} />
+          ) : null}
+          {returnCredit ? (
+            <ThermalTotalsRow
+              label={`Return (${returnCredit.returnNumber})`}
+              value={`−${formatMoney(returnCredit.amount)}`}
+            />
+          ) : null}
+          <div className="mt-0.5 flex justify-between border-t border-black pt-0.5 font-bold">
+            <span>Net Amount</span>
+            <span className="tabular-nums !text-[18px]">{formatMoney(netAmount)}</span>
+          </div>
+        </div>
+      </section>
+
+      <section className="mt-0.5 space-y-0.5 pl-[23mm] [&_span]:text-[13px] [&_span]:font-bold">
         {detail.payments.map((payment) => (
           <ThermalTotalsRow
             key={payment.id}
-            label={paymentMethodLabel(payment.method)}
-            value={formatMoney(payment.amount)}
+            label={
+              payment.method === "CASH" && hasCashOverpay
+                ? "Paid"
+                : paymentMethodLabel(payment.method)
+            }
+            value={formatMoney(
+              payment.method === "CASH" && hasCashOverpay
+                ? detail.cashTendered!
+                : payment.amount,
+            )}
           />
         ))}
+        {hasCashOverpay ? (
+          <ThermalTotalsRow label="Cash Back" value={formatMoney(cashChange)} />
+        ) : null}
+        {returnCredit && cashBackFromCredit > 0 ? (
+          <ThermalTotalsRow
+            label="Cash back (return)"
+            value={formatMoney(cashBackFromCredit)}
+          />
+        ) : null}
       </section>
 
-      {showFbrNumber || showFbrError ? (
-        <>
-          <ThermalRule />
-          <section>
-            {showFbrNumber && detail.fbrInvoiceNumber ? (
-              <div className="flex items-center gap-2 text-left">
-                <div className="flex h-[18mm] w-[18mm] shrink-0 items-center justify-center border border-dashed border-black">
-                  <FbrInvoiceQr value={detail.fbrInvoiceNumber} />
-                </div>
-                <div className="min-w-0 text-[10px] leading-tight">
-                  <p className="font-bold">FBR Invoice #</p>
-                  <p className="font-semibold break-all">
-                    {detail.fbrInvoiceNumber}
-                  </p>
-                  <p>Scan to verify with FBR</p>
-                </div>
-              </div>
-            ) : (
-              <p className="text-center text-xs font-bold">{detail.fbrError}</p>
-            )}
-          </section>
-        </>
+      <p className="mt-1.5 text-left text-[14px] font-bold">
+        You Saved Rs. {formatMoney(youSaved)}
+      </p>
+
+      {showFbrNumber && detail.fbrInvoiceNumber ? (
+        <section className="mt-1 break-inside-avoid text-left">
+          <p className="text-[13px] font-bold">
+            FBR Invoice # :{" "}
+            <span className="font-semibold break-all">
+              {detail.fbrInvoiceNumber}
+            </span>
+          </p>
+          <div className="mt-1 flex items-center justify-around">
+            <FbrInvoiceQr value={detail.fbrInvoiceNumber} />
+            <div className="flex flex-col items-center leading-none">
+              <span className="text-[24px] font-black tracking-wider">FBR</span>
+              <span className="mt-0.5 rounded-md bg-black px-3 py-1 text-[40px] leading-none font-black tracking-wide text-white">
+                POS
+              </span>
+            </div>
+          </div>
+        </section>
+      ) : showFbrError ? (
+        <p className="mt-1 text-center text-xs font-bold">{detail.fbrError}</p>
       ) : null}
 
-      <ThermalRule />
+      <section className="mt-2 text-left text-[12px] leading-snug">
+        <p className="text-[13px] font-bold">Customer&apos;s Undertaking:</p>
+        <p>
+          I have checked goods and have no complaints in this regard.
+          {businessPhone?.trim()
+            ? ` For any assistance please contact customer care ${businessPhone.trim()}.`
+            : null}
+        </p>
+      </section>
 
-      <section className="pt-0.5 text-left text-[9px] leading-tight">
-        <p className="mb-0.5 text-center font-bold">RETURN &amp; EXCHANGE POLICY</p>
+      <section className="mt-1.5 text-left text-[11px] leading-snug">
+        <p className="mb-0.5 text-[13px] font-bold">Return &amp; Exchange Policy:</p>
         <ol className="list-decimal pl-4 text-left">
           <li>Items can only be exchanged within 7 days of purchase.</li>
           <li>Original receipt must be presented for exchange.</li>
@@ -230,14 +266,14 @@ export function SaleThermalReceipt({
         </ol>
       </section>
 
-      <ThermalRule />
-
-      <section className="pt-0.5 text-center text-[10px] leading-tight">
-        <p className="font-bold">Thanks for visiting us</p>
-        <p className="mt-0.5 font-bold">No Bill No Return</p>
+      <section className="mt-1.5 text-left text-[14px] leading-snug">
+        <p>Thank You For Visit</p>
+        <p>No Bill No Return</p>
       </section>
 
-      <footer className="pt-1 text-center text-[9px] leading-tight font-semibold">
+      <ThermalRule />
+
+      <footer className="text-center text-[11px] leading-tight font-bold">
         <p>This software design &amp; developed by</p>
         <p>Innovinci Technologies · www.innovincitech.com</p>
       </footer>

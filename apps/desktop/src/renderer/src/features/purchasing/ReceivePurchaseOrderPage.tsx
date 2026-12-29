@@ -52,8 +52,9 @@ import { loadPendingVendorReturns, loadPurchaseOrder, loadReceivingDraft, loadVe
 import { allocateReceiptNumber } from "@renderer/lib/document-numbers";
 import { useSession } from "@renderer/lib/session/context";
 import { canPayVendorOnGoodsReceipt } from "@renderer/lib/sales-access";
+import { AddSkuBarcodeDialog } from "@renderer/features/skus/AddSkuBarcodeDialog";
+import { skusApi } from "@renderer/lib/api/skus";
 import { UpdateVendorSkuPriceDialog } from "./UpdateVendorSkuPriceDialog";
-import { UpdateReceiveSkuBarcodeDialog } from "./UpdateReceiveSkuBarcodeDialog";
 import { notify, useNotifyError } from "@blackbox/ui/notify";
 
 type DraftLine = ReceivingLineDraft & {
@@ -358,7 +359,6 @@ export function ReceivePurchaseOrderPage() {
     purchaseOrderItemId: string;
     purchaseUnitName: string | null;
     unitsPerPurchaseUnit: number;
-    barcodes: SkuBarcode[];
   } | null>(null);
 
   const [pendingReturns, setPendingReturns] = useState<
@@ -1252,11 +1252,10 @@ export function ReceivePurchaseOrderPage() {
                                 purchaseOrderItemId: line.purchaseOrderItemId,
                                 purchaseUnitName: line.purchaseUnitName,
                                 unitsPerPurchaseUnit: line.unitsPerPurchaseUnit,
-                                barcodes: line.barcodes ?? [],
                               })
                             }
                           >
-                            Update barcode
+                            Add barcode
                           </Button>
                         </div>
                       </td>
@@ -1446,23 +1445,30 @@ export function ReceivePurchaseOrderPage() {
       ) : null}
 
       {barcodeEdit ? (
-        <UpdateReceiveSkuBarcodeDialog
+        <AddSkuBarcodeDialog
           open
           skuId={barcodeEdit.productSkuId}
           productLabel={barcodeEdit.productLabel}
           unitsPerPurchaseUnit={barcodeEdit.unitsPerPurchaseUnit}
           purchaseUnitName={barcodeEdit.purchaseUnitName}
-          barcodes={barcodeEdit.barcodes}
           onClose={() => setBarcodeEdit(null)}
-          onChanged={(rows) => {
-            setBarcodeEdit((prev) => (prev ? { ...prev, barcodes: rows } : prev));
-            setLines((prev) =>
-              prev.map((l) =>
-                l.purchaseOrderItemId === barcodeEdit.purchaseOrderItemId
-                  ? { ...l, barcodes: rows }
-                  : l,
-              ),
-            );
+          onAdded={() => {
+            const { productSkuId, purchaseOrderItemId } = barcodeEdit;
+            void (async () => {
+              const rows =
+                (await isDeviceBound())
+                  ? ((await window.blackbox?.localDb?.listSkuBarcodes?.(
+                      productSkuId,
+                    )) ?? [])
+                  : await skusApi.listBarcodes(productSkuId);
+              setLines((prev) =>
+                prev.map((l) =>
+                  l.purchaseOrderItemId === purchaseOrderItemId
+                    ? { ...l, barcodes: rows }
+                    : l,
+                ),
+              );
+            })();
           }}
         />
       ) : null}

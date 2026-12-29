@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SkuSearchResult } from "@blackbox/shared";
 import {
   formatMoney,
@@ -96,6 +96,15 @@ export function PriceCheckDialog({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<PriceCheckResult | null>(null);
 
+  const focusBarcodeField = useCallback(() => {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        inputRef.current?.focus();
+        inputRef.current?.select();
+      });
+    });
+  }, []);
+
   useEffect(() => {
     if (!open) {
       resetBarcodeWedge();
@@ -105,11 +114,13 @@ export function PriceCheckDialog({
       setBusy(false);
       return;
     }
-    requestAnimationFrame(() => {
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    });
-  }, [open]);
+    focusBarcodeField();
+  }, [open, focusBarcodeField]);
+
+  useEffect(() => {
+    if (!open || busy) return;
+    focusBarcodeField();
+  }, [open, busy, result, error, focusBarcodeField]);
 
   function handleOpenChange(next: boolean): void {
     if (!next) {
@@ -125,6 +136,8 @@ export function PriceCheckDialog({
     if (!trimmed) return;
     if (!warehouseId) {
       setError("No warehouse configured.");
+      setDraft("");
+      focusBarcodeField();
       return;
     }
     setBusy(true);
@@ -133,15 +146,13 @@ export function PriceCheckDialog({
       const row = await loadSkuByBarcode(trimmed, warehouseId);
       setResult(buildResult(row));
       setDraft("");
-      requestAnimationFrame(() => {
-        inputRef.current?.focus();
-        inputRef.current?.select();
-      });
     } catch (err: unknown) {
       setResult(null);
       setError(getApiErrorMessage(err, "SKU not found for barcode"));
+      setDraft("");
     } finally {
       setBusy(false);
+      focusBarcodeField();
     }
   }
 
@@ -160,6 +171,10 @@ export function PriceCheckDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         className="fixed top-1/2 left-1/2 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          focusBarcodeField();
+        }}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
         }}
@@ -190,7 +205,7 @@ export function PriceCheckDialog({
               }}
               placeholder="Scan or type barcode"
               autoComplete="off"
-              disabled={busy}
+              aria-busy={busy}
             />
             {busy ? (
               <p className="text-muted-foreground text-xs">Looking up…</p>
@@ -242,7 +257,7 @@ export function PriceCheckDialog({
           <Button
             type="button"
             variant="outline"
-            disabled={busy}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => handleOpenChange(false)}
           >
             Close
@@ -250,6 +265,7 @@ export function PriceCheckDialog({
           <Button
             type="button"
             disabled={busy || !draft.trim()}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => void handleComplete(draft)}
           >
             {busy ? "Working…" : "Look up"}

@@ -47,6 +47,7 @@ function isDuplicateBarcodeError(message: string): boolean {
 export function AddSkuBarcodeDialog({
   open,
   skuId,
+  productLabel,
   unitsPerPurchaseUnit = 1,
   purchaseUnitName = null,
   onClose,
@@ -54,6 +55,7 @@ export function AddSkuBarcodeDialog({
 }: {
   open: boolean;
   skuId: string;
+  productLabel?: string;
   unitsPerPurchaseUnit?: number;
   purchaseUnitName?: string | null;
   onClose: () => void;
@@ -165,6 +167,9 @@ export function AddSkuBarcodeDialog({
         <DialogHeader>
           <DialogTitle>Add barcode</DialogTitle>
         </DialogHeader>
+        {productLabel ? (
+          <p className="text-muted-foreground text-sm">{productLabel}</p>
+        ) : null}
         {error ? (
           <div className="border-destructive/40 bg-destructive/5 text-destructive rounded-md border px-3 py-2 text-sm">
             {error}
