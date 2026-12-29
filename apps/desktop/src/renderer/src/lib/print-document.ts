@@ -3,7 +3,7 @@ const MICRONS_PER_PX = 25400 / 96;
 /** Printable width of an 80mm thermal roll (page box sent to the printer). */
 const RECEIPT_WIDTH_MM = 72;
 /** Receipt block width inside the page; the remaining space is split evenly left and right. */
-const RECEIPT_CONTENT_WIDTH_MM = 60;
+const RECEIPT_CONTENT_WIDTH_MM = 70;
 const MIN_RECEIPT_HEIGHT_MM = 40;
 
 /**
@@ -40,7 +40,7 @@ function measureThermalPrintHeightPx(slip: Element): number {
   clone.style.width = `${RECEIPT_CONTENT_WIDTH_MM}mm`;
   clone.style.maxWidth = `${RECEIPT_CONTENT_WIDTH_MM}mm`;
   clone.style.margin = "0 auto";
-  clone.style.padding = "1mm 2mm 8mm 2mm";
+  clone.style.padding = "1mm 1mm 8mm 1mm";
   clone.style.fontFamily = "Arial, Helvetica, sans-serif";
   clone.style.fontSize = "11px";
   clone.style.fontWeight = "600";
@@ -57,7 +57,7 @@ function measureThermalPrintHeightPx(slip: Element): number {
 
 function receiptPageHeightMicrons(slip: Element): number {
   const measuredPx = measureThermalPrintHeightPx(slip);
-  const measuredMicrons = Math.ceil(measuredPx * MICRONS_PER_PX) + 12 * MICRONS_PER_MM;
+  const measuredMicrons = Math.ceil(measuredPx * MICRONS_PER_PX) + 30 * MICRONS_PER_MM; // + 25mm feed under the slip
   const minMicrons = MIN_RECEIPT_HEIGHT_MM * MICRONS_PER_MM;
   return Math.max(minMicrons, measuredMicrons);
 }
